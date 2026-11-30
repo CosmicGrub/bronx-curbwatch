@@ -1,6 +1,6 @@
 # Bronx CurbWatch: Masterfile (canonical)
 
-Version 0.1.1 · 2026-11-30 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg`.
+Version 0.2.0 · 2026-11-30 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg`.
 
 ## 1. Purpose
 Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer whether a curb is legal now and for the mission horizon, alert before restrictions start, and help with receipts, paper signs and summons defenses. Includes Android Auto and CarPlay parking surfaces.

@@ -13,7 +13,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace "com.bronxcurbwatch"
-    compileSdk 35
+    compileSdk 36
     ndkVersion flutter.ndkVersion
 
     compileOptions {
@@ -29,7 +29,7 @@ android {
     defaultConfig {
         applicationId "com.bronxcurbwatch"
         minSdk 26                        // Car App Library 1.7 needs 23+; Wi-Fi RTT is runtime-gated (API 28)
-        targetSdk 35
+        targetSdk 36
         versionCode flutter.versionCode
         versionName flutter.versionName
         multiDexEnabled true

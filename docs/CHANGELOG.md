@@ -2,6 +2,13 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.2.0 · 2026-11-30 · First verified Android build
+- [ANDROID] Gradle 9.5.0 / AGP 9.3.1 / Kotlin 2.4.20, compileSdk+targetSdk 36, minSdk 24. Kotlin sources (Car App Library, receivers, channels) now compile.
+- [BUILD] Debug and release APKs built with a real Gradle wrapper; release is R8-minified, shrunk and signed (apksigner verified). Per-ABI splits: arm64-v8a 46 MB, armeabi-v7a 37 MB, x86_64 48 MB.
+- [TEST] 56 Dart tests + 15 backend tests pass; flutter analyze clean.
+- Not verified: on-device run (no emulator/device here), Android Auto head unit, CarPlay (Swift uncompiled, needs Apple entitlement), live Socrata ingest.
+- Build note: sandbox Maven Central rate limit (429) worked around with a local Gradle mirror init script (sandbox only, not in repo).
+
 ## 0.1.1 · 2026-11-30 · Web preview + CI
 - [UI] `lib/main_web.dart` browser preview (pure-Dart engine on synthetic seed JSON, time slider, curb list).
 - [CI] `.github/workflows/build.yml`: backend tests, release APK, web build.
