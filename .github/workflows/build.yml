@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements.txt
+      - run: cd backend && python -m pytest -q
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Generate platform scaffolding (keeps repo sources)
+        working-directory: mobile
+        run: |
+          flutter create --platforms=android,ios --org com.bronxcurbwatch --project-name bronx_curbwatch .
+          git checkout -- android ios lib pubspec.yaml || true
+          rm -f test/widget_test.dart
+      - run: cd mobile && flutter pub get
+      - run: cd mobile && flutter analyze
+      - run: cd mobile && flutter test
+      - name: Build release APK
+        run: cd mobile && flutter build apk --release --dart-define=CURBWATCH_API=${{ vars.CURBWATCH_API || 'http://10.0.2.2:8000' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bronx-curbwatch-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+
+  web-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: cd mobile && flutter pub get
+      - run: cd mobile && flutter build web -t lib/main_web.dart --release --base-href /bronx-curbwatch/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bronx-curbwatch-web
+          path: mobile/build/web

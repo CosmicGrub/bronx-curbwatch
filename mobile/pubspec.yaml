@@ -52,3 +52,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/db/bronx_curbs_seed.db
+    - assets/web/seed.json

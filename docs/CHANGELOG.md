@@ -2,6 +2,11 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.1.1 · 2026-11-30 · Web preview + CI
+- [UI] `lib/main_web.dart` browser preview (pure-Dart engine on synthetic seed JSON, time slider, curb list).
+- [CI] `.github/workflows/build.yml`: backend tests, release APK, web build.
+- Verified: web build compiles and renders controls (map basemap not verifiable in sandbox). Still no APK.
+
 ## 0.1.0 · 2026-11-30 · Initial full build
 - [ETL] Socrata ingest, sign parser, pack schema v3, fixture mode, manifest.
 - [API] FastAPI overrides, packs, delta, pulse; TTL cache; 15 tests.
