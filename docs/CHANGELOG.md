@@ -2,6 +2,11 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.2.1 · 2026-11-30 · Startup crash fix + English-only lock
+- [UI] Fixed boot failure `invalid_icon: ic_stat_parking`: R8 resource shrinking stripped the notification drawable (referenced by string name only). Added `res/raw/keep.xml`; verified the drawable is present in the release APK.
+- [I18N] App locked to en-US (`locale`/`supportedLocales`, `resourceConfigurations ["en"]`). Other languages deferred until localisation work starts.
+- Lesson: release builds must be launched on a device; compile + tests did not catch this. Still no on-device verification here.
+
 ## 0.2.0 · 2026-11-30 · First verified Android build
 - [ANDROID] Gradle 9.5.0 / AGP 9.3.1 / Kotlin 2.4.20, compileSdk+targetSdk 36, minSdk 24. Kotlin sources (Car App Library, receivers, channels) now compile.
 - [BUILD] Debug and release APKs built with a real Gradle wrapper; release is R8-minified, shrunk and signed (apksigner verified). Per-ABI splits: arm64-v8a 46 MB, armeabi-v7a 37 MB, x86_64 48 MB.

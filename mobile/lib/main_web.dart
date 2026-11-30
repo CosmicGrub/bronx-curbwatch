@@ -21,6 +21,9 @@ class WebPreviewApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Bronx CurbWatch (web preview)',
         debugShowCheckedModeBanner: false,
+        // English only for now; add locales here when localisation begins.
+        locale: const Locale('en', 'US'),
+        supportedLocales: const [Locale('en', 'US')],
         theme: buildAppTheme(),
         home: const PreviewScreen(),
       );
