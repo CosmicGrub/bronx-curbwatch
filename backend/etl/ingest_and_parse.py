@@ -27,6 +27,7 @@ import json
 import math
 import os
 import re
+import datetime as _dt
 import sqlite3
 import sys
 import time
@@ -45,7 +46,7 @@ DATASETS = {
     "signs": "nfid-uabd",
     "hydrants": "5bgh-vtsn",
     "meters": "e7yp-wx55",
-    "permits": "t62e-8n3k",
+    "permits": "tqtj-sjs8",
     "linknyc": "s4kf-3yrf",
     "garages": "w7w3-xahh",
 }
@@ -450,6 +451,11 @@ def row_latlng(row: dict[str, Any], transformer: Any = None) -> Optional[tuple[f
             c = g.get("coordinates")
             if isinstance(c, list) and len(c) >= 2 and all(isinstance(v, (int, float)) for v in c[:2]):
                 return float(c[1]), float(c[0])
+            if g.get("type") in ("LineString", "MultiLineString") and isinstance(c, list) and c:
+                pts = c if g["type"] == "LineString" else [pt for part in c for pt in part]
+                if pts:  # midpoint vertex of the block-face line
+                    m = pts[len(pts) // 2]
+                    return float(m[1]), float(m[0])
             if "latitude" in g and "longitude" in g:
                 return float(g["latitude"]), float(g["longitude"])
     x = pick(row, "sign_x_coord", "x_coord", "xcoord", "x_coordinate")
@@ -846,19 +852,25 @@ def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int]) -> dict[str, 
         if not ll or not in_bbox(ll[0], ll[1], bbox):
             skipped["meters"] += 1
             continue
-        rate = _num(pick(r, "rate", "hourly_rate", "meter_rate"))
+        rate_txt = str(pick(r, "all_vehi_2", "rate", "hourly_rate") or "")
+        m_rate = re.search(r"\$\s*(\d+(?:\.\d+)?)", rate_txt)
+        rate = float(m_rate.group(1)) if m_rate else _num(pick(r, "rate", "hourly_rate"))
+        m_lim = re.search(r"(\d+)\s*(hour|hr|min)", str(pick(r, "all_vehicl") or ""), re.I)
+        limit_min = (int(m_lim.group(1)) * (60 if m_lim.group(2).lower().startswith("h") else 1)) if m_lim else None
         meters.append({
-            "zone_id": str(pick(r, "meter_number", "meter_no", "objectid", "zone_id") or f"m{i}"),
+            "zone_id": str(pick(r, "pay_by_cel", "meter_number", "meter_no", "objectid", "zone_id") or f"m{i}"),
             "meter_no": str(pick(r, "meter_number", "meter_no") or ""), "lat": ll[0], "lng": ll[1],
             "rate_cents_hr": int(round(rate * 100)) if rate is not None and rate < 20 else (int(rate) if rate else None),
-            "max_minutes": int(_num(pick(r, "max_minutes", "time_limit_minutes")) or 120),
+            "max_minutes": limit_min or int(_num(pick(r, "max_minutes", "time_limit_minutes")) or 120),
         })
     log(f"meters: {len(meters)}")
 
     # Construction permits
     permits: list[dict[str, Any]] = []
     for i, r in enumerate(cap(fetcher.fetch_borough(
-            DATASETS["permits"], boro, ["upper(boroughname) in({aliases})", "boroughname in({aliases})"]))):
+            DATASETS["permits"], boro, [
+                "upper(boroughname) in({aliases}) AND issuedworkenddate >= '" + (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=2)).strftime("%Y-%m-%dT00:00:00") +
+                "' AND issuedworkstartdate <= '" + (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(days=60)).strftime("%Y-%m-%dT00:00:00") + "'"]))):
         street = pick(r, "onstreetname", "on_street_name", "on_street")
         start = _iso(pick(r, "issuedworkstartdate", "issued_work_start_date", "permit_start", "start_date"))
         end = _iso(pick(r, "issuedworkenddate", "issued_work_end_date", "permit_end", "end_date"))
@@ -891,7 +903,7 @@ def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int]) -> dict[str, 
     garages: list[dict[str, Any]] = []
     for i, r in enumerate(cap(fetcher.fetch(
             f"{SOCRATA_BASE}/{DATASETS['garages']}.json",
-            "upper(industry) like '%GARAGE%' OR upper(industry) like '%PARKING LOT%'"))):
+            "business_category = 'Garage & Parking Lot' AND license_status = 'Active' AND address_borough = '" + {'B':'Bronx','M':'Manhattan','Q':'Queens','K':'Brooklyn','R':'Staten Island'}[boro] + "'"))):
         ll = row_latlng(r, tf)
         if not ll or not in_bbox(ll[0], ll[1], bbox):
             skipped["garages"] += 1
@@ -899,9 +911,9 @@ def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int]) -> dict[str, 
         addr = " ".join(str(x) for x in (pick(r, "address_building"), pick(r, "address_street_name")) if x)
         garages.append({
             "garage_id": str(pick(r, "license_nbr", "dca_license_number", "objectid") or f"g{i}"),
-            "name": str(pick(r, "business_name", "dba", "name") or "Garage"), "address": addr or None,
+            "name": str(pick(r, "dba_trade_name", "business_name", "name") or "Garage"), "address": addr or None,
             "lat": ll[0], "lng": ll[1], "max_height_ft": None, "suv_surcharge": None,
-            "capacity": int(_num(pick(r, "capacity", "spaces")) or 0) or None,
+            "capacity": int((re.search(r"Vehicle Capacity:\s*(\d+)", str(r.get("detail") or "")) or [None, 0])[1] or 0) or None,
         })
     log(f"garages: {len(garages)}")
 

@@ -13,6 +13,7 @@ import '../../core/models/vehicle_profile.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
 import '../onboarding/profile_lock_sheet.dart';
+import '../settings/settings_screen.dart';
 import '../vault/receipt_vault_screen.dart';
 import 'curb_inspector_sheet.dart';
 
@@ -155,10 +156,11 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(children: [
-              _Hud(controller: c, onProfile: () => showProfileLockSheet(context, c), onVault: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReceiptVaultScreen(controller: c)))),
+              _Hud(controller: c, onSettings: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c))), onProfile: () => showProfileLockSheet(context, c), onVault: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReceiptVaultScreen(controller: c)))),
               const SizedBox(height: 8),
               _MissionChips(controller: c),
               const SizedBox(height: 8),
+              if (c.packIsSynthetic) _DemoBanner(onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c)))),
               if (c.session != null) _SessionCard(controller: c, onEnd: () async {
                 await c.endSession();
               }),
@@ -192,7 +194,8 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
 }
 
 class _Hud extends StatelessWidget {
-  const _Hud({required this.controller, required this.onProfile, required this.onVault});
+  const _Hud({required this.controller, required this.onProfile, required this.onVault, required this.onSettings});
+  final VoidCallback onSettings;
   final SessionController controller;
   final VoidCallback onProfile;
   final VoidCallback onVault;
@@ -218,6 +221,7 @@ class _Hud extends StatelessWidget {
             ),
           ),
           IconButton(tooltip: 'Receipt vault', onPressed: onVault, icon: const Icon(Icons.receipt_long)),
+          IconButton(tooltip: 'Settings', onPressed: onSettings, icon: const Icon(Icons.settings_outlined)),
         ]),
       ),
     );
@@ -244,6 +248,83 @@ class _MissionChips extends StatelessWidget {
       );
 }
 
+/// Banner shown while the app is running on the built-in demo pack.
+class _DemoBanner extends StatelessWidget {
+  const _DemoBanner({required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: CurbColors.restricted.withValues(alpha: 0.22),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(children: [
+                Icon(Icons.science_outlined, size: 18, color: CurbColors.restricted),
+                SizedBox(width: 8),
+                Expanded(child: Text('Demo data: verdicts are not from real signs. Tap for details.', style: TextStyle(fontSize: 12.5))),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Live "time until you must move" readout (NYC wall clock), refreshed every 20 s.
+class _Countdown extends StatefulWidget {
+  const _Countdown({required this.target, required this.color, this.big = false});
+  final DateTime target; // NYC wall clock
+  final Color color;
+  final bool big;
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  static String fmt(Duration d) {
+    if (d.isNegative) return 'now';
+    final days = d.inDays, h = d.inHours % 24, m = d.inMinutes % 60;
+    if (days > 0) return '${days}d ${h}h';
+    if (d.inHours > 0) return '${d.inHours}h ${m}m';
+    return '${m}m';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.target.difference(NycClock.nowWall());
+    final urgent = left < const Duration(hours: 1);
+    final color = urgent ? CurbColors.forbidden : widget.color;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(children: [
+        Icon(Icons.timer_outlined, size: widget.big ? 28 : 20, color: color),
+        const SizedBox(width: 6),
+        Text(left.isNegative ? 'Move now' : 'Move in ${fmt(left)}',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: widget.big ? 26 : 17, color: color)),
+      ]),
+    );
+  }
+}
+
 class _SessionCard extends StatelessWidget {
   const _SessionCard({required this.controller, required this.onEnd});
   final SessionController controller;
@@ -268,7 +349,8 @@ class _SessionCard extends StatelessWidget {
               Expanded(child: Text(seg == null ? 'Parked' : '${seg.displayName} · ${seg.sideName}', style: const TextStyle(fontWeight: FontWeight.w700))),
               TextButton(onPressed: onEnd, child: const Text('I left')),
             ]),
-            if (v != null) Text(v.headline),
+            if (v != null) Text(v.headline, style: TextStyle(fontSize: controller.drivingMode ? 20 : null, fontWeight: controller.drivingMode ? FontWeight.w700 : null)),
+            if (v?.moveBy != null) _Countdown(target: v!.moveBy!, color: color, big: controller.drivingMode),
             if (controller.session?.paidUntil != null)
               Text('Paid until ${_t(NycClock.toWall(controller.session!.paidUntil!))}', style: Theme.of(context).textTheme.bodySmall),
             if (seg?.oppositeSegmentId != null) ...[

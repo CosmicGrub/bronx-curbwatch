@@ -36,6 +36,7 @@ class FakeRows implements ProfileRowStore {
 }
 
 void main() {
+  ticketReminderTests();
   group('DeviceProfileRepository (hardware lock)', () {
     late FakeSecrets secrets;
     late FakeRows rows;
@@ -180,6 +181,22 @@ void main() {
       final now = wed(12);
       final plan = AlarmPlanner.plan(session: session(started: NycClock.toInstant(now)), verdict: verdict(null), permits: const [], wallNow: now);
       expect(plan.map((a) => a.kind), containsAll([AlarmKind.abandonedDay6, AlarmKind.abandonedFinal]));
+    });
+  });
+}
+
+void ticketReminderTests() {
+  group('AlarmPlanner.planTicket', () {
+    final issued = DateTime.utc(2026, 11, 2);
+    test('schedules 14/3/1-day reminders at 9 AM before the 30-day penalty', () {
+      final plan = AlarmPlanner.planTicket(summons: '123', issuedWall: issued, wallNow: DateTime.utc(2026, 11, 3));
+      expect(plan.map((a) => a.kind), [AlarmKind.ticketDue14, AlarmKind.ticketDue3, AlarmKind.ticketDue1]);
+      expect(plan.first.whenWall, DateTime.utc(2026, 11, 18, 9));
+      expect(plan.last.whenWall, DateTime.utc(2026, 12, 1, 9));
+    });
+    test('skips reminders already in the past', () {
+      final plan = AlarmPlanner.planTicket(summons: '123', issuedWall: issued, wallNow: DateTime.utc(2026, 11, 30));
+      expect(plan.map((a) => a.kind), [AlarmKind.ticketDue1]);
     });
   });
 }

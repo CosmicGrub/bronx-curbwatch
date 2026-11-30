@@ -70,6 +70,17 @@ class SessionController extends ChangeNotifier {
   // map filters
   bool transitOnly = false;
   bool showAce = false;
+  bool drivingMode = false;
+  Map<String, String> packInfo = const {};
+
+  Future<void> setDrivingMode(bool v) async {
+    drivingMode = v;
+    await db.setSetting('driving_mode', v ? '1' : '0');
+    _notify();
+  }
+
+  /// True when the loaded pack was built from synthetic fixture data, not NYC Open Data.
+  bool get packIsSynthetic => (packInfo['source'] ?? 'fixture-synthetic').contains('synthetic');
 
   List<OverlayZone> _overlays = const [];
   List<OverlayZone> get overlays => _overlays;
@@ -92,6 +103,8 @@ class SessionController extends ChangeNotifier {
     mission = await profileRepo.loadMission();
     _overlays = await db.allOverlays();
     transit = await db.transitStops();
+    packInfo = await db.packMeta();
+    drivingMode = (await db.getSetting('driving_mode')) == '1';
     session = await db.activeSession();
     if (session != null) await _refreshSessionVerdict();
 
@@ -378,6 +391,11 @@ class SessionController extends ChangeNotifier {
       final permits = await db.permitsFor(s.segmentId, endingAfter: NycClock.nowWall());
       final plan = AlarmPlanner.plan(session: s, verdict: v, permits: permits, wallNow: NycClock.nowWall(), streetName: seg.displayName);
       await alarms.schedule(s.id, plan);
+      final mb = v.moveBy;
+      await alarms.showOngoing(
+        mb == null ? 'Parked at ${seg.displayName}' : 'Move by ${_hm(mb)}',
+        mb == null ? '${seg.sideName} curb: ${v.headline}' : '${seg.displayName}: ${v.governing?.title ?? v.headline}',
+      );
     }
     if (s.paidUntil != null && s.paidZoneLat != null && s.paidZoneLng != null) {
       await drift.arm(zoneLat: s.paidZoneLat!, zoneLng: s.paidZoneLng!);
@@ -385,6 +403,15 @@ class SessionController extends ChangeNotifier {
     await _pushCar();
     _notify();
   }
+
+  static String _hm(DateTime t) {
+    final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$h12:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  /// Schedule 14/3/1-day reminders for a scanned summons.
+  Future<int> armTicketReminders(String summons, DateTime issuedWall) =>
+      alarms.schedule('ticket:$summons', AlarmPlanner.planTicket(summons: summons, issuedWall: issuedWall, wallNow: NycClock.nowWall()));
 
   /// 1-tap curb-side flip for the active session.
   Future<void> flipSessionSide() async {
@@ -409,6 +436,7 @@ class SessionController extends ChangeNotifier {
     s.endedAt = DateTime.now().toUtc();
     await db.saveSession(s);
     await alarms.cancelForSession(s.id);
+    await alarms.clearOngoing();
     await drift.disarm();
     if (pulse) unawaited(api.postDeparture(s.segmentId));
     session = null;

@@ -1,6 +1,6 @@
 # Bronx CurbWatch: Masterfile (canonical)
 
-Version 0.2.1 · 2026-11-30 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg`.
+Version 0.3.0 · 2026-11-30 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg`.
 
 ## 1. Purpose
 Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer whether a curb is legal now and for the mission horizon, alert before restrictions start, and help with receipts, paper signs and summons defenses. Includes Android Auto and CarPlay parking surfaces.
@@ -53,14 +53,14 @@ Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer wh
 Repo `docs/`, Google Drive folder "Bronx CurbWatch (Canonical)", memory area `bronx-curbwatch`. All three must match.
 
 ## Roadmap (recommendations, prioritized; added 2026-11-30)
-1. **Real data**: verify NYC dataset IDs, run live Socrata ingest, show "data as of" + per-verdict confidence badge.
-2. **Move-by countdown**: home-screen widget + ongoing notification.
+1. **Real data**: DONE v0.3.0 (live ingest verified, pack bundled, data-source banner). Remaining: raise sign parse rate above 77%, per-verdict confidence badge.
+2. **Move-by countdown**: DONE v0.3.0 (in-app countdown + ongoing notification). Remaining: home-screen widget.
 3. **"Why" line** on every verdict (deciding rule), plus verdict hero card (icon + text, not colour alone).
 4. **ASP suspension / snow-emergency alerts** (verify official feed first).
-5. **Ticket tracker** with 30/14/3-day deadline reminders in the vault.
+5. **Ticket tracker**: reminders DONE v0.3.0 (14/3/1 days). Remaining: dispute status tracking.
 6. **Crowd reports** (hydrant, missing sign, blocked curb) with moderation.
 7. **Fallback garages** with price and distance on a NO verdict.
-8. **Driving mode** (large controls, voice readout) and **Settings** (grace, lead time, units, data saver).
+8. **Driving mode** and **Settings**: DONE v0.3.0 (larger HUD text, settings screen). Remaining: voice readout, configurable lead times.
 9. **Polish**: permission-rationale onboarding, skeleton loaders, empty states, haptics, high-contrast mode.
-10. **Reliability**: emulator launch test of the release APK in CI; opt-in crash reporting.
+10. **Reliability**: emulator launch test in CI DONE v0.3.0 (unrun until pushed to GitHub). Remaining: opt-in crash reporting.
 11. **Localisation**: app is English-only (en-US) until explicitly started.

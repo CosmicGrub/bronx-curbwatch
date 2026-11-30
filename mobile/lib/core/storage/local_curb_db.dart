@@ -20,6 +20,9 @@ class LocalCurbDb {
   static const seedFileName = 'bronx_curbs_seed.db';
   static const expectedSchemaVersion = 3;
 
+  /// Bump when the bundled seed asset is replaced so existing installs pick up the new data.
+  static const bundledSeedRevision = '2-live-bronx-2026-11-30';
+
   Database _seed;
   Database get seed => _seed;
   final Database user;
@@ -64,7 +67,16 @@ class LocalCurbDb {
         await db.execute(SqfliteProfileRowStore.createSql);
       },
     );
-    return LocalCurbDb._(seed, user, seedPath);
+    var seedDb = seed;
+    final rev = await user.query('settings', where: 'k = ?', whereArgs: ['seed_rev']);
+    if (rev.isEmpty || rev.first['v'] != bundledSeedRevision) {
+      await seedDb.close();
+      final data = await rootBundle.load(seedAsset);
+      await File(seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+      seedDb = await openDatabase(seedPath, singleInstance: false);
+      await user.insert('settings', {'k': 'seed_rev', 'v': bundledSeedRevision}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    return LocalCurbDb._(seedDb, user, seedPath);
   }
 
   Future<void> close() async {

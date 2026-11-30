@@ -24,12 +24,6 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
-      - name: Generate platform scaffolding (keeps repo sources)
-        working-directory: mobile
-        run: |
-          flutter create --platforms=android,ios --org com.bronxcurbwatch --project-name bronx_curbwatch .
-          git checkout -- android ios lib pubspec.yaml || true
-          rm -f test/widget_test.dart
       - run: cd mobile && flutter pub get
       - run: cd mobile && flutter analyze
       - run: cd mobile && flutter test
@@ -39,6 +33,31 @@ jobs:
         with:
           name: bronx-curbwatch-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
+
+  android-smoke:
+    needs: android-apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: bronx-curbwatch-apk, path: apk }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Launch release APK on emulator and check it boots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: |
+            adb install -r apk/app-release.apk
+            adb shell monkey -p com.bronxcurbwatch -c android.intent.category.LAUNCHER 1
+            sleep 40
+            adb shell pidof com.bronxcurbwatch || (adb logcat -d | tail -80; exit 1)
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb pull /sdcard/ui.xml ui.xml
+            if grep -qi "could not start" ui.xml; then cat ui.xml; adb logcat -d | tail -80; exit 1; fi
+            echo "App booted without the startup error screen."
 
   web-preview:
     runs-on: ubuntu-latest

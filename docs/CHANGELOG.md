@@ -2,6 +2,14 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.3.0 · 2026-11-30 · Live Bronx data + countdown, settings, ticket reminders
+- [ETL] Verified against live NYC Open Data. Fixed permits dataset ID (`t62e-8n3k` was wrong; now `tqtj-sjs8`, filtered to active window), garages filter (`business_category = 'Garage & Parking Lot'`, capacity parsed from `detail`), meters (block-face LineStrings, rate/limit parsed from text columns). Bronx pack: 12,104 curb segments, 45,877 parsed sign rules (77% of usable signs), 16,965 hydrants, 1,229 meter zones, 13,623 permits, 232 garages, 125 transit stops. 31 MB.
+- [DATA] App now ships the live Bronx pack (rebuilt 2026-11-30); existing installs auto-upgrade via `bundledSeedRevision`.
+- [UI] Live "Move in Xh Ym" countdown on the session card; ongoing notification with move-by time; Settings screen (data source/age, driving mode, alert permission check, test alert, language); demo-data banner when a synthetic pack is loaded.
+- [ALERTS] Ticket reminders at 14/3/1 days before the 30-day penalty (planner + 2 tests).
+- [CI] Emulator smoke test launches the release APK and fails on the startup error screen.
+- Known data limits: 23% of usable signs not parsed into rules; LinkNYC dataset has no Wi-Fi BSSIDs (RF side-snapping falls back to GPS + 1-tap flip); ASP-suspension/snow feeds and crowd reports not built yet.
+
 ## 0.2.1 · 2026-11-30 · Startup crash fix + English-only lock
 - [UI] Fixed boot failure `invalid_icon: ic_stat_parking`: R8 resource shrinking stripped the notification drawable (referenced by string name only). Added `res/raw/keep.xml`; verified the drawable is present in the release APK.
 - [I18N] App locked to en-US (`locale`/`supportedLocales`, `resourceConfigurations ["en"]`). Other languages deferred until localisation work starts.

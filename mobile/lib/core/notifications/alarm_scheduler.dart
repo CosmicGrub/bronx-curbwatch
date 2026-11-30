@@ -18,6 +18,9 @@ enum AlarmKind {
   abandonedDay6,
   abandonedFinal,
   meterDrift,
+  ticketDue14,
+  ticketDue3,
+  ticketDue1,
 }
 
 class PlannedAlarm {
@@ -32,6 +35,35 @@ class PlannedAlarm {
 /// Pure planner: which alarms should exist for a parked car. Fully deterministic and unit-tested.
 class AlarmPlanner {
   AlarmPlanner._();
+
+  /// Reminders before a parking ticket's response window (penalty day) closes.
+  /// [issuedWall] is the NYC wall-clock issue date; reminders fire at 9:00 AM.
+  static List<PlannedAlarm> planTicket({
+    required String summons,
+    required DateTime issuedWall,
+    required DateTime wallNow,
+    int penaltyDay = 30,
+  }) {
+    final issueDay = DateTime.utc(issuedWall.year, issuedWall.month, issuedWall.day);
+    final due = issueDay.add(Duration(days: penaltyDay));
+    final out = <PlannedAlarm>[];
+    void add(AlarmKind k, int daysBefore, String title) {
+      final when = due.subtract(Duration(days: daysBefore)).add(const Duration(hours: 9));
+      if (when.isAfter(wallNow.add(const Duration(seconds: 5)))) {
+        out.add(PlannedAlarm(
+          kind: k,
+          whenWall: when,
+          title: title,
+          body: 'Summons $summons: pay or dispute by ${due.month}/${due.day} to avoid the late penalty.',
+          urgent: daysBefore <= 3,
+        ));
+      }
+    }
+    add(AlarmKind.ticketDue14, 14, 'Ticket due in 14 days');
+    add(AlarmKind.ticketDue3, 3, 'Ticket due in 3 days');
+    add(AlarmKind.ticketDue1, 1, 'Ticket due tomorrow');
+    return out;
+  }
 
   static String _hm(DateTime t) {
     final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
@@ -189,6 +221,29 @@ class AlarmScheduler implements Notifier {
       }
     }
     return n;
+  }
+
+  static const _ongoingId = 0x1CB0;
+  static const _ongoing = AndroidNotificationDetails(
+    'curb_ongoing', 'Parked car status',
+    channelDescription: 'Always-on reminder of when you must move your car',
+    importance: Importance.low, priority: Priority.low, ongoing: true, autoCancel: false, onlyAlertOnce: true,
+    icon: 'ic_stat_parking', visibility: NotificationVisibility.public,
+  );
+
+  /// Persistent "move by" notification while a parking session is active.
+  Future<void> showOngoing(String title, String body) async {
+    try {
+      await _p.show(_ongoingId, title, body, const NotificationDetails(android: _ongoing, iOS: DarwinNotificationDetails()));
+    } catch (e) {
+      debugPrint('ongoing notification failed: $e');
+    }
+  }
+
+  Future<void> clearOngoing() async {
+    try {
+      await _p.cancel(_ongoingId);
+    } catch (_) {}
   }
 
   @override

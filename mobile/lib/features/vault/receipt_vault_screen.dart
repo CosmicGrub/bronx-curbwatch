@@ -75,6 +75,10 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       final entry = VaultEntry(id: const Uuid().v4(), kind: kind, capturedAt: DateTime.now().toUtc(), rawText: r.text, data: data, imagePath: x.path);
       await c.db.putVault(entry);
       if (d.isReceipt && d.expiresWall != null) await c.armReceipt(d);
+      if (kind == VaultKind.summons && data['ticket'] is Map) {
+        final tf = TicketFields.fromJson(Map<String, Object?>.from(data['ticket'] as Map));
+        if (tf.issuedWall != null) await c.armTicketReminders(tf.summonsNumber ?? entry.id, tf.issuedWall!);
+      }
       if (kind == VaultKind.paperSign) await c.refreshNearby();
       await _reload();
       if (mounted) _snack('Saved ${kind.name} (${(d.confidence * 100).round()}% confidence, ${r.totalMs} ms)');
