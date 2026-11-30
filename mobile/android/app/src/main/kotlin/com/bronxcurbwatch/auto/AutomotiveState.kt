@@ -1,0 +1,193 @@
+package com.bronxcurbwatch.auto
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArraySet
+
+/** One selectable curb on the Android Auto place list. Keys mirror the Dart `AutomotiveBridge` payload. */
+data class CurbItem(
+    val segmentId: String,
+    val oppositeSegmentId: String?,
+    val title: String,
+    val subtitle: String,
+    val detail: String,
+    val lat: Double,
+    val lng: Double,
+    val distanceM: Double,
+    val verdict: String,          // "allowed" | "restricted" | "forbidden"
+    val sideName: String,
+    val oppositeSideName: String,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("segmentId", segmentId).put("oppositeSegmentId", oppositeSegmentId ?: JSONObject.NULL)
+        .put("title", title).put("subtitle", subtitle).put("detail", detail)
+        .put("lat", lat).put("lng", lng).put("distanceM", distanceM).put("verdict", verdict)
+        .put("sideName", sideName).put("oppositeSideName", oppositeSideName)
+
+    companion object {
+        fun fromMap(m: Map<*, *>): CurbItem? {
+            val id = m["segmentId"] as? String ?: return null
+            return CurbItem(
+                segmentId = id,
+                oppositeSegmentId = m["oppositeSegmentId"] as? String,
+                title = m["title"] as? String ?: "Curb",
+                subtitle = m["subtitle"] as? String ?: "",
+                detail = m["detail"] as? String ?: "",
+                lat = (m["lat"] as? Number)?.toDouble() ?: return null,
+                lng = (m["lng"] as? Number)?.toDouble() ?: return null,
+                distanceM = (m["distanceM"] as? Number)?.toDouble() ?: 0.0,
+                verdict = m["verdict"] as? String ?: "restricted",
+                sideName = m["sideName"] as? String ?: "Side A",
+                oppositeSideName = m["oppositeSideName"] as? String ?: "Side B",
+            )
+        }
+
+        fun fromJson(o: JSONObject): CurbItem? = fromMap(o.keys().asSequence().associateWith { k ->
+            if (o.isNull(k)) null else o.get(k)
+        })
+    }
+}
+
+/** The active parking session mirrored from Flutter. */
+data class ParkedSession(
+    val segmentId: String,
+    val title: String,
+    val sideName: String,
+    val oppositeSideName: String,
+    val statusLine: String,
+    val lat: Double,
+    val lng: Double,
+    val expiresAtMs: Long?,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("segmentId", segmentId).put("title", title).put("sideName", sideName)
+        .put("oppositeSideName", oppositeSideName).put("statusLine", statusLine)
+        .put("lat", lat).put("lng", lng).put("expiresAtMs", expiresAtMs ?: JSONObject.NULL)
+
+    companion object {
+        fun fromMap(m: Map<*, *>): ParkedSession? {
+            if (m["active"] == false) return null
+            return ParkedSession(
+                segmentId = m["segmentId"] as? String ?: return null,
+                title = m["title"] as? String ?: "Parked car",
+                sideName = m["sideName"] as? String ?: "Side A",
+                oppositeSideName = m["oppositeSideName"] as? String ?: "Side B",
+                statusLine = m["statusLine"] as? String ?: "",
+                lat = (m["lat"] as? Number)?.toDouble() ?: 0.0,
+                lng = (m["lng"] as? Number)?.toDouble() ?: 0.0,
+                expiresAtMs = (m["expiresAtMs"] as? Number)?.toLong(),
+            )
+        }
+    }
+}
+
+/**
+ * Process-wide store shared by the Flutter activity and the Car App service.
+ *
+ * Dart pushes snapshots in (`updateNearbyCurbs`, `updateSession`); the car UI renders from here, so it
+ * keeps working when the car launches the service while the phone UI is not running. Car actions go
+ * out through the live MethodChannel when Flutter is up, otherwise they are queued in SharedPreferences
+ * and drained by Dart on its next start (`drainPendingActions`).
+ */
+object AutomotiveState {
+    private const val PREFS = "curbwatch_auto"
+    private const val K_CURBS = "curbs"
+    private const val K_SESSION = "session"
+    private const val K_USER = "user"
+    private const val K_PENDING = "pending"
+    private const val MAX_PENDING = 50
+
+    @Volatile var curbs: List<CurbItem> = emptyList(); private set
+    @Volatile var session: ParkedSession? = null; private set
+    @Volatile var userLat: Double? = null; private set
+    @Volatile var userLng: Double? = null; private set
+    @Volatile var channel: MethodChannel? = null
+
+    private var loaded = false
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+
+    @Synchronized
+    fun init(ctx: Context) {
+        if (loaded) return
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        runCatching {
+            val arr = JSONArray(p.getString(K_CURBS, "[]"))
+            curbs = (0 until arr.length()).mapNotNull { CurbItem.fromJson(arr.getJSONObject(it)) }
+        }
+        runCatching {
+            p.getString(K_SESSION, null)?.let { s ->
+                val o = JSONObject(s)
+                session = ParkedSession.fromMap(o.keys().asSequence().associateWith { k -> if (o.isNull(k)) null else o.get(k) })
+            }
+        }
+        runCatching {
+            p.getString(K_USER, null)?.let { u ->
+                val o = JSONObject(u); userLat = o.getDouble("lat"); userLng = o.getDouble("lng")
+            }
+        }
+        loaded = true
+    }
+
+    fun addListener(l: () -> Unit) { listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+    private fun notifyChanged() = main.post { listeners.forEach { it() } }
+
+    fun updateCurbs(ctx: Context, items: List<CurbItem>, lat: Double?, lng: Double?) {
+        init(ctx)
+        curbs = items
+        userLat = lat; userLng = lng
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        p.putString(K_CURBS, JSONArray(items.map { it.toJson() }).toString())
+        if (lat != null && lng != null) p.putString(K_USER, JSONObject().put("lat", lat).put("lng", lng).toString())
+        p.apply()
+        notifyChanged()
+    }
+
+    fun updateSession(ctx: Context, s: ParkedSession?) {
+        init(ctx)
+        session = s
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (s == null) p.remove(K_SESSION) else p.putString(K_SESSION, s.toJson().toString())
+        p.apply()
+        notifyChanged()
+    }
+
+    /** Car -> Flutter. Falls back to a durable queue when no Dart handler answers. */
+    fun dispatch(ctx: Context, method: String, args: Map<String, Any?>) {
+        val ch = channel
+        if (ch == null) { enqueue(ctx, method, args); return }
+        main.post {
+            ch.invokeMethod(method, args, object : MethodChannel.Result {
+                override fun success(result: Any?) {}
+                override fun error(code: String, message: String?, details: Any?) = enqueue(ctx, method, args)
+                override fun notImplemented() = enqueue(ctx, method, args)
+            })
+        }
+    }
+
+    @Synchronized
+    private fun enqueue(ctx: Context, method: String, args: Map<String, Any?>) {
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val arr = runCatching { JSONArray(p.getString(K_PENDING, "[]")) }.getOrDefault(JSONArray())
+        arr.put(JSONObject().put("method", method).put("args", JSONObject(args.filterValues { it != null })))
+        while (arr.length() > MAX_PENDING) arr.remove(0)
+        p.edit().putString(K_PENDING, arr.toString()).apply()
+    }
+
+    @Synchronized
+    fun drainPending(ctx: Context): List<Map<String, Any?>> {
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val arr = runCatching { JSONArray(p.getString(K_PENDING, "[]")) }.getOrDefault(JSONArray())
+        p.edit().remove(K_PENDING).apply()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val a = o.getJSONObject("args")
+            mapOf("method" to o.getString("method"), "args" to a.keys().asSequence().associateWith { k -> a.get(k) })
+        }
+    }
+}

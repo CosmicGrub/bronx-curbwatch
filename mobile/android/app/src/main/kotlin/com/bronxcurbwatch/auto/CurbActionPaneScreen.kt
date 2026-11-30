@@ -1,0 +1,128 @@
+package com.bronxcurbwatch.auto
+
+import android.content.Intent
+import android.net.Uri
+import androidx.car.app.CarContext
+import androidx.car.app.CarToast
+import androidx.car.app.Screen
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.Pane
+import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.Row
+import androidx.car.app.model.Template
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * Per-curb action pane.
+ *   Pane actions : "Park Here & Arm"  |  "Route to Curb"
+ *   Action strip : curb-side Flip pill  "[West] East"  <->  "West [East]"
+ * In session mode (`isSession = true`) the pane manages the car that is already parked.
+ */
+class CurbActionPaneScreen(
+    carContext: CarContext,
+    private val segmentId: String,
+    private val isSession: Boolean,
+) : Screen(carContext) {
+
+    private val onChanged: () -> Unit = { invalidate() }
+
+    init {
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = AutomotiveState.addListener(onChanged)
+            override fun onStop(owner: LifecycleOwner) = AutomotiveState.removeListener(onChanged)
+        })
+    }
+
+    override fun onGetTemplate(): Template {
+        val session = AutomotiveState.session?.takeIf { isSession }
+        val curb = AutomotiveState.curbs.firstOrNull { it.segmentId == (session?.segmentId ?: segmentId) }
+
+        val title = session?.title ?: curb?.title ?: "Curb unavailable"
+        val sideName = session?.sideName ?: curb?.sideName ?: "Side A"
+        val oppName = session?.oppositeSideName ?: curb?.oppositeSideName ?: "Side B"
+        val lat = session?.lat ?: curb?.lat
+        val lng = session?.lng ?: curb?.lng
+
+        val pane = Pane.Builder()
+        if (session == null && curb == null) {
+            pane.addRow(Row.Builder().setTitle("This curb is no longer nearby").addText("Go back and pick another.").build())
+        } else {
+            val verdict = curb?.verdict
+            val verdictTitle = when {
+                session != null -> "Parked · ${session.statusLine.ifBlank { "monitoring" }}"
+                verdict == "allowed" -> "OK to park here"
+                verdict == "forbidden" -> "Do not park here"
+                else -> "Restricted — read the rule"
+            }
+            val detailText = curb?.let { c -> c.detail.ifBlank { c.subtitle } }.orEmpty().ifBlank { "No extra detail" }
+            pane.addRow(Row.Builder().setTitle(verdictTitle).addText(detailText).build())
+            pane.addRow(
+                Row.Builder().setTitle("Curb side")
+                    .addText("$sideName curb  (other side: $oppName)").build()
+            )
+            session?.expiresAtMs?.let {
+                pane.addRow(
+                    Row.Builder().setTitle("Move or re-pay by")
+                        .addText(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))).build()
+                )
+            }
+
+            if (session == null) {
+                pane.addAction(
+                    Action.Builder().setTitle("Park Here & Arm").setOnClickListener {
+                        AutomotiveState.dispatch(carContext, "onParkHere", mapOf("segmentId" to segmentId))
+                        CarToast.makeText(carContext, "Armed: alerts set for $title", CarToast.LENGTH_LONG).show()
+                        screenManager.popToRoot()
+                    }.build()
+                )
+            } else {
+                pane.addAction(
+                    Action.Builder().setTitle("I'm Leaving").setOnClickListener {
+                        AutomotiveState.dispatch(carContext, "onDeparture", mapOf("segmentId" to session.segmentId))
+                        CarToast.makeText(carContext, "Spot released", CarToast.LENGTH_SHORT).show()
+                        screenManager.popToRoot()
+                    }.build()
+                )
+            }
+            if (lat != null && lng != null) {
+                pane.addAction(
+                    Action.Builder().setTitle(if (session == null) "Route to Curb" else "Route to Car").setOnClickListener {
+                        AutomotiveState.dispatch(carContext, "onRouteToCurb", mapOf("segmentId" to (session?.segmentId ?: segmentId)))
+                        val label = Uri.encode(title)
+                        carContext.startCarApp(
+                            Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)"))
+                        )
+                    }.build()
+                )
+            }
+        }
+
+        val flipTitle = "[$sideName] $oppName  ⇄"
+        val strip = ActionStrip.Builder().addAction(
+            Action.Builder().setTitle(flipTitle).setOnClickListener {
+                val target = session?.segmentId ?: segmentId
+                val opposite = curb?.oppositeSegmentId
+                val oppositeVisible = opposite != null && AutomotiveState.curbs.any { it.segmentId == opposite }
+                AutomotiveState.dispatch(
+                    carContext, "onFlipSide",
+                    mapOf("segmentId" to target, "oppositeSegmentId" to opposite, "mode" to if (session != null) "session" else "preview")
+                )
+                if (session == null && oppositeVisible) {
+                    screenManager.push(CurbActionPaneScreen(carContext, opposite!!, false))
+                } else {
+                    CarToast.makeText(carContext, "Switched to $oppName curb", CarToast.LENGTH_SHORT).show()
+                }
+            }.build()
+        ).build()
+
+        return PaneTemplate.Builder(pane.build())
+            .setTitle(title)
+            .setHeaderAction(Action.BACK)
+            .setActionStrip(strip)
+            .build()
+    }
+}

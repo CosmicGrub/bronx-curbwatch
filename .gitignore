@@ -1,0 +1,40 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+mobile/pubspec.lock.bak
+
+# Android
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/key.properties
+mobile/android/app/release/
+*.jks
+*.keystore
+mobile/android/gradle/wrapper/gradle-wrapper.jar
+mobile/android/captures/
+
+# iOS
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/ios/Flutter/ephemeral/
+mobile/ios/xcuserdata/
+*.xcuserstate
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+backend/data/packs/
+backend/data/*.db
+backend/data/manifest.json
+
+# Secrets / local
+.env
+*.log
+.DS_Store

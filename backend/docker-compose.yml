@@ -1,0 +1,46 @@
+name: bronx-curbwatch
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bronx-curbwatch-api:latest
+    container_name: curbwatch-api
+    restart: unless-stopped
+    environment:
+      CURBWATCH_PACKS_DIR: /data/packs
+      CURBWATCH_PULSE_DB: /data/pulse/pulse.db
+      CURBWATCH_ASP_CALENDAR_JSON: /data/asp_calendar.json
+      NWS_USER_AGENT: "BronxCurbWatch/1.0 (contact: ${CURBWATCH_CONTACT_EMAIL:-ops@example.com})"
+      OVERRIDES_TTL_SECONDS: "300"
+      UVICORN_WORKERS: "2"
+    ports:
+      - "8000:8000"
+    volumes:
+      - packs:/data/packs
+      - pulse:/data/pulse
+      - ./data/asp_calendar.json:/data/asp_calendar.json:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # One-shot ETL job:  docker compose run --rm etl --borough B
+  etl:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bronx-curbwatch-api:latest
+    profiles: ["etl"]
+    entrypoint: ["python", "etl/ingest_and_parse.py"]
+    command: ["--borough", "B", "--out", "/data/packs"]
+    environment:
+      SOCRATA_APP_TOKEN: "${SOCRATA_APP_TOKEN:-}"
+    volumes:
+      - packs:/data/packs
+
+volumes:
+  packs:
+  pulse:

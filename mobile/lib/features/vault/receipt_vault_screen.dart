@@ -1,0 +1,346 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/models/curb_models.dart';
+import '../../core/models/override_state.dart';
+import '../../core/ocr/receipt_ocr_service.dart';
+import '../../core/ocr/ticket_defect_auditor.dart';
+import '../../core/session/session_controller.dart';
+import '../../core/theme/app_theme.dart';
+import 'dispute_exporter.dart';
+
+/// Offline vault: scan receipts, temporary paper signs and summonses. Everything is OCR'd on-device.
+class ReceiptVaultScreen extends StatefulWidget {
+  const ReceiptVaultScreen({super.key, required this.controller});
+  final SessionController controller;
+  @override
+  State<ReceiptVaultScreen> createState() => _ReceiptVaultScreenState();
+}
+
+class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTickerProviderStateMixin {
+  SessionController get c => widget.controller;
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+  final _ocr = ReceiptOcrService();
+  final _picker = ImagePicker();
+  List<VaultEntry> _entries = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _ocr.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final l = await c.db.listVault();
+    if (mounted) setState(() => _entries = l);
+  }
+
+  List<VaultEntry> _of(Set<VaultKind> k) => _entries.where((e) => k.contains(e.kind)).toList();
+
+  Future<void> _scan(ImageSource src) async {
+    final x = await _picker.pickImage(source: src, maxWidth: 2400, imageQuality: 90);
+    if (x == null) return;
+    setState(() => _busy = true);
+    try {
+      final r = await _ocr.recognizeFile(x.path);
+      final nowWall = NycClock.nowWall();
+      final d = DocumentParser.parse(r.text, nowWall);
+      if (r.text.trim().isEmpty || d.kind == DocKind.unknown && d.confidence < 0.2) {
+        _snack('Could not read that photo. Try better light and fill the frame.');
+        return;
+      }
+      final kind = switch (d.kind) {
+        DocKind.parkNyc => VaultKind.parkNycReceipt,
+        DocKind.paperSign => VaultKind.paperSign,
+        DocKind.summons => VaultKind.summons,
+        _ => VaultKind.muniReceipt,
+      };
+      final data = Map<String, Object?>.from(d.toJson());
+      if (kind == VaultKind.paperSign) {
+        final seg = c.nearby.isEmpty ? null : c.nearby.first.segment;
+        if (seg != null) data['segmentId'] = c.session?.segmentId ?? seg.segmentId;
+      }
+      final entry = VaultEntry(id: const Uuid().v4(), kind: kind, capturedAt: DateTime.now().toUtc(), rawText: r.text, data: data, imagePath: x.path);
+      await c.db.putVault(entry);
+      if (d.isReceipt && d.expiresWall != null) await c.armReceipt(d);
+      if (kind == VaultKind.paperSign) await c.refreshNearby();
+      await _reload();
+      if (mounted) _snack('Saved ${kind.name} (${(d.confidence * 100).round()}% confidence, ${r.totalMs} ms)');
+    } catch (e) {
+      _snack('Scan failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  void _addMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_camera), title: const Text('Take photo'), onTap: () { Navigator.pop(ctx); _scan(ImageSource.camera); }),
+          ListTile(leading: const Icon(Icons.photo_library), title: const Text('Choose from gallery'), onTap: () { Navigator.pop(ctx); _scan(ImageSource.gallery); }),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _delete(VaultEntry e) async {
+    await c.db.deleteVault(e.id);
+    await _reload();
+    if (e.kind == VaultKind.paperSign) await c.refreshNearby();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Vault'),
+        actions: [
+          IconButton(tooltip: 'Export CSV', icon: const Icon(Icons.table_view), onPressed: _entries.isEmpty ? null : () => DisputeExporter.shareCsv(_entries)),
+        ],
+        bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Receipts'), Tab(text: 'Signs'), Tab(text: 'Tickets')]),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _busy ? null : _addMenu,
+        icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.document_scanner),
+        label: Text(_busy ? 'Reading…' : 'Scan'),
+      ),
+      body: TabBarView(controller: _tabs, children: [
+        _list(_of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}), 'No receipts yet. Scan a muni-meter or ParkNYC receipt to arm expiry alerts and keep proof of payment.'),
+        _list(_of({VaultKind.paperSign}), 'No temporary signs. Scan a paper "No Parking" sign to apply it to your curb verdicts on its dates.'),
+        _ticketsTab(),
+      ]),
+    );
+  }
+
+  Widget _empty(String msg) => Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(msg, textAlign: TextAlign.center)));
+
+  Widget _list(List<VaultEntry> l, String emptyMsg) {
+    if (l.isEmpty) return _empty(emptyMsg);
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      itemCount: l.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (_, i) => _entryCard(l[i]),
+    );
+  }
+
+  Widget _entryCard(VaultEntry e) {
+    final d = e.data;
+    final exp = d['expiresWall'] as String?;
+    final title = switch (e.kind) {
+      VaultKind.paperSign => 'Temporary sign',
+      VaultKind.parkNycReceipt => 'ParkNYC session',
+      VaultKind.summons => 'Summons ${(d['ticket'] as Map?)?['summonsNumber'] ?? ''}',
+      VaultKind.muniReceipt => 'Meter receipt',
+    };
+    final lines = <String>[
+      if (exp != null) 'Expires ${exp.replaceFirst('T', ' ').substring(0, 16)}',
+      if (d['meterNumber'] != null) 'Meter ${d['meterNumber']}',
+      if (d['plate'] != null) 'Plate ${d['plate']}',
+      if (d['amountCents'] != null) '\$${((d['amountCents'] as num) / 100).toStringAsFixed(2)}',
+      if (d['tempSign'] is Map) 'Valid ${(((d['tempSign'] as Map)['validFrom'] ?? '?') as String).split('T').first} → ${(((d['tempSign'] as Map)['validTo'] ?? '?') as String).split('T').first}',
+    ];
+    return Card(
+      child: ListTile(
+        leading: e.imagePath != null && File(e.imagePath!).existsSync()
+            ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(e.imagePath!), width: 48, height: 48, fit: BoxFit.cover, cacheWidth: 96))
+            : const Icon(Icons.receipt_long),
+        title: Text(title),
+        subtitle: Text(lines.isEmpty ? 'Captured ${e.capturedAt.toLocal().toString().substring(0, 16)}' : lines.join(' · ')),
+        trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _delete(e)),
+        onTap: () => _showRaw(e),
+      ),
+    );
+  }
+
+  void _showRaw(VaultEntry e) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.all(20), children: [
+          Text('Recognized text', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SelectableText(e.rawText.isEmpty ? '(empty)' : e.rawText, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Tickets: audit + judgment shield
+  // ------------------------------------------------------------------------------------------
+
+  Widget _ticketsTab() {
+    final tickets = _of({VaultKind.summons});
+    final open = <OpenTicket>[];
+    for (final e in tickets.where((t) => !t.resolved)) {
+      final tj = e.data['ticket'];
+      if (tj is! Map) continue;
+      final f = TicketFields.fromJson(Map<String, Object?>.from(tj));
+      if (f.issuedWall == null || f.fineCents == null) continue;
+      open.add(OpenTicket(summons: f.summonsNumber ?? e.id, issued: NycClock.toInstant(f.issuedWall!), fineCents: f.fineCents!));
+    }
+    final shield = JudgmentShield.assess(open, DateTime.now().toUtc());
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      children: [
+        _shieldCard(shield),
+        const SizedBox(height: 12),
+        if (tickets.isEmpty) _empty('Scan a summons to run the 7-point defect audit and build a dispute packet.') else for (final t in tickets) ...[_ticketCard(t), const SizedBox(height: 8)],
+      ],
+    );
+  }
+
+  Widget _shieldCard(ShieldReport s) {
+    final color = s.bootTowEligibleNow ? CurbColors.forbidden : (s.atRisk ? CurbColors.restricted : CurbColors.allowed);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.shield, color: color),
+            const SizedBox(width: 8),
+            Text('Boot / tow shield', style: Theme.of(context).textTheme.titleMedium),
+          ]),
+          const SizedBox(height: 8),
+          Text('Judgment-stage balance: \$${(s.judgmentSubtotalCents / 100).toStringAsFixed(2)} of \$${(s.thresholdCents / 100).toStringAsFixed(0)} threshold'),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(value: (s.judgmentSubtotalCents / s.thresholdCents).clamp(0.0, 1.0), color: color, minHeight: 8, borderRadius: BorderRadius.circular(4)),
+          const SizedBox(height: 8),
+          Text(s.bootTowEligibleNow
+              ? 'Over the threshold: your plate may be eligible for boot or tow. Resolve these tickets now.'
+              : s.crossingDate != null
+                  ? 'At current pace you reach the threshold on ${s.crossingDate!.toIso8601String().substring(0, 10)} if nothing is paid or disputed.'
+                  : 'No tickets are on track to reach the threshold.'),
+          const SizedBox(height: 4),
+          Text('Clock and threshold values are configurable defaults. Confirm amounts on your DOF notice.', style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      ),
+    );
+  }
+
+  Widget _ticketCard(VaultEntry e) {
+    final tj = e.data['ticket'];
+    final f = tj is Map ? TicketFields.fromJson(Map<String, Object?>.from(tj)) : null;
+    return Card(
+      child: ListTile(
+        leading: Icon(e.resolved ? Icons.task_alt : Icons.gavel, color: e.resolved ? CurbColors.allowed : CurbColors.restricted),
+        title: Text('Summons ${f?.summonsNumber ?? '(unread)'}'),
+        subtitle: Text('${f?.violationDescription ?? 'Violation ${f?.violationCode ?? '?'}'}${f?.fineCents != null ? ' · \$${(f!.fineCents! / 100).toStringAsFixed(0)}' : ''}'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: f == null ? null : () => _audit(e, f),
+      ),
+    );
+  }
+
+  Future<void> _audit(VaultEntry e, TicketFields f) async {
+    var ticket = f;
+    final makeC = TextEditingController(text: ticket.make ?? '');
+    final bodyC = TextEditingController(text: ticket.bodyType ?? '');
+    final myMake = TextEditingController(text: '${e.data['userMake'] ?? ''}');
+    final myBody = TextEditingController(text: '${e.data['userBody'] ?? ''}');
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        final receipts = <ReceiptCoverage>[
+          for (final r in _of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}))
+            if (r.data['expiresWall'] != null)
+              ReceiptCoverage(
+                plate: r.data['plate'] as String?,
+                start: r.data['startedWall'] == null ? null : DateTime.parse(r.data['startedWall'] as String),
+                expires: DateTime.parse(r.data['expiresWall'] as String),
+                meterNumber: r.data['meterNumber'] as String?,
+              ),
+        ];
+        final audit = TicketDefectAuditor.audit(
+          ticket.copyWith(make: makeC.text, bodyType: bodyC.text),
+          AuditContext(
+            profile: c.profile,
+            overrides: c.overrides,
+            userMake: myMake.text,
+            userBodyType: myBody.text,
+            receiptCoverages: receipts,
+          ),
+        );
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: ListView(children: [
+            Text('7-point defect audit', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(audit.recommendation),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: TextField(controller: myMake, decoration: const InputDecoration(labelText: 'Your vehicle make'), onChanged: (_) => setS(() {}))),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(controller: myBody, decoration: const InputDecoration(labelText: 'Your body type'), onChanged: (_) => setS(() {}))),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: TextField(controller: makeC, decoration: const InputDecoration(labelText: 'Make on summons'), onChanged: (_) => setS(() {}))),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(controller: bodyC, decoration: const InputDecoration(labelText: 'Body on summons'), onChanged: (_) => setS(() {}))),
+            ]),
+            const SizedBox(height: 12),
+            for (final d in audit.findings)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  switch (d.status) { DefectStatus.found => Icons.flag, DefectStatus.clear => Icons.check_circle_outline, DefectStatus.unknown => Icons.help_outline },
+                  color: switch (d.status) { DefectStatus.found => CurbColors.allowed, DefectStatus.clear => Colors.white38, DefectStatus.unknown => CurbColors.restricted },
+                ),
+                title: Text('${d.point}. ${d.title}'),
+                subtitle: Text('${d.detail}\n${d.citation}'),
+                isThreeLine: true,
+              ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Export dispute packet (PDF)'),
+              onPressed: () => DisputeExporter.sharePacket(
+                ticket: ticket.copyWith(make: makeC.text, bodyType: bodyC.text),
+                audit: audit,
+                supporting: _of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.task_alt),
+              label: Text(e.resolved ? 'Reopen' : 'Mark resolved (paid / dismissed)'),
+              onPressed: () async {
+                e.resolved = !e.resolved;
+                await c.db.putVault(e);
+                if (ctx.mounted) Navigator.pop(ctx);
+                _reload();
+              },
+            ),
+          ]),
+        );
+      }),
+    );
+    makeC.dispose();
+    bodyC.dispose();
+    myMake.dispose();
+    myBody.dispose();
+  }
+}

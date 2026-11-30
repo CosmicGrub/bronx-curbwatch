@@ -1,0 +1,54 @@
+name: bronx_curbwatch
+description: Offline-first NYC street-parking rule engine with sensor-fused curb snapping, OCR ticket auditing, and Android Auto / CarPlay.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Map
+  maplibre_gl: ">=0.20.0 <1.0.0"
+
+  # Storage / security
+  sqflite: ^2.4.1
+  path: ^1.9.0
+  path_provider: ^2.1.5
+  flutter_secure_storage: ^9.2.4   # Android Keystore-backed
+  crypto: ^3.0.6
+  shared_preferences: ^2.3.3
+  uuid: ^4.5.1
+
+  # Sensors / location
+  geolocator: ">=13.0.0 <15.0.0"
+  permission_handler: ">=11.3.1 <13.0.0"
+
+  # Notifications / time
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+
+  # OCR + documents
+  google_mlkit_text_recognition: ^0.15.0
+  image: ^4.5.0
+  image_picker: ^1.1.2
+  pdf: ^3.11.1
+  share_plus: ^10.1.0
+
+  # Network / misc
+  http: ^1.2.2
+  url_launcher: ^6.3.1
+  intl: ">=0.19.0 <0.21.0"
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/db/bronx_curbs_seed.db

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="Helvetica,Arial,sans-serif" font-size="13">
+<rect width="900" height="560" fill="#10151C"/>
+<text x="24" y="34" fill="#fff" font-size="20" font-weight="bold">Bronx CurbWatch architecture · v0.1.0</text>
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
+<rect x="24" y="60" width="200" height="60" rx="10"/><rect x="24" y="150" width="200" height="60" rx="10"/>
+<rect x="290" y="60" width="580" height="30" rx="8"/>
+<rect x="290" y="105" width="180" height="60" rx="10"/><rect x="485" y="105" width="180" height="60" rx="10"/><rect x="680" y="105" width="190" height="60" rx="10"/>
+<rect x="290" y="180" width="180" height="60" rx="10"/><rect x="485" y="180" width="180" height="60" rx="10"/><rect x="680" y="180" width="190" height="60" rx="10"/>
+<rect x="290" y="255" width="580" height="50" rx="10"/>
+<rect x="290" y="340" width="280" height="70" rx="10"/><rect x="590" y="340" width="280" height="70" rx="10"/>
+</g>
+<g fill="#fff">
+<text x="40" y="86">NYC Open Data</text><text x="40" y="104" fill="#9fb3c8" font-size="11">[ETL] ingest + sign parser</text>
+<text x="40" y="176">FastAPI</text><text x="40" y="194" fill="#9fb3c8" font-size="11">[API] overrides, packs, pulse</text>
+<text x="306" y="80">Flutter app (mobile/lib)</text>
+<text x="306" y="130">Rule engine</text><text x="306" y="148" fill="#9fb3c8" font-size="11">[ENGINE] pure, deterministic</text>
+<text x="501" y="130">Storage</text><text x="501" y="148" fill="#9fb3c8" font-size="11">[STORAGE] seed DB + HMAC lock</text>
+<text x="696" y="130">Location fusion</text><text x="696" y="148" fill="#9fb3c8" font-size="11">[LOCATION] GPS+LinkNYC+BT</text>
+<text x="306" y="205">OCR + audit</text><text x="306" y="223" fill="#9fb3c8" font-size="11">[OCR] 7-point + shield</text>
+<text x="501" y="205">Session controller</text><text x="501" y="223" fill="#9fb3c8" font-size="11">[SESSION] alarms, sync</text>
+<text x="696" y="205">UI</text><text x="696" y="223" fill="#9fb3c8" font-size="11">[UI] map, inspector, vault</text>
+<text x="306" y="285">MethodChannels: automotive · bluetooth · rtt</text>
+<text x="306" y="300" fill="#9fb3c8" font-size="11">native bridge</text>
+<text x="306" y="365">Android Auto</text><text x="306" y="384" fill="#9fb3c8" font-size="11">[ANDROID] Car App Library, PARKING (uncompiled)</text>
+<text x="606" y="365">CarPlay</text><text x="606" y="384" fill="#9fb3c8" font-size="11">[IOS] POI + info templates (uncompiled)</text>
+</g>
+<g stroke="#4DA3FF" stroke-width="1.5" fill="none"><path d="M124 120v30M224 180h66M580 240v15M580 305v35M730 305v35"/></g>
+<text x="24" y="470" fill="#9fb3c8">Verified: backend 15 tests, Flutter analyze clean, 56 Flutter tests. Unverified: native compile, device run, live Socrata.</text>
+</svg>

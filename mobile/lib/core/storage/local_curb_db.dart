@@ -1,0 +1,278 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+import '../location/geo_utils.dart';
+import '../models/curb_models.dart';
+import '../models/override_state.dart';
+import 'device_profile_repository.dart';
+
+/// Offline curb store.
+///   * `seed`  : read-mostly borough pack (`bronx_curbs_seed.db`), replaced by pack downloads, patched by deltas.
+///   * `user`  : parking sessions, the receipt/ticket vault, the hardware-locked profile row, settings.
+class LocalCurbDb {
+  LocalCurbDb._(this._seed, this.user, this._seedPath);
+
+  static const seedAsset = 'assets/db/bronx_curbs_seed.db';
+  static const seedFileName = 'bronx_curbs_seed.db';
+  static const expectedSchemaVersion = 3;
+
+  Database _seed;
+  Database get seed => _seed;
+  final Database user;
+  final String _seedPath;
+
+  static Future<LocalCurbDb> open({String? directory}) async {
+    final dir = directory ?? await getDatabasesPath();
+    await Directory(dir).create(recursive: true);
+    final seedPath = p.join(dir, seedFileName);
+
+    var needCopy = !File(seedPath).existsSync();
+    if (!needCopy) {
+      try {
+        final probe = await openDatabase(seedPath, readOnly: true, singleInstance: false);
+        final r = await probe.rawQuery("SELECT value FROM meta WHERE key='schema_version'");
+        await probe.close();
+        final v = r.isEmpty ? 0 : int.tryParse(r.first['value'] as String? ?? '') ?? 0;
+        needCopy = v < expectedSchemaVersion;
+      } catch (_) {
+        needCopy = true;
+      }
+    }
+    if (needCopy) {
+      final data = await rootBundle.load(seedAsset);
+      await File(seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+    }
+    final seed = await openDatabase(seedPath, singleInstance: false);
+    final user = await openDatabase(
+      p.join(dir, 'curbwatch_user.db'),
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute('''CREATE TABLE sessions(
+          id TEXT PRIMARY KEY, segment_id TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL,
+          started_at INTEGER NOT NULL, source TEXT NOT NULL, paid_until INTEGER, paid_zone_lat REAL, paid_zone_lng REAL,
+          plate TEXT, ended_at INTEGER, side_flipped INTEGER NOT NULL DEFAULT 0)''');
+        await db.execute('CREATE INDEX idx_sessions_active ON sessions(ended_at)');
+        await db.execute('''CREATE TABLE vault(
+          id TEXT PRIMARY KEY, kind TEXT NOT NULL, captured_at INTEGER NOT NULL, raw_text TEXT NOT NULL,
+          data_json TEXT NOT NULL, image_path TEXT, resolved INTEGER NOT NULL DEFAULT 0)''');
+        await db.execute('CREATE INDEX idx_vault_kind ON vault(kind, captured_at)');
+        await db.execute('CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+        await db.execute(SqfliteProfileRowStore.createSql);
+      },
+    );
+    return LocalCurbDb._(seed, user, seedPath);
+  }
+
+  Future<void> close() async {
+    await _seed.close();
+    await user.close();
+  }
+
+  // ---- pack metadata / sync ---------------------------------------------------------------------
+
+  Future<Map<String, String>> packMeta() async {
+    final r = await _seed.query('meta');
+    return {for (final row in r) row['key'] as String: row['value'] as String};
+  }
+
+  /// Replace the seed pack with a verified download.
+  Future<void> installPack(File downloaded) async {
+    await _seed.close();
+    final tmp = File('$_seedPath.new');
+    await downloaded.copy(tmp.path);
+    await tmp.rename(_seedPath);
+    _seed = await openDatabase(_seedPath, singleInstance: false);
+  }
+
+  static const _deltaKeys = {
+    'curb_segments': 'segment_id',
+    'sign_rules': 'rule_id',
+    'meter_zones': 'zone_id',
+    'construction_permits': 'permit_id',
+    'linknyc_anchors': 'anchor_id',
+    'garages': 'garage_id',
+  };
+
+  /// Apply a `/v1/curbs/delta` response. Table and column names are validated against the local schema.
+  Future<int> applyDelta(Map<String, Object?> delta) async {
+    var n = 0;
+    final upserts = (delta['upserts'] as Map?)?.cast<String, Object?>() ?? const {};
+    final deletes = (delta['deletes'] as List?) ?? const [];
+    await _seed.transaction((txn) async {
+      for (final e in upserts.entries) {
+        if (!_deltaKeys.containsKey(e.key)) continue;
+        final cols = (await txn.rawQuery('PRAGMA table_info(${e.key})')).map((r) => r['name'] as String).toSet();
+        for (final row in (e.value as List)) {
+          final m = (row as Map).cast<String, Object?>()..removeWhere((k, _) => !cols.contains(k));
+          if (m.isEmpty) continue;
+          await txn.insert(e.key, m, conflictAlgorithm: ConflictAlgorithm.replace);
+          n++;
+        }
+      }
+      for (final d in deletes) {
+        final m = (d as Map).cast<String, Object?>();
+        final table = m['table_name'] as String?;
+        final key = _deltaKeys[table];
+        if (key == null) continue;
+        n += await txn.delete(table!, where: '$key = ?', whereArgs: [m['row_id']]);
+      }
+    });
+    return n;
+  }
+
+  // ---- queries -----------------------------------------------------------------------------------
+
+  /// Curb segments within [radiusM] of a point, ranked by distance to the block-face line.
+  Future<List<({CurbSegment segment, double distanceM})>> segmentsNear(double lat, double lng, {double radiusM = 250, int limit = 40}) async {
+    final b = bboxAround(lat, lng, radiusM + 40);
+    final rows = await _seed.query('curb_segments',
+        where: 'lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?', whereArgs: [b.minLat, b.maxLat, b.minLng, b.maxLng]);
+    final out = <({CurbSegment segment, double distanceM})>[];
+    for (final r in rows) {
+      final s = CurbSegment.fromRow(r);
+      final d = lineDistanceM(s, lat, lng);
+      if (d <= radiusM) out.add((segment: s, distanceM: d));
+    }
+    out.sort((a, b) => a.distanceM.compareTo(b.distanceM));
+    return out.length > limit ? out.sublist(0, limit) : out;
+  }
+
+  /// Distance from a point to a segment's block-face line (centre ± half length, along the street).
+  static double lineDistanceM(CurbSegment s, double lat, double lng) {
+    final bearing = s.bearingDeg;
+    if (bearing == null) return haversineM(lat, lng, s.lat, s.lng);
+    return distanceToLineSegmentM(
+      lat: lat,
+      lng: lng,
+      cLat: s.lat,
+      cLng: s.lng,
+      alongBearingDeg: (bearing + 90) % 360,
+      halfLengthM: s.lengthFt * metersPerFoot / 2,
+    );
+  }
+
+  Future<CurbSegment?> segment(String id) async {
+    final r = await _seed.query('curb_segments', where: 'segment_id = ?', whereArgs: [id], limit: 1);
+    return r.isEmpty ? null : CurbSegment.fromRow(r.first);
+  }
+
+  Future<Map<String, List<SignRule>>> rulesForSegments(Iterable<String> ids) async {
+    final list = ids.toSet().toList();
+    final out = <String, List<SignRule>>{for (final id in list) id: []};
+    for (var i = 0; i < list.length; i += 400) {
+      final chunk = list.sublist(i, i + 400 > list.length ? list.length : i + 400);
+      final rows = await _seed.query('sign_rules',
+          where: 'segment_id IN (${List.filled(chunk.length, '?').join(',')})', whereArgs: chunk, orderBy: 'priority');
+      for (final r in rows) {
+        final rule = SignRule.fromRow(r);
+        out[rule.segmentId]!.add(rule);
+      }
+    }
+    return out;
+  }
+
+  Future<List<SignRule>> rulesFor(String segmentId) async => (await rulesForSegments([segmentId]))[segmentId] ?? [];
+
+  /// Nearest hydrant to a point, in feet (null if none within [radiusM]).
+  Future<double?> nearestHydrantFt(double lat, double lng, {double radiusM = 40}) async {
+    final b = bboxAround(lat, lng, radiusM);
+    final rows = await _seed.query('hydrants',
+        columns: ['lat', 'lng'], where: 'lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?', whereArgs: [b.minLat, b.maxLat, b.minLng, b.maxLng]);
+    double? best;
+    for (final r in rows) {
+      final d = haversineM(lat, lng, (r['lat'] as num).toDouble(), (r['lng'] as num).toDouble());
+      if (best == null || d < best) best = d;
+    }
+    return best == null ? null : best * feetPerMeter;
+  }
+
+  Future<MeterZone?> meterForSegment(String segmentId) async {
+    final r = await _seed.query('meter_zones', where: 'segment_id = ?', whereArgs: [segmentId], limit: 1);
+    return r.isEmpty ? null : MeterZone.fromRow(r.first);
+  }
+
+  Future<List<ConstructionPermit>> permitsFor(String segmentId, {DateTime? endingAfter}) async {
+    final r = await _seed.query('construction_permits', where: 'segment_id = ?', whereArgs: [segmentId]);
+    final all = [for (final row in r) ConstructionPermit.fromRow(row, NycClock.toWall)];
+    return endingAfter == null ? all : all.where((x) => x.end.isAfter(endingAfter)).toList();
+  }
+
+  Future<Map<String, List<ConstructionPermit>>> permitsForSegments(Iterable<String> ids, DateTime wallNow) async {
+    final list = ids.toSet().toList();
+    final out = <String, List<ConstructionPermit>>{for (final id in list) id: []};
+    for (var i = 0; i < list.length; i += 400) {
+      final chunk = list.sublist(i, i + 400 > list.length ? list.length : i + 400);
+      final rows = await _seed.query('construction_permits',
+          where: 'segment_id IN (${List.filled(chunk.length, '?').join(',')})', whereArgs: chunk);
+      for (final r in rows) {
+        final pm = ConstructionPermit.fromRow(r, NycClock.toWall);
+        if (pm.end.isAfter(wallNow)) out[pm.segmentId]!.add(pm);
+      }
+    }
+    return out;
+  }
+
+  Future<List<LinkAnchor>> anchorsNear(double lat, double lng, {double radiusM = 120}) async {
+    final b = bboxAround(lat, lng, radiusM);
+    final rows = await _seed.query('linknyc_anchors',
+        where: 'lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?', whereArgs: [b.minLat, b.maxLat, b.minLng, b.maxLng]);
+    return [for (final r in rows) LinkAnchor.fromRow(r)];
+  }
+
+  Future<List<Garage>> garagesNear(double lat, double lng, {double radiusM = 1500, int limit = 12}) async {
+    final b = bboxAround(lat, lng, radiusM);
+    final rows = await _seed.query('garages',
+        where: 'lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?', whereArgs: [b.minLat, b.maxLat, b.minLng, b.maxLng]);
+    final g = [for (final r in rows) Garage.fromRow(r)]..sort((a, c) => haversineM(lat, lng, a.lat, a.lng).compareTo(haversineM(lat, lng, c.lat, c.lng)));
+    return g.length > limit ? g.sublist(0, limit) : g;
+  }
+
+  Future<List<OverlayZone>> overlaysAt(double lat, double lng) async {
+    final rows = await _seed.query('overlays',
+        where: 'min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?', whereArgs: [lat, lat, lng, lng]);
+    return [for (final r in rows) OverlayZone.fromRow(r)].where((o) => o.contains(lat, lng)).toList();
+  }
+
+  Future<List<OverlayZone>> allOverlays() async => [for (final r in await _seed.query('overlays')) OverlayZone.fromRow(r)];
+
+  Future<List<TransitStop>> transitStops() async => [for (final r in await _seed.query('transit_stops')) TransitStop.fromRow(r)];
+
+  // ---- sessions ------------------------------------------------------------------------------------
+
+  Future<void> saveSession(ParkingSession s) => user.insert('sessions', s.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<ParkingSession?> activeSession() async {
+    final r = await user.query('sessions', where: 'ended_at IS NULL', orderBy: 'started_at DESC', limit: 1);
+    return r.isEmpty ? null : ParkingSession.fromRow(r.first);
+  }
+
+  Future<List<ParkingSession>> sessionHistory({int limit = 50}) async =>
+      [for (final r in await user.query('sessions', orderBy: 'started_at DESC', limit: limit)) ParkingSession.fromRow(r)];
+
+  // ---- vault -----------------------------------------------------------------------------------------
+
+  Future<void> putVault(VaultEntry e) => user.insert('vault', e.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<List<VaultEntry>> listVault({Set<VaultKind>? kinds}) async {
+    final rows = await user.query('vault', orderBy: 'captured_at DESC');
+    final all = [for (final r in rows) VaultEntry.fromRow(r)];
+    return kinds == null ? all : all.where((e) => kinds.contains(e.kind)).toList();
+  }
+
+  Future<void> deleteVault(String id) => user.delete('vault', where: 'id = ?', whereArgs: [id]);
+
+  // ---- settings --------------------------------------------------------------------------------------
+
+  Future<String?> getSetting(String k) async {
+    final r = await user.query('settings', where: 'k = ?', whereArgs: [k], limit: 1);
+    return r.isEmpty ? null : r.first['v'] as String;
+  }
+
+  Future<void> setSetting(String k, String v) => user.insert('settings', {'k': k, 'v': v}, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<void> setJson(String k, Object v) => setSetting(k, jsonEncode(v));
+}
