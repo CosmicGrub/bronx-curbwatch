@@ -51,3 +51,16 @@ Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer wh
 
 ## 8. Sync locations
 Repo `docs/`, Google Drive folder "Bronx CurbWatch (Canonical)", memory area `bronx-curbwatch`. All three must match.
+
+## Roadmap (recommendations, prioritized; added 2026-11-30)
+1. **Real data**: verify NYC dataset IDs, run live Socrata ingest, show "data as of" + per-verdict confidence badge.
+2. **Move-by countdown**: home-screen widget + ongoing notification.
+3. **"Why" line** on every verdict (deciding rule), plus verdict hero card (icon + text, not colour alone).
+4. **ASP suspension / snow-emergency alerts** (verify official feed first).
+5. **Ticket tracker** with 30/14/3-day deadline reminders in the vault.
+6. **Crowd reports** (hydrant, missing sign, blocked curb) with moderation.
+7. **Fallback garages** with price and distance on a NO verdict.
+8. **Driving mode** (large controls, voice readout) and **Settings** (grace, lead time, units, data saver).
+9. **Polish**: permission-rationale onboarding, skeleton loaders, empty states, haptics, high-contrast mode.
+10. **Reliability**: emulator launch test of the release APK in CI; opt-in crash reporting.
+11. **Localisation**: app is English-only (en-US) until explicitly started.
