@@ -202,6 +202,8 @@ void main() {
     test('closures getter/setter, reportCurb and communityReports delegate', () async {
       final api = _Api();
       final c = fakeSession(api: api);
+      expect(await c.communityReports('S1'), isEmpty, reason: 'sharing is opt-in (0.8.1): off means no server lookup');
+      await c.settings.update((v) => v.copyWith(shareDepartures: true));
       expect(c.closures, isEmpty);
       final cl = NycClosure(street: 'S', fromStreet: 'A', toStreet: 'B', start: DateTime.utc(2026), end: DateTime.utc(2027), purpose: 'ROADWAY', lat: 1, lng: 2);
       c.closures = [cl];

@@ -180,7 +180,10 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<String?> reportCurb(String segmentId, String kind) => _reports.report(segmentId, kind);
-  Future<List<CommunityReport>> communityReports(String segmentId) => _reports.forSegment(segmentId);
+  /// Asks the server for a block's recent reports, but only when the person opted in to sharing (the request itself tells the
+  /// server which block they looked at).
+  Future<List<CommunityReport>> communityReports(String segmentId) async =>
+      settings.value.shareDepartures ? _reports.forSegment(segmentId) : const <CommunityReport>[];
   final VoiceReadout voice = VoiceReadout();
 
   Future<void> setVoiceEnabled(bool v) async {
@@ -625,7 +628,7 @@ class SessionController extends ChangeNotifier {
     await alarms.cancelForSession(s.id);
     await alarms.clearOngoing();
     await drift.disarm();
-    if (pulse) unawaited(api.postDeparture(s.segmentId));
+    if (pulse && settings.value.shareDepartures) unawaited(api.postDeparture(s.segmentId)); // opt-in only
     session = null;
     sessionVerdict = null;
     sessionSegment = null;

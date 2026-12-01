@@ -2,6 +2,14 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.8.1 · 2026-12-01 · Departure ping and report lookups are now opt-in (builds on `7271a92`)
+Closes L49 (found by Team H in the 0.8.0 audit). No device test; unit tests only.
+
+### Changed
+- [PRIVACY] New setting `shareDepartures` (**Settings > Privacy > Help other drivers (share departures)**, default OFF, stored in `AppSettings`, reset with the Privacy section). When OFF the app sends no departure ping when a session ends (`SessionController._endSessionLocked`) and makes no `GET /v1/reports?segment_id=` request when a block is inspected (`communityReports` returns an empty list). When ON both happen, as before. User-initiated wrong-verdict reports are unchanged. No effect on current builds, which have no server configured. 3 tests (`xb_automation_native_test.dart`).
+- [TEST] `speed_feed_test.dart` hard-coded 12:00Z as "now" while the service reads the real clock, so four tests failed once the real time passed 13:00Z on 2026-12-01 (found when re-running the suite later the same day; a latent time bomb in the 0.8.0 gate). The test now uses the real clock.
+- [DOCS] `docs/PRIVACY_POLICY.md`: the server row and bracketed owner note now describe the opt-in; Masterfile contract #5 and L49 closed.
+
 ## 0.8.0 · 2026-12-01 · Day and night mode, kerb lines (beta), tilt views, checked overrides, go-live tooling (builds on `902a4e2`)
 **Nothing in this section has run on a device or emulator.** "Tests" means unit and widget tests on a development machine. This build adds the first runtime map layers and the first app-side check of signed server documents; both are inert until their prerequisites exist (a data pack with street directions; a pinned public key plus a deployed server).
 

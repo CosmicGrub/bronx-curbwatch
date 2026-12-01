@@ -9,9 +9,9 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_session.dart';
-
 /// Fixed instant for scripted activity transitions (never the wall clock).
-final DateTime _t0 = DateTime.utc(2026, 12, 1, 12);
+// The service reads the real clock for event freshness, so the test must too (a fixed instant went stale within the hour).
+final DateTime _t0 = DateTime.now().toUtc();
 
 /// A controllable speed stream that records whether anyone is listening.
 class FakeSpeed {

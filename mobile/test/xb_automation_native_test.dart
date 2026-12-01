@@ -8,6 +8,7 @@ import 'package:bronx_curbwatch/core/location/positioning_fusion_engine.dart';
 import 'package:bronx_curbwatch/core/automotive/automotive_bridge.dart';
 import 'package:bronx_curbwatch/core/location/meter_drift_guard.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
+import 'package:bronx_curbwatch/core/settings/app_settings.dart';
 import 'package:bronx_curbwatch/core/models/override_state.dart';
 import 'package:bronx_curbwatch/core/storage/device_profile_repository.dart';
 import 'package:bronx_curbwatch/core/sync/curbwatch_api.dart';
@@ -184,6 +185,40 @@ void main() {
     });
   });
 
+  group('0.8.1: sharing departures is opt-in', () {
+    test('by default ending a session and inspecting a block send nothing to the CurbWatch server', () async {
+      final api = _CountingApi();
+      final c = _controller(_SlowAlarms(), api: api);
+      expect(c.settings.value.shareDepartures, isFalse);
+      await c.parkHere('S1', lat: 40.85, lng: -73.88);
+      await c.endSession(); // pulse defaults to true
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await c.communityReports('S1'), isEmpty);
+      expect(api.departures, isEmpty);
+      expect(api.reportLookups, 0);
+    });
+
+    test('when the person turns it on, the ping and the report lookup are sent', () async {
+      final api = _CountingApi();
+      final c = _controller(_SlowAlarms(), api: api);
+      await c.settings.update((v) => v.copyWith(shareDepartures: true));
+      await c.parkHere('S1', lat: 40.85, lng: -73.88);
+      await c.endSession();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await c.communityReports('S1');
+      expect(api.departures, ['S1']);
+      expect(api.reportLookups, 1);
+    });
+
+    test('the setting survives JSON, defaults to off for old saves, and is reset with the Privacy section', () {
+      expect(const AppSettings().shareDepartures, isFalse);
+      expect(AppSettings.parse(const {}).settings.shareDepartures, isFalse);
+      final on = const AppSettings(shareDepartures: true);
+      expect(AppSettings.parse(on.toJson()).settings.shareDepartures, isTrue);
+      expect(on.resetFields(AppSettings.fieldsBySection[SettingsSection.privacy]!).shareDepartures, isFalse);
+    });
+  });
+
   group('X-B: session mutations are serialised', () {
     test('ending a session while its alarms are still being scheduled leaves no orphan alarm', () async {
       final alarms = _SlowAlarms();
@@ -311,13 +346,26 @@ class _Api2 extends _Anything implements CurbWatchApi {}
 
 class _Bt2 extends _Anything implements BluetoothAutoPinService {}
 
-SessionController _controller(AlarmScheduler alarms) => SessionController(
+/// Counts the two requests the "share departures" switch controls.
+class _CountingApi extends _Anything implements CurbWatchApi {
+  final List<String> departures = [];
+  int reportLookups = 0;
+  @override
+  Future<void> postDeparture(String segmentId) async => departures.add(segmentId);
+  @override
+  Future<List<CommunityReport>> reportsFor(String segmentId) async {
+    reportLookups++;
+    return const [];
+  }
+}
+
+SessionController _controller(AlarmScheduler alarms, {CurbWatchApi? api}) => SessionController(
       db: _SessionDb(),
       profileRepo: _Profile2(),
       fusion: _Fusion2(),
       alarms: alarms,
       bridge: _Bridge2(),
-      api: _Api2(),
+      api: api ?? _Api2(),
       bluetooth: _Bt2(),
       drift: _Drift2(),
     );

@@ -22,8 +22,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.8.0';
-const String kAppBuildNumber = '8';
+const String kAppVersionName = '0.8.1';
+const String kAppBuildNumber = '9';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -292,6 +292,9 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
               onReset: () => c.setPlateLookupConsent(false),
             ),
         ['plate', 'ticket lookup', 'consent', 'open data']),
+    e('privacy.share', SettingsSection.privacy, 'Help other drivers (share departures)', 'Off by default. When on, leaving a block sends the CurbWatch server an anonymous block ID, and looking at a block asks it for recent reports. Nothing else is sent.',
+        (_) => sw('Help other drivers (share departures)', 'Off by default. When on, ending a parking session sends the CurbWatch server only the ID of the block you left, with no plate, name or coordinates, and looking at a block asks the server for that block\'s recent reports. Only has an effect when this version of the app is connected to a CurbWatch server.', env.v.shareDepartures, d.shareDepartures, (s, x) => s.copyWith(shareDepartures: x)),
+        ['share', 'departure', 'ping', 'pulse', 'crowd', 'reports', 'anonymous', 'privacy']),
     e('privacy.data', SettingsSection.privacy, 'Your data: export or delete', 'Take a copy of everything on this phone, or erase it all.',
         (_) => (env.privacySection ?? (cc) => PrivacySection(controller: cc))(c), ['export my data', 'delete', 'erase', 'wipe', 'photos', 'encryption']),
 

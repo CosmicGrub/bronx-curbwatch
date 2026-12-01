@@ -21,6 +21,17 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.8.1',
+    build: 9,
+    date: '2026-12-01',
+    headline: 'You decide whether to share when you leave a block',
+    changes: [
+      Change(ChangeKind.added, 'New switch in Settings > Privacy: "Help other drivers (share departures)". It is off by default.'),
+      Change(ChangeKind.improved, 'With the switch off, the app no longer tells a CurbWatch server which block you left, and no longer asks it about the block you are looking at. With it on, only an anonymous block ID is sent: no plate, name or location.'),
+      Change(ChangeKind.headsUp, 'This only matters once the app is connected to a CurbWatch server. This version is not, so nothing was being sent before either.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.8.0',
     build: 8,
     date: '2026-12-01',

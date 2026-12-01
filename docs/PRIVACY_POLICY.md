@@ -28,12 +28,10 @@ tells you which applies. **Settings > Privacy** lets you export a copy or delete
 | NYC Open Data (data.cityofnewyork.us) | Your plate and state, to read the City's open-violation records. Your 311 service-request number, if you look one up. Public datasets (street work, meters) with no personal data | When you look up tickets, enable the ticket watch, check a 311 request, or turn on extra layers |
 | NYC Planning Labs Geosearch (geosearch.planninglabs.nyc) | The destination text you type in search | When you search for an address or place |
 | SpotHero / ParkWhiz (their websites) | A link that contains the latitude and longitude of the place you are looking at; you leave the app when you tap it | Only when you tap a reservation link |
-| CurbWatch server [your hosted address; omit this row if the build has no server] | Requests for the data pack and live overrides (the server sees your IP address for rate limiting). When you inspect a curb the app asks for that segment's recent reports and departure counts, so the server learns which segment id you looked at. When a parking session ends the app sends a departure ping: an opaque curb-segment id, nothing else. Wrong-verdict report, only when you send one: a segment id, a fixed category and a random install id, no free text | Update checks; each curb inspection; each time a session ends; when you report |
+| CurbWatch server [your hosted address; omit this row if the build has no server] | Requests for the data pack and live overrides (the server sees your IP address for rate limiting). **Only if you turn on Settings > Privacy > Help other drivers (share departures), which is off by default:** when a parking session ends the app sends a departure ping (an opaque curb-segment id, nothing else), and when you inspect a curb it asks for that segment's recent reports, so the server learns which segment id you looked at. Wrong-verdict report, only when you send one: a segment id, a fixed category and a random install id, no free text | Update checks; when you report; and, only if you opt in, each curb inspection and each time a session ends |
 
 The app does not send your photos, tickets or any free text you write to a CurbWatch server. **Builds without a configured
-server make none of the CurbWatch-server requests above.** [Owner: the departure ping is currently sent whenever a parking
-session ends and is not behind a setting. Either add an opt-in switch before the first release that has a server, or keep
-this row as written.]
+server make none of the CurbWatch-server requests above.** With the share switch off (the default), the server sees only update checks and any wrong-verdict report you choose to send.
 
 ## Permissions, and what each is for
 Location (find and judge the curb you are on; background location only for the opt-in "Park here?" and return-to-car

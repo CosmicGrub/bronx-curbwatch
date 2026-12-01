@@ -152,6 +152,7 @@ class AppSettings {
     this.layerMeters = false,
     this.layerGarages = false,
     this.kerbLines = false,
+    this.shareDepartures = false,
     this.mapDensity = MapDensity.standard,
     this.units = UnitSystem.standard,
     this.timeFormat = TimeFormat.h12,
@@ -200,6 +201,10 @@ class AppSettings {
 
   /// Map experience (v0.8.0, beta): colour the kerb itself with a line along each block instead of only a dot. Off by default until it has been checked on real phones.
   final bool kerbLines;
+
+  /// Opt-in, default OFF. When on (and the build has a CurbWatch server), leaving a block sends an anonymous segment-id ping and
+  /// inspecting a block asks the server for its recent reports. When off, the app makes neither request.
+  final bool shareDepartures;
   final MapDensity mapDensity;
   final UnitSystem units;
   final TimeFormat timeFormat;
@@ -240,6 +245,7 @@ class AppSettings {
     SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed'],
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
     SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'kerbLines', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
+    SettingsSection.privacy: ['shareDepartures'],
     SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
     SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
   };
@@ -266,6 +272,7 @@ class AppSettings {
     bool? layerMeters,
     bool? layerGarages,
     bool? kerbLines,
+    bool? shareDepartures,
     MapDensity? mapDensity,
     UnitSystem? units,
     TimeFormat? timeFormat,
@@ -300,6 +307,7 @@ class AppSettings {
         layerMeters: layerMeters ?? this.layerMeters,
         layerGarages: layerGarages ?? this.layerGarages,
         kerbLines: kerbLines ?? this.kerbLines,
+        shareDepartures: shareDepartures ?? this.shareDepartures,
         mapDensity: mapDensity ?? this.mapDensity,
         units: units ?? this.units,
         timeFormat: timeFormat ?? this.timeFormat,
@@ -335,6 +343,7 @@ class AppSettings {
         layerMeters: layerMeters,
         layerGarages: layerGarages,
         kerbLines: kerbLines,
+        shareDepartures: shareDepartures,
         mapDensity: mapDensity,
         units: units,
         timeFormat: timeFormat,
@@ -376,6 +385,7 @@ class AppSettings {
         'layerMeters': layerMeters,
         'layerGarages': layerGarages,
         'kerbLines': kerbLines,
+        'shareDepartures': shareDepartures,
         'mapDensity': mapDensity.name,
         'units': units.name,
         'timeFormat': timeFormat.name,
@@ -469,6 +479,7 @@ class AppSettings {
       layerMeters: b('layerMeters', base.layerMeters),
       layerGarages: b('layerGarages', base.layerGarages),
       kerbLines: b('kerbLines', base.kerbLines),
+      shareDepartures: b('shareDepartures', base.shareDepartures),
       mapDensity: e('mapDensity', MapDensity.values, base.mapDensity),
       units: e('units', UnitSystem.values, base.units),
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),
