@@ -1,0 +1,6 @@
+# host  justification (documented exceptions to the forbidden-hosts gate; H flags these on the board)
+tiles.openfreemap.org  map style/tiles in bronx_map_screen.dart + main_web.dart; receives tile coords and IP only, no plate/session data
+api.weather.gov  backend server-side alert fetch (no user data)
+statsapi.mlb.com  backend server-side event fetch (no user data)
+data.ny.gov  backend ETL subway stations (no user data)
+nyc.gov  backend ETL ASP calendar scrape (no user data)

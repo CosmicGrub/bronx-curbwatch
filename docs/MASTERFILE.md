@@ -1,6 +1,10 @@
 # Bronx CurbWatch: Masterfile (canonical)
 
-Version 0.5.0 · 2026-12-01 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg`.
+Version 0.6.0 released 2026-12-01 (pubspec 0.6.0+6; prior release 0.5.0 at `9f7f08c`); 0.7.0 gap-closing (languages, gap closers, audits) next · 2026-12-01 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg` (v0.6.0 labels).
+
+Contents: 1-11 original sections (kept as history, with 0.6.0 amendments marked) · 12 How to resume · 13 Build chronicle · 14 Roadmap ledger · 15 Operations runbook · 16 Known limitations register · 17 Decision log · 18 Repository custody · 19 Team structure and process · 20 Architecture (0.6.0 module map).
+
+All status words describe the working tree on 2026-12-01. **"Done" never means device-tested: no device or emulator has ever run this app.** Teams S (settings) and L (localisation) were still running when this was written; their rows are marked PENDING.
 
 ## 1. Purpose
 Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer whether a curb is legal now and for the mission horizon, alert before restrictions start, and help with receipts, paper signs and summons defenses. Includes Android Auto and CarPlay parking surfaces.
@@ -19,7 +23,8 @@ Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer wh
 | Android native | `mobile/android/**` | Car App Library 1.7.0 (PARKING), Bluetooth ACL receiver, Wi-Fi RTT bridge, home-screen widget (`CurbWidgetProvider`) |
 | Open Data client | `core/sync/nyc_open_data.dart` | Key-less Socrata client: street closures, plate lookup; `ClosureMatcher` |
 | Voice / Diagnostics | `core/voice/*`, `core/diagnostics/*` | Optional TTS readout; local-only crash log |
-| iOS native | `mobile/ios/Runner/CarPlay/*` | CPPointOfInterestTemplate, CPInformationTemplate |
+| iOS native | `mobile/ios/Runner/CarPlay/*` | CPPointOfInterestTemplate, CPInformationTemplate (never compiled) |
+| 0.6.0 modules | see section 20 | Discovery, automation, tickets/311, privacy vault, hardening, signing; settings hub (Team S) and i18n (Team L) pending |
 
 ## 3. Rule semantics (canonical)
 - Precedence: No Stopping(0) > No Standing(1) > No Parking(2) > Commercial Loading Only(3) > Metered(4) > ASP(5) > Unrestricted(6).
@@ -36,14 +41,15 @@ Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer wh
 - `com.bronxcurbwatch/rtt`: `scan`, `range`, `capabilities`.
 
 ## 5. API
-`GET /healthz`, `GET /v1/status/overrides`, `GET /v1/packs/manifest`, `GET /v1/packs/download/{boro}`, `GET /v1/curbs/delta`, `POST|GET /v1/pulse/departures`, `POST|GET /v1/reports`.
+`GET /healthz`, `GET /readyz` (load balancer only), `GET /metrics` (optional bearer token), `GET /v1/status/overrides`, `GET /v1/packs/manifest` (optionally Ed25519-signed), `GET /v1/packs/download/{boro}`, `GET /v1/curbs/delta`, `POST|GET /v1/pulse/departures`, `POST|GET /v1/reports` (five kinds: `hydrant_blocked`, `sign_missing`, `sign_damaged`, `curb_blocked`, `rule_wrong`), `GET /v1/reports/flagged` (hint feed, not consumed by the app). Limits: GET 120/min, reports 6/min, pulse 6/min per client, body cap 8192 bytes (413), 429 carries `Retry-After`.
 
-## 6. Verification state (honest)
-- Verified: backend 22 pytest pass; Flutter `analyze` clean; 71 Flutter tests pass; release APK builds, signs and contains widget, icon and DB; Kotlin (incl. widget) compiles; live Socrata ingestion and dataset IDs.
-- Not verified: any on-device run; widget on a real launcher; TTS; Swift/CarPlay compilation and entitlement; statute citations and fine/clock defaults; CI emulator smoke test (never run); web-preview map render.
-- Seed DB is the live Bronx pack (2026-11-30 data). No backend is hosted, so server-fed overrides and crowd reports are inactive; the app falls back to offline data.
+## 6. Verification state (honest; amended 2026-12-01 for 0.6.0)
+- Verified by running: backend `pytest` 70 pass; Flutter tests and `flutter analyze` on a development machine (counts in `CHANGELOG.md` [Unreleased]; `tools/verify_all.sh` is the source of truth); the 0.5.0 release APK built, signed and contained widget, icon and DB; live Socrata ingestion and dataset IDs (0.3-0.5); 311 knowledge-article pages and ParkNYC store IDs fetched 2026-12-01.
+- Verified by reading or by unit test only: everything new in 0.6.0 (discovery, automation, tickets, privacy vault, hardening, signing logic). Team H re-ran the claims and countersigned A, B, C, E, G (board, 2026-12-01).
+- Not verified: any on-device run; widget on a real launcher; TTS; TalkBack; notifications and motion detection on hardware; Gradle build of the 0.6.0 tree (signing abort path, R8 keep rules); Swift/CarPlay compilation and entitlement; `ios-build`, `etl-refresh` and CI emulator smoke test (never run); web-preview map render; photo encryption, export and delete on a device; `DbPrivacySource` against real SQLite; statute citations and fine/clock defaults.
+- Seed DB is the live Bronx pack (2026-11-30 data). No backend is hosted, so server-fed overrides, crowd reports and signed manifests are inactive; the app falls back to offline data.
 
-## 7. Open items / backlog
+## 7. Open items / backlog (original 0.5.0 list; current status is in section 14)
 1. Compile and run Android and iOS native; fix first-build errors.
 2. Real ETL run against NYC Open Data; verify dataset IDs and sign grammar coverage.
 3. Verify legal citations, fine amounts and DOF clocks; make configurable via server.
@@ -54,7 +60,7 @@ Offline-first Bronx curb-rule engine: given vehicle, mission and time, answer wh
 ## 8. Sync locations
 Repo `docs/`, Google Drive folder "Bronx CurbWatch (Canonical)", memory area `bronx-curbwatch`. All three must match.
 
-## 9. Audit findings (2026-11-30, evidence from the code)
+## 9. Audit findings (2026-11-30, evidence from the code; the table is history, current status of A1-A14 is in section 14)
 | # | Finding | Evidence | Fix (buildable) |
 |---|---|---|---|
 | A1 | No widget or integration tests | 0 files use `testWidgets`; 4 unit-test files | Widget tests for inspector, vault, settings; `integration_test` smoke on the CI emulator |
@@ -91,7 +97,7 @@ Sources: store listings, official NYC pages and vendor posts (listed in the chat
 | NYC 311 app | Report illegal parking with photo and track status; reviewers complain photos are not shown back and closures lack explanation | We have counts-only crowd reports | R8 311 hand-off and status tracking by request number |
 | Citizen | Real-time incident alerts, live video, paid safety agents | Off-purpose and privacy-heavy | Skip video and crime features; consider city emergency alerts only |
 
-### Buildable backlog from the research (R-items)
+### Buildable backlog from the research (R-items; written 2026-11-30, current status of every item is in section 14)
 - R1 Ticket-risk per street: DONE 0.5.0.
 - R2 Spot-likelihood score and map layer: usable curb feet, whether the block is open at the arrival time, ticket pressure, permits and closures; labelled as an estimate.
 - R3 Motion-based auto-detect (Activity Recognition) plus Android Auto disconnect, with a "Park here?" prompt and auto-clear on drive.
@@ -105,15 +111,201 @@ Sources: store listings, official NYC pages and vendor posts (listed in the chat
 - R17 "Rule is wrong here" report kind that flags a block for ETL review at 3 reports.
 - Explicitly rejected: live camera feeds, crime/video feed, paid dispute brokerage.
 
-## Roadmap (status as of v0.5.0)
-1. **Real data**: DONE (live ingest, 82.8% parse, ticket statistics, closures). Remaining: ~131 unclassified signs; per-block unparsed counts (A12).
+## 11. Roadmap (status as of the 0.6.0 working tree, 2026-12-01)
+1. **Real data**: DONE (live ingest, 82.8% parse, ticket statistics, closures). Remaining: ~131 unclassified signs; per-block unparsed warning (part of A12, not built).
 2. **Countdown, widget, voice, lead times, driving mode**: DONE.
-3. **Verdict hero card and "Why" line** (A12).
-4. **Hosted backend, hardening, scheduled ETL** (A6, A9, A11): unlocks crowd reports and server overrides.
-5. **Quality**: widget/integration tests, service split, accessibility, error surfacing (A1-A5).
-6. **Privacy**: vault encryption, export/delete my data (A7).
-7. **Prediction and discovery**: R2, R5, R6.
-8. **Automation**: R3, R4, R10.
-9. **Ticket ecosystem**: R8, R9, R7, R17.
-10. **Platforms**: compile CarPlay, run emulator smoke test, borough expansion (A8, A10).
-11. **Localisation**: English-only (en-US) until explicitly started.
+3. **Verdict hero card and "Why" line** (A12): DONE (Team D), unit-tested.
+4. **Hosted backend, hardening, scheduled ETL** (A6, A9, A11): hardening DONE; deploy configs written, nothing deployed; data-age badge pending.
+5. **Quality**: A2, A3, A4, A5 DONE (Team D); A1 IN PROGRESS (no integration test).
+6. **Privacy**: A7 DONE for photos (AES-GCM) plus export/delete; vault text and exports are not encrypted (L29).
+7. **Prediction and discovery**: R2, R5, R6 DONE (Team A).
+8. **Automation**: R3, R4, R10 DONE (Team B).
+9. **Ticket ecosystem**: R7, R8, R17 DONE (Team C); R9 NOT BUILT (data finding).
+10. **Platforms**: compile CarPlay, run emulator smoke test, borough expansion (A8, A10): not started or never run.
+11. **Localisation**: Team L running; English-only (en-US) until L and H sign.
+12. **Settings hub**: Team S running (PENDING).
+
+## 12. How to resume this project (read first in a new session)
+1. Repo `/home/claude/bronx-curbwatch` (branch `main`). Last commit `9f7f08c` = v0.5.0. Anything newer is the 0.6.0 working tree (about 130 changed or new files, none committed): run `git status`, read `docs/CHANGELOG.md` "Unreleased", and read the team board `/home/claude/teamboard/BOARD.md` (outside the repo; not committed).
+2. Exactly three canonical docs, amended in place: `docs/MASTERFILE.md`, `docs/CHANGELOG.md`, `docs/curbwatch-architecture.svg`. PDFs of the first two are regenerated into `/home/claude/out/`. Mirror them to Drive folder "Bronx CurbWatch (Canonical)" (id `1oxSPyDdNH9w2ueXwkSAq6ilyCSUrxe3j`) and memory area `bronx-curbwatch` only when the owner/lead says so.
+3. Sanity check, in order: `cd backend && pip install -r requirements-dev.txt && python -m pytest -q` (70 pass on 2026-12-01) then `cd mobile && flutter pub get && flutter analyze && flutter test`. Or run `tools/verify_all.sh` (full gate set, about 25-60 s; `--quick` runs the static gates only). Flutter lives at `/opt/sdk/flutter/bin` in this sandbox.
+4. Build outputs go to `/home/claude/out/`. Signing config is `mobile/android/key.properties` or `CURBWATCH_KEYSTORE_*` environment variables; the release build now fails without one (section 15, `tools/signing/README.md`).
+5. Next work, by value: (a) owner creates `CosmicGrub/bronx-curbwatch`, runs `tools/release_git.sh --apply` and pushes (section 18), (b) on-device pass of 0.6.0 and a real Gradle release build (nothing has ever run on a device), (c) generate the owner's own signing key and CI secrets (section 15), (d) deploy the backend, generate a manifest key, set the repo variables `CURBWATCH_API` and `CURBWATCH_MANIFEST_PUBKEY` (A6), (e) fold in Team S and L results, (f) remaining BACKLOG and IN PROGRESS rows in section 14.
+6. Rules that never change: English only; honest caveats stay explicit; no live camera, crime or dispute-brokerage features; never push to a repo that is not the owner's; never force-push.
+
+## 13. Build chronicle (dated, every stage)
+| Version | Date | Commit | What shipped |
+|---|---|---|---|
+| 0.1.0 | 2026-11-30 | `49363c9` | Initial full build: ETL + pack schema v3, FastAPI, pure rule engine, HMAC-locked profile, GPS/LinkNYC fusion, OCR and 7-point audit, session orchestrator, UI, Android Auto and CarPlay sources (uncompiled), 56 Dart + 15 backend tests |
+| 0.1.1 | 2026-11-30 | `3cc089d` | Web preview entry point, CI build workflow |
+| 0.2.0 | 2026-11-30 | `78cf10b` | First verified Android build (Gradle 9.5 / AGP 9.3.1 / Kotlin 2.4.20), signed R8 release APK, split ABIs |
+| 0.2.1 | 2026-11-30 | `364bca5` | Startup crash fix (notification icon stripped by R8), English-only lock |
+| (docs) | 2026-11-30 | `6384413` | Roadmap added to Masterfile |
+| 0.3.0 | 2026-11-30 | `71f38e0` | Live Bronx pack (12,104 segments, 45,877 rules), countdown, settings, ticket reminders, CI emulator smoke test |
+| 0.4.0 | 2026-12-01 | `3b5b0c8` | Sign parser rewrite (82.8%), ASP calendar bundled, widget, alert lead times, voice, crash log, dispute tracking, crowd reports API |
+| 0.5.0 | 2026-12-01 | `9f7f08c` | Ticket-risk statistics, street closures, plate lookup, vault photo fix, API URL fix, audit and competitive research |
+| 0.6.0 | 2026-12-01 | uncommitted | Team E backend hardening/deploy; Team A discovery R2/R5/R6; Team B automation R3/R4/R10; Team C tickets R7/R8/R17 (R9 not built); Team D quality and privacy vault; Team G client hardening and manifest verification; fail-closed signing; Team H gates. Teams S (settings) and L (localisation) PENDING. See CHANGELOG "Unreleased" |
+
+Note: `/home/claude/out/` also holds `BronxCurbWatch-1.0.0-*.apk` files that match no tag or commit in this repo; treat them as unrelated until the owner confirms.
+
+## 14. Roadmap ledger
+Status: DONE, IN PROGRESS, BACKLOG, NOT BUILT (data finding), REJECTED. Verification: unit-tested, compiled, device-tested, unverified. **No row is device-tested**: no device or emulator has ever run this app. Reflects the working tree on 2026-12-01 after Teams A-H reported; Teams S and L are PENDING and not in the counts.
+
+| ID | Item | Status | Version | Verification |
+|---|---|---|---|---|
+| R1 | Ticket risk per street | DONE | 0.5.0 | ETL live-run, Dart unit test (`street_risk_test.dart`), tables verified in APK; device-unverified |
+| R2 | Spot-likelihood score and map layer | DONE (Team A) | 0.6.0 | unit-tested; H-signed; heuristic weights are judgement calls, not fitted |
+| R3 | Motion auto-detect + "Park here?" (opt-in) | DONE (Team B) | 0.6.0 | unit-tested (`parking_detector_test.dart`); H-signed; not Gradle-built, not device-tested |
+| R4 | Proactive "Park here?" notification | DONE (Team B) | 0.6.0 | unit-tested; never starts a session without a tap; private lock-screen visibility; not device-tested (L33); `handleResponse` park path had no end-to-end test at H's last coverage check |
+| R5 | Destination search (NYC GeoSearch) | DONE (Team A) | 0.6.0 | unit-tested; 429 cooldown; walk estimate = straight line x1.3 at 80 m/min |
+| R6 | Garage fallback with deep links | DONE (Team A) | 0.6.0 | unit-tested; only spothero.com and www.parkwhiz.com over https; ParkWhiz URL HTTP 200; SpotHero prefill params NOT verified (L15); no prices |
+| R7 | Meter payment hand-off | DONE (Team C), hand-off only | 0.6.0 | unit-tested (`ticket_ecosystem_test.dart`); official ParkNYC store IDs verified 2026-12-01; zone number copied only when 4-8 digits; no payment, no ParkMobile (D13); link-open untested on a device |
+| R8 | 311 hand-off and status | DONE (Team C) | 0.6.0 | unit-tested; opens the official NYC311 article page (it does NOT open or prefill the report form); status lookup by request number from `erm2-nwe9` (`lookup311`) plus a local tracker; not device-tested |
+| R9 | Dismissal odds by violation code | NOT BUILT (data finding) | - | `nc67-uf89` is not representative: 77% of rows lack hearing status; 2016-18 not-guilty share 45.9% vs DOF FY26 citywide 24.18%. Odds would mislead (D12); `ticket_odds.py` removed |
+| R10 | Opt-in background plate watch (12-hourly, WorkManager) | DONE (Team B) | 0.6.0 | unit-tested; plate text scrubbed from logs; Doze-limited, timing not guaranteed; R8 keep rules unverified by a build (L24); not device-tested |
+| R11-R16 | number unused | - | - | no definition exists in the repo, Masterfile, changelog, board or memory (searched 2026-12-01); not invented. The lead may assign them |
+| R17 | "Rule is wrong here" report kind | DONE (Team C, E) | 0.6.0 | kind in backend, app labels and inspector (H-checked identical); `GET /v1/reports/flagged` feed at 3 reporters; no ETL or app consumer reads the feed yet (L36) |
+| X1-X3 | Live camera feeds; crime/video feed; paid dispute brokerage | REJECTED | - | out of scope, privacy/legal (D9) |
+
+| ID | Audit item | Status | Version | Verification |
+|---|---|---|---|---|
+| A1 | Widget/integration tests | IN PROGRESS | 0.6.0 | widget tests for discovery, hero, accessibility, privacy, bootstrap; no `integration_test` smoke yet; `session_controller` and `automation_service` lightly covered |
+| A2 | Split session controller | DONE (Team D) | 0.6.0 | unit-tested (`session_services_test.dart`); public API unchanged; behaviour-preserving by H's reading |
+| A3 | Silent failures to CrashLog | DONE (Team D) | 0.6.0 | `no_silent_catch_test.dart` enforces it (it flagged 3 catches in Team S's files earlier on 2026-12-01; it passed in X-F's last run) |
+| A4 | Accessibility | DONE (Team D) | 0.6.0 | `accessibility_test.dart`, 48 dp, Semantics, 1.6x text; TalkBack never run |
+| A5 | Shared web/mobile bootstrap | DONE (Team D) | 0.6.0 | `app_bootstrap_test.dart` |
+| A6 | Hosted backend | IN PROGRESS | 0.6.0 | Dockerfile, `fly.toml`, `render.yaml` written; never deployed (no Fly/Render account) |
+| A7 | Vault encryption, export/delete | DONE (Team D), photos only | 0.6.0 | AES-256-GCM photos, export zip, delete-all unit-tested with fakes; vault text and exports unencrypted (L29); key lost if Keystore cleared (L28); not device-tested |
+| A8 | Other boroughs | BACKLOG | - | pack names M/Q/K/R reserved |
+| A9 | Backend hardening | DONE (E backend, G client) | 0.6.0 | 70 pytest; app verifies signatures only when a key is pinned (L5, L31) |
+| A10 | Compile Swift/CarPlay, run CI smoke | IN PROGRESS | 0.6.0 | `ios-build` job written (never run, L30); smoke test never run; Swift never compiled |
+| A11 | Pack update and data-age badge | IN PROGRESS | 0.6.0 | `etl-refresh` workflow written, never run; in-app data-age badge not built |
+| A12 | Verdict hero card, unparsed warning | DONE (Team D), hero only | 0.6.0 | `verdict_hero_test.dart`; the "some signs here not understood" per-block warning is NOT built (L9) |
+| A13 | Compressed DB, AAB | BACKLOG | - | - |
+| A14 | Release engineering | IN PROGRESS | 0.6.0 | fail-closed signing, pinned certificate check, CI secrets written; not Gradle-built end to end; owner must create their own key (L32) |
+
+Counts (25 defined items: R1-R10, R17, A1-A14; plus 3 rejected and 6 unused numbers): **DONE 17** (R1-R8, R10, R17, A2, A3, A4, A5, A7, A9, A12), **IN PROGRESS 5** (A1, A6, A10, A11, A14), **BACKLOG 2** (A8, A13), **NOT BUILT 1** (R9), REJECTED 3 (X1-X3), number unused 6 (R11-R16). The Team S settings hub and Team L localisation have no ledger IDs yet and are PENDING. "DONE" never means device-tested.
+
+## 15. Operations runbook
+**Test.** Backend: `cd backend && pip install -r requirements-dev.txt && python -m pytest -q tests`. App: `cd mobile && flutter pub get && flutter analyze && flutter test`.
+**Build ETL pack (live).** `cd backend && python etl/ingest_and_parse.py --borough B --out out --manifest` then `python etl/add_ticket_risk.py` (about 2 min) and `python etl/verify_pack.py`; offline: add `--fixture`. Optional `SOCRATA_APP_TOKEN`. Install into the app: `cp out/bronx_curbs_seed.db ../mobile/assets/db/bronx_curbs_seed.db` and bump `bundledSeedRevision` so installs upgrade. Scheduled: `.github/workflows/etl-refresh.yml` (Mondays 06:17 UTC, never run yet).
+**Build app.** `cd mobile && flutter build apk --release --split-per-abi --dart-define=CURBWATCH_API=https://<host>`. Gradle wrapper jar and scripts are git-ignored; `flutter build apk` copies them from the Flutter SDK when missing, and `gradle-wrapper.properties` is tracked (from reading the Flutter tool; unverified on a fresh clone).
+**Sign.** Release builds fail closed. Provide either `mobile/android/key.properties` (keys `storeFile`, `storePassword`, `keyAlias`, `keyPassword`, pointing at a `.jks` outside the repo) or the environment variables `CURBWATCH_KEYSTORE_FILE`, `CURBWATCH_KEYSTORE_PASSWORD`, `CURBWATCH_KEY_ALIAS`, `CURBWATCH_KEY_PASSWORD`. With neither, `assembleRelease` aborts; `-PallowDebugSigning=true` or `ALLOW_DEBUG_SIGNING=1` produces a `-debugsigned` throwaway build. Check any APK with `tools/signing/verify_apk.sh <apk>` against the pinned `tools/signing/release-cert.sha256`. CI needs the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. **Key custody:** the current keystore was generated in an automated sandbox and is stored next to its password; generate your own long-term key on a machine you control, use Play App Signing with a separate upload key, back up the keystore and passwords in two places outside the repo, then update the pinned fingerprint. Losing the key blocks updates of installed apps. Details: `tools/signing/README.md`.
+**Manifest signature.** `cd backend && python -m api.manifest_signing keygen`; put the private key in the server secret `CURBWATCH_MANIFEST_SIGNING_KEY` and the public key (base64) in the repo variable `CURBWATCH_MANIFEST_PUBKEY`. Until that variable is set at build time the app verifies nothing.
+**Release.** Bump `mobile/pubspec.yaml` version and versionCode, update CHANGELOG and Masterfile, run `tools/verify_all.sh`, build, verify with `tools/signing/verify_apk.sh`, regenerate PDFs, then `tools/release_git.sh` (dry run by default, never pushes) and tag `vX.Y.Z` after the owner pushes.
+**Deploy backend (from `backend/README.md`, written by Team E; nothing here has been run).** Fly: `fly auth login`; `fly launch --copy-config --no-deploy --name <unique>` (edit `NWS_USER_AGENT` contact first); `fly volumes create curbwatch_data --region iad --size 1`; `fly secrets set CURBWATCH_METRICS_TOKEN=$(openssl rand -hex 24)`; optional `CURBWATCH_MANIFEST_SIGNING_KEY` from `python -m api.manifest_signing keygen`; `fly deploy`; `fly ssh sftp shell` then `put bronx_curbs_seed.db /data/packs/bronx_curbs_seed.db`; check `curl https://<app>.fly.dev/readyz`. Render: Blueprint from `backend/render.yaml` (paid plan for the disk). Local: `docker compose up --build api`. Keep exactly one Fly machine (SQLite on one volume; rate limits are per process).
+**Backend environment variables.** Full table in `backend/README.md` (rate limits, body cap 8192, CORS, trust-proxy, metrics token, required packs, signing key).
+**PDFs.** `pandoc docs/MASTERFILE.md -o /tmp/m.html --standalone --metadata title="Bronx CurbWatch Masterfile"` then `wkhtmltopdf /tmp/m.html docs/MASTERFILE.pdf`; same for CHANGELOG; copy both PDFs to `/home/claude/out/`. The gate fails if a PDF is older than its `.md`, so regenerate after every doc edit.
+
+## 16. Known limitations register
+Status: OPEN, PARTLY CLOSED, CLOSED (evidence kept). Reworked 2026-12-01 by X-F against the code and the board. Closed means fixed in code and unit-tested, never device-verified.
+
+| # | Limitation | Impact | Status | Source |
+|---|---|---|---|---|
+| L1 | No on-device run of any build | Any UI/native/permission bug is undiscovered | OPEN | Verification state |
+| L2 | Swift/CarPlay never compiled; needs Apple entitlement | iOS parking surface unusable | OPEN | A10 |
+| L3 | CI emulator smoke test and `etl-refresh` never run on GitHub | Workflows may need fixes | OPEN | A10, A11 |
+| L4 | Backend never deployed | Overrides, reports, pulse, pack updates inactive in the app | OPEN | A6 |
+| L5 | App-side manifest signature verification | Implemented in Dart (`manifest_signature.dart`, Ed25519, cross-language fixture, verified before any pack field is read). Effective only when a public key is pinned at build time (L31) | CLOSED in code; see L31 | Team G |
+| L6 | Crowd-report threshold can be faked with many IPs or install ids (reporter id is client chosen; daily cap is per token) | Reports can be gamed; the `rule_wrong` feed is a hint only and never changes a verdict | OPEN | backend/README, E review |
+| L7 | Rate limits are per process and in memory | Valid only with one worker/machine | OPEN | backend/README |
+| L8 | `/v1/packs/manifest` re-hashing the 34 MB pack per request | Hash is now cached on (path, mtime, size, inode) and re-computed when the pack changes (`test_manifest_cache.py`) | CLOSED | Team G |
+| L9 | ~131 real signs unparsed (17.2% of usable signs unparsed overall); the per-block "some signs here not understood" warning is not built | Verdict can miss a rule without telling the user | OPEN | 0.4.0, A12 |
+| L10 | LinkNYC dataset lacks BSSIDs | Side-of-street falls back to GPS + 1-tap flip | OPEN | 0.3.0 |
+| L11 | Statute citations, fines, DOF clocks unverified | Do not treat as legal advice | OPEN | Section 6 |
+| L12 | Bronx only | Other boroughs unsupported | OPEN | A8 |
+| L13 | Vault photos are now encrypted at rest (AES-256-GCM, Keystore/Keychain key); vault text fields, the SQLite DB and exported PDF/CSV/zip files are not (see L29) | Partial privacy gain; risk remains on a compromised device | PARTLY CLOSED | A7 |
+| L14 | Spot-likelihood weights are judgement calls; walk time is straight-line x1.3 at 80 m/min | Estimates, not predictions | OPEN | Team A |
+| L15 | SpotHero search params not verified to prefill; no garage prices (ParkWhiz URL returned HTTP 200) | Deep link may open a blank search | OPEN | Team A |
+| L16 | Map redraw was unserialised (duplicate likelihood circles) | Redraws now run through `CoalescingRunner` (never overlap, latest trigger wins; `coalescing_runner_test.dart`) | CLOSED | Team G |
+| L17 | Discovery panel overlapped the top HUD on small screens | Shared overlay layout (`map_overlay_layout.dart`, `map_overlay_layout_test.dart`) | CLOSED (not seen on a device) | Team G |
+| L18 | Destination ranking did about 30 vault reads per search | One vault snapshot per pass (`ranking_vault_reads_test.dart`: 30 curbs, 1 read) | CLOSED | Team G |
+| L19 | Gradle wrapper jar/scripts are git-ignored | `flutter build apk` copies them from the Flutter SDK and `gradle-wrapper.properties` (pins Gradle 9.5.0) is tracked; this is from reading the Flutter tool and CI comments, not from a fresh-clone build | OPEN (unverified) | custody audit |
+| L20 | No LICENSE file | Legal reuse terms undefined; owner decision | OPEN | custody audit |
+| L21 | "Park here?" prompt needs a live Flutter engine; a killed app replays the queue on next run | Late or missed prompts | OPEN | Team B |
+| L22 | Android Auto disconnect is observed in MainActivity, so the app must be alive | Disconnect trigger can be missed | OPEN | Team B |
+| L23 | Parking detector `onSpeed` input was unfed | `SpeedFeed` now feeds it from a 10 s medium-accuracy position stream only while a decision is pending (`speed_feed_test.dart`); needs location permission already granted | CLOSED in code (battery and accuracy untested on a device) | Team G |
+| L24 | R8 keep rules for the plate-watch worker, motion receivers and WorkManager foreground service are written (`proguard-rules.pro`, from reading the merged-manifest rules and the 0.5.0 seeds.txt) but no release build of the 0.6.0 tree has proven them | Release build might drop or break plate watch or motion detection | OPEN | Team B, G |
+| L25 | Plate watch runs 12-hourly under Doze limits; timing not guaranteed. Flutter floor raised to >=3.38.0 (workmanager ^0.10.10), play-services-location 21.3.0 | Late alerts; toolchain pin | OPEN | Team B |
+| L26 | The 0.6.0 tree has not been built with Gradle by any team (the 0.5.0 build was) | Native build errors possible | OPEN | Team B, H |
+| L27 | Team C: R7/R8 open external pages only, so the user finishes in another app; 311 status lookup depends on `erm2-nwe9` availability; R9 absent by design (D12) | Hand-offs not tested on a device | OPEN | Team C |
+| L28 | Vault photo key lives in the Android Keystore / iOS Keychain; if it is cleared (uninstall, "clear data", `Delete all my data`) encrypted photos become permanently unreadable | Evidence photos can be lost; no key backup exists by design | OPEN | Team D |
+| L29 | Vault text (plates, amounts, notes), the SQLite DB and exported PDF/CSV/zip files are unencrypted; exports are deleted after sharing and swept at launch, but a share target keeps its own copy | Disclosure risk on a compromised device or through the share target | OPEN | Team D |
+| L30 | `ios-build` CI job has never run anywhere | The Dart code and iOS project may not compile; CarPlay Swift is part of it | OPEN | Team D |
+| L31 | Manifest signature verification works only when `--dart-define=CURBWATCH_MANIFEST_PUBKEY` (or `_PUBKEYS`) is set at build time; the CI variable `CURBWATCH_MANIFEST_PUBKEY` is passed but unset, and no server signing key exists. With no key pinned the app verifies nothing | Signed manifests protect nothing until the owner generates and pins a key | OPEN | Team G, H |
+| L32 | The pinned release certificate belongs to a keystore generated in an automated sandbox and stored beside its password | Lockout or leak risk; existing debug-signed installs will not update in place. Owner should generate their own key, use Play App Signing, update `release-cert.sha256` | OPEN (owner action) | Signing, H review |
+| L33 | Prompt notifications, motion detection, lock-screen privacy, widget, TTS and TalkBack behaviour have never been tested on a device | Real-world behaviour unknown | OPEN | Team B, D |
+| L34 | No repository exists on GitHub yet (token invalid; owner must create `CosmicGrub/bronx-curbwatch`); nothing is pushed, no `origin` remote; history exists only in the local repo, `/home/claude/out/bronx-curbwatch.bundle` and a tarball | Single point of loss; CI, protections and PR checks inactive | OPEN (owner action) | Section 18 |
+| L35 | Test coverage gaps at H's last coverage check: `automation_service` 32%, `prompt_notifier` 51%, `plate_watch` 52%, `session_controller` light; no test drives the park-action response end to end | Regressions in automation paths may pass the suite | OPEN | Team H |
+| L36 | `GET /v1/reports/flagged` has no consumer: the app does not read it and no ETL step applies it | `rule_wrong` reports do not yet lead to any rule review automatically | OPEN | Team C, E |
+| L37 | Teams S (settings hub) and L (localisation) are unreported | PENDING: their limitations are not yet in this register; the app is English-only until L and H sign | PENDING | Teams S, L |
+
+## 17. Decision log (ADR-style)
+- **D1 Flutter, not native twice.** One Dart codebase for the engine and UI on Android and iOS; native only for Car App Library, CarPlay, Bluetooth, RTT, widget. Cost: MethodChannel contracts (section 4).
+- **D2 Bundled SQLite pack.** Offline-first: curb data is a read-only SQLite file shipped in the APK and updated by manifest/delta. Cost: 34 MB DB, 53 MB APK (A13).
+- **D3 No accounts.** Anonymous install token only (hashed server side); vault and vehicle profile stay on device. Cost: no cross-device sync, weak Sybil resistance (L6).
+- **D4 Open Data direct from the app.** Closures, plate lookup and 311 status call NYC Open Data (`data.cityofnewyork.us`) key-less from the phone so they work with no backend and no plate ever passes through our server. Cost: dependency on Socrata availability; 6 h cache for closures.
+- **D5 Deterministic engine, estimates labelled.** All legal verdicts come from `rule_evaluator.dart` only; likelihood and ticket risk are separate, labelled estimates and never alter a verdict. The engine stays pure (no IO, no clock, no vault).
+- **D6 English only (en-US)** until localisation is explicitly started. Team L now has that work; the lock stays until L and H sign.
+- **D7 Self-hosted single-machine backend.** SQLite + one volume; simple and cheap; limits in L7.
+- **D8 Pack in git as a plain file for now, no LFS** (section 18).
+- **D9 Rejected: live camera feeds** (no sensors, privacy), **crime/video feeds** (off-purpose, privacy-heavy), **paid dispute brokerage** (legal exposure; we prepare evidence only).
+- **D10 No LICENSE added by tooling.** Owner decision.
+- **D11 Release signing fails closed (2026-12-01).** No silent debug-key fallback: a release build without a key aborts; debug signing needs an explicit flag and is labelled `-debugsigned`; CI fails pushes and manual runs without secrets and verifies the pinned certificate fingerprint. Cost: forks and fresh clones cannot produce a release APK without setting up a key. Caveat: key custody (L32).
+- **D12 No dismissal odds (R9) (2026-12-01).** The only public hearing-outcome table (`nc67-uf89`) is unrepresentative (77% of rows lack hearing status; 2016-18 not-guilty share 45.9% vs DOF FY26 24.18% citywide). Showing odds would mislead drivers, so none are shown. Revisit only with a representative source.
+- **D13 No ParkMobile (2026-12-01).** NYC's official street-meter app is ParkNYC (Flowbird); ParkMobile is a different service and look-alike store listings are not used. The hand-off only opens the verified store page and copies a zone number when the meter data has a real one. CurbWatch handles no payment.
+- **D14 311 and ParkNYC open in the external browser or store only.** The 311 API needs a key we do not have and the report form has no stable deep link, so the app opens the official article page (R8) and never submits a report; no new network hosts are added to the app.
+- **D15 App-level encryption for vault photos (2026-12-01).** Photos are AES-256-GCM encrypted with a random key held in the platform secure store. The SQLite DB itself is not encrypted. Cost: text fields and exports stay unencrypted (L29); a cleared Keystore loses photos (L28).
+- **D16 Manifest key is pinned at build time, never fetched.** The Dart verifier takes the Ed25519 public key from a compile-time define so a compromised server cannot supply its own key; with no key the app does not verify (L31).
+- **D17 Team process (2026-12-01).** Work is split across owned teams with an independent audit team and a countersign rule (section 19).
+
+## 18. Repository custody (audit 2026-12-01)
+- Secrets scan, working tree and all 8 commits: no credentials found. `storePassword`/`keyPassword` appear only as `keystoreProperties[...]` lookups in `build.gradle`; `*TOKEN` names are env var references. `key.properties` and `local.properties` exist locally, are git-ignored and never appear in history. No `.jks`, `.env`, `.pem` anywhere.
+- `.gitignore` covers `key.properties`, `*.jks`, `*.keystore`, `build/`, `.dart_tool/`, `local.properties`, `__pycache__/`, `.pytest_cache/`, `backend/data/packs/`, `backend/data/*.db`, `.env`.
+- Large file: `mobile/assets/db/bronx_curbs_seed.db` 33 MB, three versions in history (git store about 25 MB compressed). Under GitHub's 50 MB warning and 100 MB limit. Decision D8: keep it in git without LFS for now (CI builds the APK from it; LFS needs `lfs: true` in every checkout and has a 1 GB free bandwidth quota). Move to a release asset (the etl-refresh workflow already publishes one) after about five more pack revisions. `.gitattributes` marks `*.db` binary.
+- Remote: no `bronx-curbwatch` repo exists on the owner's GitHub account (CosmicGrub) as of 2026-12-01. Creation (public, with deletion-protection rulesets) was requested by the owner on 2026-12-01 and NOT done: `gh auth status` reported `X Failed to log in to github.com using token (GH_TOKEN) ... The token in GH_TOKEN is invalid.` No workaround attempted; nothing pushed; no `origin` remote set. Pending protections to apply once auth works: ruleset on default branch (block deletion + non-fast-forward), ruleset on tags `v*` (block deletion + update), delete_branch_on_merge false, secret scanning + push protection if the plan allows. GitHub cannot make a repo undeletable (admins can delete the repo or bypass rulesets): keep `/home/claude/out/bronx-curbwatch.bundle` (refresh it) and a second private mirror. Public without a LICENSE means all rights reserved.
+- `tools/release_git.sh` (rewritten by X-F 2026-12-01) assigns every changed or untracked file to exactly one logical commit by path rules, with a catch-all last, so nothing is left over; it is a dry run unless `--apply` is given, scans the files for secret-like names and content before staging, refuses if any secret-like file is tracked or staged, and never pushes. Intermediate commits are grouped by area and are not individually build-verified; only the final tree is. It prints the exact commands for the owner: create `CosmicGrub/bronx-curbwatch`, add `origin`, push `main`, tag `v0.6.0` after the version bump, apply the ruleset protections, refresh the bundle.
+- As of 2026-12-01 the 0.6.0 working tree is entirely uncommitted and no GitHub repository exists (L34). Nothing in this section has been changed by running `--apply`.
+
+## 19. Team structure and process
+Work on 0.6.0 ran as coordinated agent teams under a shared board (`/home/claude/teamboard/BOARD.md`, outside the repo, not committed). Each team owns files; only the owner edits them; everyone else files a board entry (`[from -> to] file:line, problem, suggested fix, status`) and the owner marks it RESOLVED.
+
+| Team | Role | Owns (main paths) | Status 2026-12-01 |
+|---|---|---|---|
+| A Discovery | R2, R5, R6 | `core/engine/spot_likelihood.dart`, `destination_ranker.dart`, `core/sync/geosearch.dart`, `reservation_links.dart`, `core/session/arrival_plan.dart`, `discovery_controller.dart`, `features/map/{likelihood_widgets,garage_fallback_card,discovery_panel}.dart` | done, H-signed |
+| B Automation | R3, R4, R10 | `core/location/{parking_detector,activity_recognition_service}.dart`, `core/notifications/prompt_notifier.dart`, `core/sync/plate_watch.dart`, `core/session/automation_service.dart`, Android Kotlin receivers | done, H-signed |
+| C Tickets | R7, R8, R17, R9 finding | `core/sync/nyc_open_data.dart` additions, vault, payment hand-off, 311, backend report kinds | done, H-signed |
+| D Quality | A1-A5, A7, A12, privacy vault | cross-cutting quality pass after C and G; `core/privacy/*`, services split, bootstrap, accessibility | done, one H block resolved; second H re-gate pending |
+| E Backend | hardening, deploy, signing server side | `backend/api/hardening.py`, `manifest_signing.py`, `etl/verify_pack.py`, deploy configs, `etl-refresh.yml` | done, H-signed |
+| F Docs/Git | the three canonical docs, release script | `docs/*`, `tools/release_git.sh` (README content edited by G) | replaced by X-F, 2026-12-01 |
+| G Hardening | client limits, performance | `curbwatch_api.dart` limits, manifest verification, map redraw, panel layout, ranker vault snapshot, speed feed, R8 rules, README | done, H-signed |
+| H Audit | independent verification | `tools/verify_all.sh`, `tools/audit/*`; writes no features | standing |
+| S Settings | settings hub | `core/settings/*`, `features/settings/*` | RUNNING, PENDING |
+| L Localisation | i18n | `tools/i18n/*`, ARB files | RUNNING, PENDING |
+| X squad | one cross-functional expert per team (X-A to X-H, X-S and X-L queued) | audit and fix across any team's files that are not owned by a running team | standing |
+
+**Gates** (`tools/verify_all.sh`, owned by H; `--quick` runs static gates only): analyze clean; full Dart tests; backend pytest; secrets scan of the tree and all history; forbidden-hosts scan (exceptions documented in `tools/audit/host_exceptions.txt`); English-only/localisation scan; plate and location privacy greps; exactly three canonical docs with PDFs not older than the `.md`; no key/jks/build output tracked or staged; release signing fails closed; pubspec vs CHANGELOG version; cross-team consistency (channel names, manifest/Kotlin/proguard names, setting keys, evaluator purity, Flutter floor).
+
+**Countersign rule.** No work enters integration, the release build or a commit without `H-SIGNED <team> <date> <evidence>` on the board. The author of a change never signs off their own change. Team H can mark any team's work BLOCKED (for example B and D were blocked and fixed this cycle; F was blocked for stale PDFs and placeholders).
+
+**Peer review pairs.** A reviews B and B reviews A; C reviews E and E reviews C; G reviews D and D reviews G; F (now X-F) reviews doc accuracy against H's evidence. Disputes go on the board as `[X -> Y]` and the lead decides. Silent edits to files you do not own are not allowed.
+
+**Cross-team contracts** (verified by H on 2026-12-01): (1) client versus server limits, 429/413 handled without retry storms; (2) notification payloads open the right screen and session source `motion` is handled; (3) the evaluation snapshot change is additive, one vault read per call; (4) report kinds identical in backend, app labels and inspector; (5) privacy: plates go only to `data.cityofnewyork.us`, location stays on device except the opt-in segment-level pulse, no free text, no new hosts; (6) English only and the rule engine stays pure.
+
+**Team X rules.** Fix authority over any file whose owning team is not running; for files owned by a running team (S, L) log a board request. Every fix needs a regression test, a board entry and green analyze and tests; X experts never sign their own fixes (H re-gates); product decisions go to the lead; X experts make no commits or builds, only X-F edits docs and only X-E touches signing files.
+
+**Documentation process (standing rule).** Exactly three canonical docs, amended in place and never duplicated: `docs/MASTERFILE.md`, `docs/CHANGELOG.md`, `docs/curbwatch-architecture.svg`. PDFs of the two `.md` files are regenerated into `docs/` and `/home/claude/out/` after every edit. Every claim is checked against code or test output; anything unchecked is labelled. Mirroring to Drive and memory happens only when the owner or lead says so.
+
+## 20. Architecture (0.6.0 module map)
+Diagram: `curbwatch-architecture.svg` (v0.6.0 labels; dashed boxes are pending or planned). New in 0.6.0, by area (paths under `mobile/lib/` unless noted):
+- **Discovery (A):** `core/engine/spot_likelihood.dart`, `destination_ranker.dart`; `core/sync/geosearch.dart`, `reservation_links.dart`; `core/session/arrival_plan.dart`, `discovery_controller.dart`; `features/map/likelihood_widgets.dart`, `garage_fallback_card.dart`, `discovery_panel.dart`.
+- **Automation (B):** `core/location/parking_detector.dart`, `activity_recognition_service.dart`, `speed_feed.dart` (G); `core/notifications/prompt_notifier.dart`; `core/session/automation_service.dart`; `core/sync/plate_watch.dart`; `features/settings/automation_settings_section.dart`; Android `ActivityTransitionReceiver.kt`, `ActivityBootReceiver`.
+- **Tickets and 311 (C):** `core/sync/nyc_open_data.dart` (`lookup311`), `core/models/sr311.dart`, `core/storage/sr311_store.dart`, `features/map/pay_for_parking.dart`, `report_311_sheet.dart`, `features/vault/sr311_tracker_screen.dart`; backend report kind `rule_wrong` and `/v1/reports/flagged`.
+- **Privacy vault (D):** `core/privacy/photo_vault.dart`, `secure_image.dart`, `data_export.dart`, `data_wipe.dart`, `privacy_source.dart`, `temp_exports.dart`; `core/diagnostics/safe_error.dart` (B) scrubs plates from logs; `features/settings/privacy_section.dart`.
+- **Quality (D):** `core/session/closures_service.dart`, `community_reports_service.dart`, `pack_sync_service.dart`, `paper_sign_rules.dart`, `map_extras.dart`; `core/app_bootstrap.dart`, `app_bootstrap_native.dart`; `features/map/verdict_hero.dart`, `nearby_list_sheet.dart`.
+- **Hardening (G, E):** `core/sync/curbwatch_api.dart` (429/Retry-After, blocked-until), `core/sync/manifest_signature.dart`, `core/util/coalescing_runner.dart`, `bounded_map.dart`, `features/map/map_overlay_layout.dart`; backend `api/hardening.py`, `api/manifest_signing.py`, `etl/verify_pack.py`, `fly.toml`, `render.yaml`, `Dockerfile`, `.github/workflows/etl-refresh.yml`.
+- **Signing:** `mobile/android/app/build.gradle` (fail-closed), `tools/signing/{README.md,release-cert.sha256,verify_apk.sh}`, `.github/workflows/build.yml` (secrets, pinned-certificate check, `ios-build`).
+- **Settings hub (S, PENDING):** `core/settings/*`, `features/settings/settings_hub.dart`, `settings_registry.dart`, `settings_widgets.dart` exist in the working tree; not reported or signed.
+- **i18n (L, PLANNED):** `tools/i18n/*` only; the app is still en-US.
+- **Process tooling:** `tools/verify_all.sh`, `tools/audit/host_exceptions.txt`, `tools/release_git.sh`.
+

@@ -1,29 +1,124 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="Helvetica,Arial,sans-serif" font-size="13">
-<rect width="900" height="560" fill="#10151C"/>
-<text x="24" y="34" fill="#fff" font-size="20" font-weight="bold">Bronx CurbWatch architecture · v0.5.0</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" font-family="Helvetica,Arial,sans-serif" font-size="13">
+<title>Bronx CurbWatch architecture v0.6.0</title>
+<rect width="1200" height="900" fill="#10151C"/>
+<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.6.0 (working tree, uncommitted)</text>
+<text x="24" y="54" fill="#9fb3c8" font-size="12">Solid box = built and unit-tested, not device-tested. Dashed box = pending or planned. Amber = never run or never built here.</text>
+
+<!-- ============ left column: backend and external ============ -->
 <g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
-<rect x="24" y="60" width="200" height="60" rx="10"/><rect x="24" y="150" width="200" height="60" rx="10"/>
-<rect x="290" y="60" width="580" height="30" rx="8"/>
-<rect x="290" y="105" width="180" height="60" rx="10"/><rect x="485" y="105" width="180" height="60" rx="10"/><rect x="680" y="105" width="190" height="60" rx="10"/>
-<rect x="290" y="180" width="180" height="60" rx="10"/><rect x="485" y="180" width="180" height="60" rx="10"/><rect x="680" y="180" width="190" height="60" rx="10"/>
-<rect x="290" y="255" width="580" height="50" rx="10"/>
-<rect x="290" y="340" width="280" height="70" rx="10"/><rect x="590" y="340" width="280" height="70" rx="10"/>
+<rect x="24" y="80" width="250" height="64" rx="10"/>
+<rect x="24" y="160" width="250" height="150" rx="10"/>
+<rect x="24" y="326" width="250" height="84" rx="10"/>
+<rect x="24" y="426" width="250" height="84" rx="10"/>
 </g>
 <g fill="#fff">
-<text x="40" y="86">NYC Open Data</text><text x="40" y="104" fill="#9fb3c8" font-size="11">[ETL] ingest + sign parser</text>
-<text x="40" y="176">FastAPI</text><text x="40" y="194" fill="#9fb3c8" font-size="11">[API] overrides, packs, pulse, reports + Open Data direct</text>
-<text x="306" y="80">Flutter app (mobile/lib)</text>
-<text x="306" y="130">Rule engine</text><text x="306" y="148" fill="#9fb3c8" font-size="11">[ENGINE] pure, deterministic</text>
-<text x="501" y="130">Storage</text><text x="501" y="148" fill="#9fb3c8" font-size="11">[STORAGE] pack + ticket stats + lock</text>
-<text x="696" y="130">Location fusion</text><text x="696" y="148" fill="#9fb3c8" font-size="11">[LOCATION] GPS+LinkNYC+BT</text>
-<text x="306" y="205">OCR + audit</text><text x="306" y="223" fill="#9fb3c8" font-size="11">[OCR] 7-point + shield</text>
-<text x="501" y="205">Session controller</text><text x="501" y="223" fill="#9fb3c8" font-size="11">[SESSION] alarms, voice, diag</text>
-<text x="696" y="205">UI</text><text x="696" y="223" fill="#9fb3c8" font-size="11">[UI] map, inspector, vault, settings</text>
-<text x="306" y="285">MethodChannels: automotive · bluetooth · rtt</text>
-<text x="306" y="300" fill="#9fb3c8" font-size="11">native bridge</text>
-<text x="306" y="365">Android Auto</text><text x="306" y="384" fill="#9fb3c8" font-size="11">[ANDROID] Car App Library, PARKING, widget (compiles)</text>
-<text x="606" y="365">CarPlay</text><text x="606" y="384" fill="#9fb3c8" font-size="11">[IOS] POI + info templates (uncompiled)</text>
+<text x="40" y="104">NYC Open Data + weather/MLB</text><text x="40" y="123" fill="#9fb3c8" font-size="11">[ETL] ingest, sign parser, ticket risk</text>
+<text x="40" y="136" fill="#9fb3c8" font-size="11">etl/verify_pack.py, etl-refresh (never run)</text>
+<text x="40" y="184">FastAPI backend</text>
+<text x="40" y="203" fill="#9fb3c8" font-size="11">[API] overrides, packs, delta, pulse,</text>
+<text x="40" y="217" fill="#9fb3c8" font-size="11">reports (5 kinds incl. rule_wrong), /flagged</text>
+<text x="40" y="235" fill="#9fb3c8" font-size="11">[HARDENING] rate limits 429 + Retry-After,</text>
+<text x="40" y="249" fill="#9fb3c8" font-size="11">8 KiB cap (413), CORS, /readyz, /metrics</text>
+<text x="40" y="267" fill="#9fb3c8" font-size="11">[SIGNING] optional Ed25519 manifest</text>
+<text x="40" y="281" fill="#9fb3c8" font-size="11">[DEPLOY] Docker, fly.toml, render.yaml</text>
+<text x="40" y="299" fill="#f5c04a" font-size="11">never deployed; no server key yet</text>
+<text x="40" y="350">Open Data direct (no key)</text>
+<text x="40" y="369" fill="#9fb3c8" font-size="11">closures, plate lookup, 311 status</text>
+<text x="40" y="383" fill="#9fb3c8" font-size="11">only data.cityofnewyork.us gets plates</text>
+<text x="40" y="397" fill="#9fb3c8" font-size="11">NYC GeoSearch (cooldown on 429)</text>
+<text x="40" y="450">External browser / store only</text>
+<text x="40" y="469" fill="#9fb3c8" font-size="11">311 article pages, ParkNYC store page,</text>
+<text x="40" y="483" fill="#9fb3c8" font-size="11">SpotHero / ParkWhiz https links</text>
+<text x="40" y="497" fill="#f5c04a" font-size="11">no payment, no form submit, no new hosts</text>
 </g>
-<g stroke="#4DA3FF" stroke-width="1.5" fill="none"><path d="M124 120v30M224 180h66M580 240v15M580 305v35M730 305v35"/></g>
-<text x="24" y="470" fill="#9fb3c8">Verified: backend 22 tests, Flutter analyze clean, 71 Flutter tests, signed APK, live Socrata. Unverified: device run, CarPlay/Swift, hosted backend.</text>
+
+<!-- ============ Flutter app frame ============ -->
+<rect x="300" y="80" width="876" height="30" rx="8" fill="#212A36" stroke="#4DA3FF" stroke-width="1.5"/>
+<text x="316" y="100" fill="#fff" font-weight="bold">Flutter app (mobile/lib)</text>
+<text x="640" y="100" fill="#9fb3c8" font-size="11">pure rule engine (D5) + labelled estimates + opt-in automation + on-device vault</text>
+
+<!-- row 1: core -->
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
+<rect x="300" y="122" width="210" height="76" rx="10"/><rect x="522" y="122" width="210" height="76" rx="10"/>
+<rect x="744" y="122" width="210" height="76" rx="10"/><rect x="966" y="122" width="210" height="76" rx="10"/>
+</g>
+<g fill="#fff">
+<text x="316" y="144">Rule engine</text><text x="316" y="162" fill="#9fb3c8" font-size="11">[ENGINE] pure, deterministic</text><text x="316" y="176" fill="#9fb3c8" font-size="11">verdicts only from here</text>
+<text x="538" y="144">Storage</text><text x="538" y="162" fill="#9fb3c8" font-size="11">[STORAGE] pack, ticket stats,</text><text x="538" y="176" fill="#9fb3c8" font-size="11">HMAC-locked vehicle profile</text>
+<text x="760" y="144">Location fusion</text><text x="760" y="162" fill="#9fb3c8" font-size="11">[LOCATION] GPS + LinkNYC + BT</text><text x="760" y="176" fill="#9fb3c8" font-size="11">+ speed feed (10 s, on demand)</text>
+<text x="982" y="144">OCR + audit</text><text x="982" y="162" fill="#9fb3c8" font-size="11">[OCR] 7-point + boot/tow shield</text><text x="982" y="176" fill="#9fb3c8" font-size="11">receipt, sign, summons parsers</text>
+</g>
+
+<!-- row 2: session + UI + discovery -->
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
+<rect x="300" y="210" width="285" height="96" rx="10"/><rect x="597" y="210" width="285" height="96" rx="10"/><rect x="894" y="210" width="282" height="96" rx="10"/>
+</g>
+<g fill="#fff">
+<text x="316" y="232">Session controller (split)</text><text x="316" y="250" fill="#9fb3c8" font-size="11">[SESSION] alarms, voice, diagnostics</text>
+<text x="316" y="264" fill="#9fb3c8" font-size="11">closures, community reports, pack sync,</text><text x="316" y="278" fill="#9fb3c8" font-size="11">paper-sign rules = separate services (A2)</text><text x="316" y="296" fill="#9fb3c8" font-size="11">shared bootstrap (A5)</text>
+<text x="613" y="232">UI</text><text x="613" y="250" fill="#9fb3c8" font-size="11">[UI] map HUD, inspector, verdict hero (A12)</text>
+<text x="613" y="264" fill="#9fb3c8" font-size="11">nearby list (screen-reader path), vault,</text><text x="613" y="278" fill="#9fb3c8" font-size="11">overlay layout, 48 dp targets, AA text</text><text x="613" y="296" fill="#9fb3c8" font-size="11">no silent catches (CrashLog)</text>
+<text x="910" y="232">Discovery (Team A)</text><text x="910" y="250" fill="#9fb3c8" font-size="11">[DISCOVERY] R2 spot likelihood layer,</text>
+<text x="910" y="264" fill="#9fb3c8" font-size="11">R5 destination search + walk time,</text><text x="910" y="278" fill="#9fb3c8" font-size="11">R6 garage fallback links (estimates,</text><text x="910" y="296" fill="#9fb3c8" font-size="11">one vault snapshot per pass)</text>
+</g>
+
+<!-- row 3: new modules -->
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
+<rect x="300" y="318" width="285" height="104" rx="10"/><rect x="597" y="318" width="285" height="104" rx="10"/><rect x="894" y="318" width="282" height="104" rx="10"/>
+</g>
+<g fill="#fff">
+<text x="316" y="340">Automation (Team B)</text><text x="316" y="358" fill="#9fb3c8" font-size="11">[AUTOMATION] R3 motion detect + AA</text>
+<text x="316" y="372" fill="#9fb3c8" font-size="11">disconnect, R4 "Park here?" prompt (needs</text><text x="316" y="386" fill="#9fb3c8" font-size="11">a tap), R10 plate watch (WorkManager)</text><text x="316" y="410" fill="#f5c04a" font-size="11">not Gradle-built, not device-tested</text>
+<text x="613" y="340">Tickets and 311 (Team C)</text><text x="613" y="358" fill="#9fb3c8" font-size="11">[TICKETS] R7 ParkNYC hand-off, R8 311 article</text>
+<text x="613" y="372" fill="#9fb3c8" font-size="11">page + status tracker (erm2-nwe9),</text><text x="613" y="386" fill="#9fb3c8" font-size="11">R17 rule_wrong report</text><text x="613" y="410" fill="#f5c04a" font-size="11">R9 odds NOT BUILT (unrepresentative data)</text>
+<text x="910" y="340">Privacy vault (Team D)</text><text x="910" y="358" fill="#9fb3c8" font-size="11">[PRIVACY] photos AES-256-GCM, key in</text>
+<text x="910" y="372" fill="#9fb3c8" font-size="11">Keystore/Keychain; export and delete all;</text><text x="910" y="386" fill="#9fb3c8" font-size="11">log scrubbing (no plates in diagnostics)</text><text x="910" y="410" fill="#f5c04a" font-size="11">text and exports unencrypted</text>
+</g>
+
+<!-- row 4: hardening, signing, settings, i18n -->
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
+<rect x="300" y="434" width="285" height="104" rx="10"/><rect x="597" y="434" width="285" height="104" rx="10"/>
+</g>
+<g fill="#1a2230" stroke="#9fb3c8" stroke-width="1.5" stroke-dasharray="6 4">
+<rect x="894" y="434" width="135" height="104" rx="10"/><rect x="1041" y="434" width="135" height="104" rx="10"/>
+</g>
+<g fill="#fff">
+<text x="316" y="456">Hardening (Teams G, E)</text><text x="316" y="474" fill="#9fb3c8" font-size="11">[HARDENING] client 429 / Retry-After,</text>
+<text x="316" y="488" fill="#9fb3c8" font-size="11">blocked-until, no retry storms; Ed25519</text><text x="316" y="502" fill="#9fb3c8" font-size="11">manifest verify before any pack field;</text><text x="316" y="522" fill="#f5c04a" font-size="11">verifies nothing until a pubkey is pinned</text>
+<text x="613" y="456">Signing and release</text><text x="613" y="474" fill="#9fb3c8" font-size="11">[SIGNING] release build fails closed,</text>
+<text x="613" y="488" fill="#9fb3c8" font-size="11">pinned cert SHA-256, verify_apk.sh,</text><text x="613" y="502" fill="#9fb3c8" font-size="11">CI secrets via env</text><text x="613" y="522" fill="#f5c04a" font-size="11">sandbox-made key: owner must replace</text>
+<text x="906" y="456">Settings hub</text><text x="906" y="474" fill="#9fb3c8" font-size="11">[SETTINGS]</text><text x="906" y="492" fill="#9fb3c8" font-size="11">Team S running</text><text x="906" y="506" fill="#f5c04a" font-size="11">PENDING</text>
+<text x="1053" y="456">i18n</text><text x="1053" y="474" fill="#9fb3c8" font-size="11">[I18N] planned</text><text x="1053" y="492" fill="#9fb3c8" font-size="11">Team L running</text><text x="1053" y="506" fill="#f5c04a" font-size="11">en-US only now</text>
+</g>
+
+<!-- native bridge -->
+<rect x="300" y="550" width="876" height="46" rx="10" fill="#212A36" stroke="#4DA3FF" stroke-width="1.5"/>
+<text x="316" y="570" fill="#fff">MethodChannels: automotive · bluetooth · rtt · activity</text>
+<text x="316" y="586" fill="#9fb3c8" font-size="11">native bridge (Kotlin: Car App Library service, ACL + activity-transition receivers, widget; Swift: CarPlay)</text>
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
+<rect x="300" y="610" width="430" height="64" rx="10"/><rect x="746" y="610" width="430" height="64" rx="10"/>
+</g>
+<g fill="#fff">
+<text x="316" y="634">Android Auto + widget</text><text x="316" y="652" fill="#9fb3c8" font-size="11">[ANDROID] Car App Library PARKING; 0.5.0 compiled and built,</text><text x="316" y="666" fill="#f5c04a" font-size="11">0.6.0 tree not Gradle-built; R8 keep rules unverified</text>
+<text x="762" y="634">CarPlay</text><text x="762" y="652" fill="#9fb3c8" font-size="11">[IOS] POI + info templates (Swift never compiled)</text><text x="762" y="666" fill="#f5c04a" font-size="11">ios-build CI job never run; Apple entitlement needed</text>
+</g>
+
+<!-- process strip -->
+<rect x="24" y="690" width="1152" height="104" rx="10" fill="#1a2230" stroke="#4DA3FF" stroke-width="1.5"/>
+<g fill="#fff">
+<text x="40" y="714" font-weight="bold">Process and custody</text>
+<text x="40" y="734" fill="#9fb3c8" font-size="11">Teams A Discovery · B Automation · C Tickets · D Quality · E Backend · G Hardening · S Settings (pending) · L Localisation (pending) · F/X-F Docs and git</text>
+<text x="40" y="752" fill="#9fb3c8" font-size="11">Team H audits independently: tools/verify_all.sh gates + "H-SIGNED team date evidence" countersign; authors never sign their own work; Team X = one audit-and-fix expert per team.</text>
+<text x="40" y="770" fill="#9fb3c8" font-size="11">Canonical docs: MASTERFILE.md, CHANGELOG.md, this diagram (amended in place, PDFs regenerated). tools/release_git.sh groups all files by path, dry run by default, never pushes.</text>
+<text x="40" y="786" fill="#f5c04a" font-size="11">No GitHub repository exists yet (owner creates CosmicGrub/bronx-curbwatch); all 0.6.0 work is uncommitted.</text>
+</g>
+
+<!-- connectors -->
+<g stroke="#4DA3FF" stroke-width="1.5" fill="none">
+<path d="M149 144v16M274 235h26M274 368h26M274 468h26M405 198v12M627 198v12M849 198v12M1071 198v12M442 306v12M739 306v12M1035 306v12M442 422v12M739 422v12M960 422v12M440 538v12M738 538v12M1035 538v12M515 596v14M961 596v14"/>
+</g>
+
+<text x="24" y="826" fill="#9fb3c8" font-size="12">Verification (X-F, 2026-12-01): backend pytest 70 pass; Flutter tests 494 pass (Team S still editing); Team H countersigned A, B, C, E, G.</text>
+<text x="24" y="846" fill="#9fb3c8" font-size="12">Not verified: any device run, Gradle build of the 0.6.0 tree, CarPlay/Swift, ios-build, etl-refresh, hosted backend, photo encryption on a device, TalkBack, SpotHero prefill.</text>
+<text x="24" y="866" fill="#9fb3c8" font-size="12">Roadmap ledger: DONE 17 · IN PROGRESS 5 · BACKLOG 2 · NOT BUILT 1 (R9) · REJECTED 3 · R11-R16 numbers unused (Masterfile section 14).</text>
 </svg>

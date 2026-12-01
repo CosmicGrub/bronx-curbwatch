@@ -1,0 +1,11 @@
+# Normalise text, keep binaries untouched.
+* text=auto
+*.db binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.pdf binary
+*.png binary
+# Git LFS is NOT enabled (see docs/MASTERFILE.md D8). If the pack later moves to LFS, replace the *.db line with:
+#   mobile/assets/db/*.db filter=lfs diff=lfs merge=lfs -text
+# and add `lfs: true` to every actions/checkout step.

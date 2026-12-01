@@ -4,14 +4,19 @@ Offline-first curb-rule engine for the Bronx. It answers one question: **can I l
 
 ## Status: read this first
 
+Version in `mobile/pubspec.yaml` is 0.5.0; the working tree is the unreleased 0.6.0 (see `docs/CHANGELOG.md`). The full ledger of what is verified and what is not is `docs/MASTERFILE.md` (sections 6 and 16).
+
 | Area | State |
 |---|---|
-| Backend (FastAPI, ETL, pack manifest) | 15 pytest tests pass. Live Socrata ingestion is **untested**: the build environment had no route to NYC Open Data, so tests use the built-in synthetic fixture. |
-| Flutter app (`mobile/lib`) | `flutter analyze` is clean. 56 unit tests pass (rule engine, ticket auditor, parsers, device lock, fusion math, alarm planner). UI screens have **not been run on a device**. |
-| Android native (Kotlin, Android Auto) | Written but **not compiled or run**. Expect small fixes on first Gradle build. |
-| iOS and CarPlay (Swift) | Written but **not compiled or run**. CarPlay needs Apple's parking entitlement (`com.apple.developer.carplay-parking`), which must be granted to your developer account. |
-| `mobile/assets/db/bronx_curbs_seed.db` | **Synthetic fixture data** (28 segments). Replace it with a real ETL build before any real use. |
-| Dataset IDs, sign-text patterns, statute citations, fine amounts | Defaults to verify against current NYC sources. Do not treat the app's output as legal advice. |
+| Backend (FastAPI, ETL, pack manifest) | 53 pytest tests pass (as of 2026-12-01). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
+| Flutter app (`mobile/lib`) | `flutter analyze` is clean and 254 tests pass (rule engine, parsers, auditor, discovery, automation, widget layout tests). **Nothing has been run on a device or emulator.** |
+| Android native (Kotlin, Android Auto, activity receivers) | Release APKs were built for 0.5.0. The 0.6.0 native code (activity recognition, WorkManager plate watch) has not been compiled with Gradle yet. |
+| iOS and CarPlay (Swift) | Never compiled. CarPlay needs Apple's parking entitlement (`com.apple.developer.carplay-parking`). |
+| `mobile/assets/db/bronx_curbs_seed.db` | **Real Bronx pack** (schema v3, built 2026-12-01 from NYC Open Data): 12,104 curb segments, 49,752 parsed sign rules, plus meters, hydrants, permits, LinkNYC anchors, garages and per-street ticket statistics. About 17% of usable signs are not understood by the parser (the verdict can miss a rule). |
+| Networking default | `CURBWATCH_API` is empty by default: the app is offline-first and makes no server calls unless you build with `--dart-define=CURBWATCH_API=https://...`. Closures and plate lookup go directly to NYC Open Data. |
+| Statutes, fines, clocks | Unverified defaults. Not legal advice. |
+
+Features in the working tree: verdict map with 1-tap side flip, countdown and alarms, ASP shuffle assistant, paper-sign and receipt vault, ticket defect auditor and dispute export, street closures, plate lookup, spot-likelihood estimate with map layer, destination search ranked by legality and likelihood, garage fallback with SpotHero/ParkWhiz links, opt-in motion-based "Park here?" prompts and plate watch, 311 tracker, signed pack manifests (server side only; the app does not verify signatures yet).
 
 ## Architecture
 
@@ -29,8 +34,8 @@ NYC Open Data (Socrata) ──► backend/etl/ingest_and_parse.py ──► bron
   core/storage     local curb DB, hardware-locked vehicle profile
   core/location    GPS + LinkNYC Wi-Fi/RTT side-of-street fusion, Bluetooth auto-pin, meter drift guard
   core/ocr         receipt / paper-sign / summons OCR (ML Kit, on device) + 7-point defect auditor
-  core/session     orchestrator (alarms, car UI, pulse)
-  features/*       onboarding lock sheet, map, curb inspector, receipt vault
+  core/session     orchestrator, discovery (destination search, likelihood), opt-in automation
+  features/*       onboarding lock sheet, map, curb inspector, receipt vault, settings
                               │ MethodChannels
                               ▼
  Android: CurbWatchCarAppService (Car App Library, PARKING category)    iOS: CarPlaySceneDelegate
@@ -43,7 +48,7 @@ Rule precedence, highest first: No Stopping > No Standing > No Parking > Commerc
 ```bash
 cd backend
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # 1. Build the Bronx seed pack
 python etl/ingest_and_parse.py --borough B --out out --manifest            # live NYC Open Data
@@ -57,7 +62,7 @@ CURBWATCH_PACKS_DIR=out uvicorn api.main:app --host 0.0.0.0 --port 8000
 curl localhost:8000/healthz
 
 # Tests
-python -m pytest -q
+python -m pytest -q tests
 ```
 
 Docker: `docker compose up --build` serves the API on port 8000. Run the ETL as a one-shot job with `docker compose run --rm etl --borough B`.
@@ -66,23 +71,21 @@ Set `NWS_USER_AGENT` (the National Weather Service API requires a contact in the
 
 ## Mobile app
 
-One-time project generation (this repo ships the Dart code, native sources and manifests, but not the generated Gradle wrapper jar, mipmaps or Xcode project):
+The repo ships the Dart code, Android sources and manifests, and `gradle-wrapper.properties` (pins Gradle). `gradlew` and `gradle-wrapper.jar` are git-ignored on purpose; the Flutter tool regenerates them on the first `flutter build apk`. Requires Flutter >= 3.38.
 
 ```bash
 cd mobile
-flutter create --platforms=android,ios --org com.bronxcurbwatch --project-name bronx_curbwatch .
-git checkout -- android ios lib pubspec.yaml   # keep this repo's versions of the files flutter create overwrote
 flutter pub get
 flutter analyze && flutter test
 ```
 
-Release APK (point `--dart-define` at your deployed API; the default is the Android emulator's host alias):
+Release APK (no `--dart-define` means offline-first; pass your API URL to enable server features):
 
 ```bash
-flutter build apk --release --dart-define=CURBWATCH_API=https://your-api.example.com
+flutter build apk --release --split-per-abi --dart-define=CURBWATCH_API=https://your-api.example.com
 ```
 
-Release signing reads `mobile/android/key.properties`; without it the build falls back to the debug key.
+Release signing reads `mobile/android/key.properties` (git-ignored; keep a backup of the keystore); without it the build falls back to the debug key.
 
 The map basemap (OpenFreeMap) needs a network connection. Curb verdicts, alarms and the vault work offline.
 
@@ -106,7 +109,8 @@ Requires an Apple-granted `com.apple.developer.carplay-parking` entitlement. Aft
 ```
 backend/   FastAPI service, ETL, tests, Docker
 mobile/    Flutter app + android/ + ios/ native sources
-docs/      MASTERFILE.md, CHANGELOG.md, architecture diagram
+docs/      MASTERFILE.md (start here), CHANGELOG.md, architecture diagram
+tools/     release_git.sh (prepares commits, never pushes)
 ```
 
 ## Disclaimer
