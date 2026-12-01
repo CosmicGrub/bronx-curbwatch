@@ -14,8 +14,9 @@ class SpotPhotos {
   SpotPhotos._();
 
   /// The fields stored with a spot photo. [tag] may be null (no fix, or geotagging off).
-  static Map<String, Object?> dataFor(String sessionId, PhotoGeotag? tag) => {
+  static Map<String, Object?> dataFor(String sessionId, PhotoGeotag? tag, {String? garage}) => {
         'sessionId': sessionId,
+        if (garage != null && garage.isNotEmpty) 'garage': garage,
         if (tag != null) 'geo': tag.toJson(),
       };
 
@@ -32,7 +33,7 @@ class SpotPhotos {
 
   /// Keeps the picture at [srcPath] as the spot photo for the current session. Returns null if there is no session.
   /// The picker's temporary copy is always removed. A retake replaces the earlier photo for the same session.
-  static Future<VaultEntry?> save(SessionController c, String srcPath) async {
+  static Future<VaultEntry?> save(SessionController c, String srcPath, {String? garage}) async {
     final s = c.session;
     if (s == null) {
       await PhotoVault.instance.delete(srcPath);
@@ -46,7 +47,7 @@ class SpotPhotos {
     try {
       kept = await PhotoVault.instance.store(srcPath, id, deleteSource: true);
       final old = latestFor(await c.db.listVault(kinds: {VaultKind.spotPhoto}), s.id);
-      final entry = VaultEntry(id: id, kind: VaultKind.spotPhoto, capturedAt: DateTime.now().toUtc(), rawText: '', data: dataFor(s.id, tag), imagePath: kept);
+      final entry = VaultEntry(id: id, kind: VaultKind.spotPhoto, capturedAt: DateTime.now().toUtc(), rawText: '', data: dataFor(s.id, tag, garage: garage), imagePath: kept);
       await c.db.putVault(entry);
       written = true;
       if (old != null) {

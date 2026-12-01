@@ -2,6 +2,21 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.10.0 · 2026-12-01 · Guide me to the car, Car not there?, garage level (builds on `efb286b`)
+Implements the foreground-safe part of Masterfile 26.1 (items 5 compass arrow with haptics/voice, 10 car-missing flow, 8 garage level, 11 screen-reader announcements, 4 honest accuracy, 16 leave-by text). No device test; unit tests only. Everything needing background location, a new data pipeline or a hosted service is NOT built (see Masterfile 26.2).
+
+### Added
+- [MAP] **Guide me to the car** (`features/map/find_car_screen.dart`, `core/location/find_car.dart`): arrow rotated by the turn from the smoothed course over ground to the bearing of the car, distance, plain-words direction, walking minutes, accuracy wording (good/rough/poor). Position stream only while the screen is open and the app is resumed; subscription and pulses are cancelled when backgrounded. Never prompts for permission. With no walking direction yet it shows the compass letter and says so instead of guessing.
+- [MAP] **Pulses and voice**: `ProximityBand` far/near/close/arrived sets the haptic cadence (needs the existing Haptic feedback setting); `AnnounceGate` limits speech and screen-reader announcements to band changes or 25% and 15 m moves, at most every 8 s; new setting `findCarVoice` (default OFF, Settings > Accessibility). A live region carries the sentence for TalkBack/VoiceOver.
+- [MAP] **Car not there?** (`features/map/car_missing_screen.dart`, `core/location/tow_pound.dart`): Bronx tow pound address/hours/closures/what to bring and plain notes, copied from nyc.gov and 311 on 2026-12-01 and dated on screen, with links to the city lookup. Plate never entered or sent by the app. Reachable from the parked card even when you are at the spot.
+- [VAULT] **Garage level from the spot photo** (`GarageNote.parse`, `_readGarage`): on-device text recognition on the photo before it is encrypted into the vault; only a short label such as "Level 3, Row C" is stored (`garage` in the spot entry); 8 s limit; shown on the guide screen and confirmed in a snackbar.
+- [MAP] **Leave-by line**: when a move-by time exists, "Be back by X: leave by Y" = walking time + 5 min.
+### Changed
+- Guide text for Photo of my spot no longer says no text is read; the Walk back entry explains Guide me and Car not there?.
+- `tools/audit/host_exceptions.txt`: map hand-off links documented (efb286b).
+### Not built
+- Leave-place notification, last-driving-fix and Bluetooth-disconnect pins (background location), offline pedestrian routing, step-free routing, watch glance, extra layers and boroughs. A walk-time-aware alarm is text-only for now.
+
 ## 0.9.3 · 2026-12-01 · Walk back to the car, parking record, auto side-of-street (builds on `2182a95`)
 Implements the first four items of the Masterfile 26 recommendation (1, 2, 4, 16) plus travel modes. No device test; unit tests only.
 

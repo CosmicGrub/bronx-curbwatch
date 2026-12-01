@@ -23,6 +23,10 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/privacy/secure_image.dart';
 import '../../core/vault/spot_photo.dart';
 import '../../core/location/walk_back.dart';
+import '../../core/location/find_car.dart';
+import '../../core/ocr/receipt_ocr_service.dart';
+import 'find_car_screen.dart';
+import 'car_missing_screen.dart';
 import '../onboarding/map_guide.dart';
 import '../onboarding/profile_lock_sheet.dart';
 import '../settings/settings_screen.dart';
@@ -193,16 +197,38 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 85);
     if (x == null) return;
     try {
-      final saved = await SpotPhotos.save(c, x.path);
+      final garage = await _readGarage(x.path);
+      final saved = await SpotPhotos.save(c, x.path, garage: garage);
       if (saved == null) {
         _snack('That parking session has ended, so the photo was not kept.');
         return;
       }
       await _loadSpot();
+      if (garage != null) {
+        _snack('Spot photo saved. I read "$garage" from it; check it against the photo.');
+        return;
+      }
       _snack(c.settings.value.geotagPhotos ? 'Spot photo saved with this parking session.' : 'Spot photo saved (location tagging is off in Settings > Privacy).');
     } catch (e, st) {
       CrashLog.recordError('spot photo', e, st);
       _snack('Could not save the photo. Details are in Settings > Diagnostics.');
+    }
+  }
+
+  /// Reads a level / row from signs in the photo, on the phone, before the photo is encrypted into the vault. The text itself is
+  /// never kept, only the short label (for example "Level 3, Row C"). Null when nothing convincing is found or reading fails.
+  Future<String?> _readGarage(String path) async {
+    final ocr = ReceiptOcrService();
+    try {
+      final r = await ocr.recognizeFile(path).timeout(const Duration(seconds: 8));
+      return GarageNote.parse(r.text);
+    } catch (e, st) {
+      CrashLog.recordError('spot photo: garage text', e, st);
+      return null;
+    } finally {
+      unawaited(ocr.dispose().catchError((Object e, StackTrace st) {
+        CrashLog.recordError('spot photo: close text reader', e, st);
+      }));
     }
   }
 
@@ -1014,7 +1040,7 @@ class _SessionCard extends StatelessWidget {
                   target: v!.moveBy!,
                   color: color,
                   big: controller.drivingMode),
-            if (controller.session != null) _CarDistance(carLat: controller.session!.lat, carLng: controller.session!.lng, metersPerMinute: controller.settings.value.walkSpeed.metersPerMinute),
+            if (controller.session != null) _CarDistance(controller: controller, carLat: controller.session!.lat, carLng: controller.session!.lng, metersPerMinute: controller.settings.value.walkSpeed.metersPerMinute),
             if (controller.session?.paidUntil != null)
               Text(
                   CurbL10n.t.hudPaidUntil(
@@ -1067,7 +1093,8 @@ class _SessionCard extends StatelessWidget {
 /// "Your car is 320 m NE, about 4 min walk" with a button that opens walking directions. Reads a quiet position every 30 s
 /// while the parked card is on screen and the map is the visible page; hidden when you are at the car or no position is available.
 class _CarDistance extends StatefulWidget {
-  const _CarDistance({required this.carLat, required this.carLng, required this.metersPerMinute});
+  const _CarDistance({required this.controller, required this.carLat, required this.carLng, required this.metersPerMinute});
+  final SessionController controller;
   final double carLat;
   final double carLng;
   final double metersPerMinute;
@@ -1110,7 +1137,17 @@ class _CarDistanceState extends State<_CarDistance> {
   @override
   Widget build(BuildContext context) {
     final w = _wb;
-    if (w == null || w.atCar) return const SizedBox.shrink();
+    if (w == null || w.atCar) {
+      // Even with no distance to show, "Car not there?" must stay reachable: it is needed exactly when you are standing at the spot.
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CarMissingScreen(controller: widget.controller))),
+          icon: const Icon(Icons.search_off, size: 18),
+          label: const Text('Car not there?'),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(children: [
@@ -1118,11 +1155,23 @@ class _CarDistanceState extends State<_CarDistance> {
         const SizedBox(width: 6),
         Expanded(child: Text('Car: ${w.distanceText} ${w.compass} · about ${w.minutes(widget.metersPerMinute)} min walk', style: Theme.of(context).textTheme.bodySmall)),
         TextButton(onPressed: () => WalkBack.openDirections(widget.carLat, widget.carLng), child: const Text('Walk there')),
-        PopupMenuButton<TravelMode>(
+        PopupMenuButton<Object>(
           tooltip: 'Other ways to get to the car',
           icon: const Icon(Icons.more_horiz),
-          onSelected: (m) => WalkBack.openDirections(widget.carLat, widget.carLng, mode: m),
-          itemBuilder: (_) => [for (final m in TravelMode.values) PopupMenuItem(value: m, child: Text('${m.label} to the car'))],
+          onSelected: (v) {
+            if (v is TravelMode) {
+              WalkBack.openDirections(widget.carLat, widget.carLng, mode: v);
+            } else if (v == 'guide') {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FindCarScreen(controller: widget.controller)));
+            } else {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CarMissingScreen(controller: widget.controller)));
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem<Object>(value: 'guide', child: Text('Guide me with a compass arrow')),
+            for (final m in TravelMode.values) PopupMenuItem<Object>(value: m, child: Text('${m.label} to the car')),
+            const PopupMenuItem<Object>(value: 'missing', child: Text('Car not there?')),
+          ],
         ),
       ]),
     );

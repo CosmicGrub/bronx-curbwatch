@@ -156,6 +156,7 @@ class AppSettings {
     this.geotagPhotos = true,
     this.parkRecord = true,
     this.autoSide = true,
+    this.findCarVoice = false,
     this.mapDensity = MapDensity.standard,
     this.units = UnitSystem.standard,
     this.timeFormat = TimeFormat.h12,
@@ -213,6 +214,7 @@ class AppSettings {
   final bool geotagPhotos;
   final bool parkRecord;
   final bool autoSide;
+  final bool findCarVoice;
   final MapDensity mapDensity;
   final UnitSystem units;
   final TimeFormat timeFormat;
@@ -254,7 +256,7 @@ class AppSettings {
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
     SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'kerbLines', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
     SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord'],
-    SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
+    SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate', 'findCarVoice'],
     SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
   };
 
@@ -284,6 +286,7 @@ class AppSettings {
     bool? geotagPhotos,
     bool? parkRecord,
     bool? autoSide,
+    bool? findCarVoice,
     MapDensity? mapDensity,
     UnitSystem? units,
     TimeFormat? timeFormat,
@@ -322,6 +325,7 @@ class AppSettings {
         geotagPhotos: geotagPhotos ?? this.geotagPhotos,
         parkRecord: parkRecord ?? this.parkRecord,
         autoSide: autoSide ?? this.autoSide,
+        findCarVoice: findCarVoice ?? this.findCarVoice,
         mapDensity: mapDensity ?? this.mapDensity,
         units: units ?? this.units,
         timeFormat: timeFormat ?? this.timeFormat,
@@ -361,6 +365,7 @@ class AppSettings {
         geotagPhotos: geotagPhotos,
         parkRecord: parkRecord,
         autoSide: autoSide,
+        findCarVoice: findCarVoice,
         mapDensity: mapDensity,
         units: units,
         timeFormat: timeFormat,
@@ -406,6 +411,7 @@ class AppSettings {
         'geotagPhotos': geotagPhotos,
         'parkRecord': parkRecord,
         'autoSide': autoSide,
+        'findCarVoice': findCarVoice,
         'mapDensity': mapDensity.name,
         'units': units.name,
         'timeFormat': timeFormat.name,
@@ -503,6 +509,7 @@ class AppSettings {
       geotagPhotos: b('geotagPhotos', base.geotagPhotos),
       parkRecord: b('parkRecord', base.parkRecord),
       autoSide: b('autoSide', base.autoSide),
+      findCarVoice: b('findCarVoice', base.findCarVoice),
       mapDensity: e('mapDensity', MapDensity.values, base.mapDensity),
       units: e('units', UnitSystem.values, base.units),
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),

@@ -1,7 +1,7 @@
 name: bronx_curbwatch
 description: Offline-first NYC street-parking rule engine with sensor-fused curb snapping, OCR ticket auditing, and Android Auto / CarPlay.
 publish_to: "none"
-version: 0.9.3+13
+version: 0.10.0+14
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

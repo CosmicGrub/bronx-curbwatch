@@ -21,6 +21,20 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.10.0',
+    build: 14,
+    date: '2026-12-01',
+    headline: 'A compass arrow to your car, and help when it is gone',
+    changes: [
+      Change(ChangeKind.added, 'Guide me to the car: a big arrow that turns toward your car as you walk, with the distance and plain directions ("Car about 40 m, slightly left"). Open it from the three dots on the parked card.'),
+      Change(ChangeKind.added, 'Optional vibration that quickens as you get close, and optional spoken directions (Settings > Accessibility). Screen readers hear every change. The arrow starts pointing once you have walked a few steps.'),
+      Change(ChangeKind.added, 'Car not there? shows what the city says to do about a tow: the Bronx tow pound address and hours, what to bring, and links to the official lookup. The information is dated.'),
+      Change(ChangeKind.added, 'Photo of my spot now reads a level or row sign (for example Level 3, Row C) on your phone and keeps only that short label. Check it against the photo.'),
+      Change(ChangeKind.added, 'The guide screen tells you how sure the phone is of your position, and shows when to leave to be back at the car in time, using your walking time plus 5 minutes.'),
+      Change(ChangeKind.headsUp, 'The arrow reads your position only while that screen is open. Nothing runs in the background, and an alarm that moves with your walking time is not built yet. Not tested on a phone yet.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.9.3',
     build: 13,
     date: '2026-12-01',

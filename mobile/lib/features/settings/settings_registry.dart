@@ -23,8 +23,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.9.3';
-const String kAppBuildNumber = '13';
+const String kAppVersionName = '0.10.0';
+const String kAppBuildNumber = '14';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -247,6 +247,8 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         ['font', 'size', 'scale', 'large']),
     e('a11y.bold', SettingsSection.accessibility, 'Bold text', 'Makes all text heavier for easier reading.',
         (_) => sw('Bold text', 'Makes all text heavier for easier reading.', env.v.boldText, d.boldText, (s, x) => s.copyWith(boldText: x)), ['font', 'weight']),
+    e('a11y.findcarvoice', SettingsSection.accessibility, 'Speak directions to the car', 'While the Guide-me-to-the-car screen is open, say the distance and direction out loud when it changes (for example "Car about 40 metres ahead, slightly left"). The screen also announces changes to screen readers either way. Uses the speech rate above; nothing is sent anywhere.',
+        (_) => sw('Speak directions to the car', 'Say the distance and direction out loud on the Guide-me-to-the-car screen.', env.v.findCarVoice, d.findCarVoice, (s, x) => s.copyWith(findCarVoice: x)), ['voice', 'speak', 'tts', 'walk back', 'compass']),
     e('a11y.haptics', SettingsSection.accessibility, 'Haptic feedback', 'A short vibration when you park, end a session or flip sides.',
         (_) => sw('Haptic feedback', 'A short vibration when you park, end a session or flip sides.', env.v.haptics, d.haptics, (s, x) => s.copyWith(haptics: x)), ['vibration', 'buzz']),
     e('a11y.motion', SettingsSection.accessibility, 'Reduce motion', 'Jump the map instead of animating it, and turn off other animations.',
