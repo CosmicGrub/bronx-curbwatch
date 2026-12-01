@@ -6,40 +6,118 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Least privilege: no job here writes to the repo, releases or packages. (The ETL workflow has its own, narrower blocks.)
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # One place for the Flutter version. Keep equal to the version the app is developed and tested with locally
+  # (`flutter --version`); tools/verify_all.sh fails if a workflow uses an unpinned channel or this drifts.
+  FLUTTER_VERSION: "3.50.1"
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -r backend/requirements.txt
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r backend/requirements-dev.txt
       - run: cd backend && python -m pytest -q
 
   android-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
       - run: cd mobile && flutter pub get
       - run: cd mobile && flutter analyze
       - run: cd mobile && flutter test
+      # gradlew, gradlew.bat and gradle-wrapper.jar are git-ignored on purpose (Flutter's android/.gitignore). The Flutter
+      # tool copies them from its SDK cache when missing (gradle_utils.dart injectGradleWrapperIfNeeded, called by
+      # `flutter build apk`); gradle-wrapper.properties IS tracked and pins Gradle 9.5.0. No extra step is needed.
+      # CURBWATCH_API empty = offline-first (bundled pack only). Set the repo variable CURBWATCH_API to bake in a server.
+      # Signing: pushes to main/tags run with repository secrets and must produce a release-signed APK; pull requests
+      # from forks have no secrets, so they opt in to debug signing and the artifact is labelled NOT-FOR-RELEASE.
+      - name: Decode release keystore (secrets available)
+        id: ks
+        env:
+          # Pull-request code never receives the signing secrets (a PR can edit this very file, but a branch protection /
+          # environment rule is the real control: see tools/signing/README.md). PR builds are always debug-signed.
+          KS_B64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KS_PASS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KS_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+          KS_KEYPASS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          # Secrets are passed through env (never interpolated into the script text).
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_KEYPASS" ]; then
+            (umask 077; printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks")
+            echo "have_key=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "CURBWATCH_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "CURBWATCH_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "CURBWATCH_KEY_ALIAS=$KS_ALIAS"
+              echo "CURBWATCH_KEY_PASSWORD=$KS_KEYPASS"
+            } >> "$GITHUB_ENV"
+            echo "::add-mask::$KS_PASS"; echo "::add-mask::$KS_KEYPASS"; echo "::add-mask::$KS_ALIAS"
+          elif [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            # Pushes to main, tags and manual runs must be release-signed. Failing here is deliberate: a green
+            # build with a debug-signed APK is how a wrong-key release slips out.
+            echo "::error::Signing secrets are missing for a $EVENT run on $REF. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (see tools/signing/README.md)."
+            exit 1
+          else
+            echo "have_key=false" >> "$GITHUB_OUTPUT"
+            echo "ALLOW_DEBUG_SIGNING=1" >> "$GITHUB_ENV"
+            echo "::warning::Pull request without secrets: building a DEBUG-SIGNED apk, not for release."
+          fi
       - name: Build release APK
-        run: cd mobile && flutter build apk --release --dart-define=CURBWATCH_API=${{ vars.CURBWATCH_API || 'http://10.0.2.2:8000' }}
+        env:
+          # Repository variables go through env, never straight into the script text.
+          API_URL: ${{ vars.CURBWATCH_API }}
+          MANIFEST_PUBKEY: ${{ vars.CURBWATCH_MANIFEST_PUBKEY }}
+        run: |
+          cd mobile
+          flutter build apk --release \
+            --dart-define=CURBWATCH_API="$API_URL" \
+            --dart-define=CURBWATCH_MANIFEST_PUBKEY="$MANIFEST_PUBKEY"
+      - name: Verify signing (pinned certificate)
+        if: steps.ks.outputs.have_key == 'true'
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          tools/signing/verify_apk.sh mobile/build/app/outputs/flutter-apk/app-release.apk
+      - name: Label unsigned-for-release artifacts
+        if: steps.ks.outputs.have_key != 'true'
+        run: mv mobile/build/app/outputs/flutter-apk/app-release.apk mobile/build/app/outputs/flutter-apk/app-DEBUGSIGNED-NOT-FOR-RELEASE.apk
+      - name: Remove decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: bronx-curbwatch-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          name: ${{ steps.ks.outputs.have_key == 'true' && 'bronx-curbwatch-apk' || 'bronx-curbwatch-apk-DEBUGSIGNED-NOT-FOR-RELEASE' }}
+          path: mobile/build/app/outputs/flutter-apk/*.apk
 
   android-smoke:
     needs: android-apk
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: bronx-curbwatch-apk, path: apk }
+        with: { pattern: 'bronx-curbwatch-apk*', merge-multiple: true, path: apk }
+      - run: cp apk/*.apk apk/app-release.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -61,13 +139,30 @@ jobs:
 
   web-preview:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
       - run: cd mobile && flutter pub get
       - run: cd mobile && flutter build web -t lib/main_web.dart --release --base-href /bronx-curbwatch/
       - uses: actions/upload-artifact@v4
         with:
           name: bronx-curbwatch-web
           path: mobile/build/web
+
+  # NEVER RUN: this job has not executed anywhere (no Mac, no GitHub run so far). It only proves the Dart code and the iOS
+  # project compile; it does not sign, test CarPlay or run on a device. The CarPlay Swift sources have not been compiled
+  # either, so the first run may fail on them. Treat a red result as information about the Swift/Pod setup, not a regression.
+  ios-build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
+      - run: cd mobile && flutter pub get
+      - name: Build iOS (no code signing)
+        env:
+          API_URL: ${{ vars.CURBWATCH_API }}
+        run: cd mobile && flutter build ios --no-codesign --dart-define=CURBWATCH_API="$API_URL"

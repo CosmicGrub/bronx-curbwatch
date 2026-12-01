@@ -5,11 +5,29 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// ---- Release signing (fail closed) -------------------------------------------------------------------------
+// Credentials come from android/key.properties (local builds) or, when that file is absent, from environment
+// variables (CI): CURBWATCH_KEYSTORE_FILE, CURBWATCH_KEYSTORE_PASSWORD, CURBWATCH_KEY_ALIAS, CURBWATCH_KEY_PASSWORD.
+// A release build WITHOUT credentials now FAILS instead of silently using the debug key. The only escape hatch is an
+// explicit opt-in (-PallowDebugSigning=true or env ALLOW_DEBUG_SIGNING=1), used by CI for fork pull requests, and
+// those APKs get a "-debugsigned" version-name suffix so they can never be mistaken for a shippable build.
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
+def signingValue = { String prop, String env ->
+    def v = keystoreProperties[prop] ?: System.getenv(env)
+    return (v != null && v.toString().trim()) ? v.toString().trim() : null
+}
+def releaseStoreFile = signingValue("storeFile", "CURBWATCH_KEYSTORE_FILE")
+def releaseStorePassword = signingValue("storePassword", "CURBWATCH_KEYSTORE_PASSWORD")
+def releaseKeyAlias = signingValue("keyAlias", "CURBWATCH_KEY_ALIAS")
+def releaseKeyPassword = signingValue("keyPassword", "CURBWATCH_KEY_PASSWORD")
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword &&
+        rootProject.file(releaseStoreFile).exists()
+def allowDebugSigning = (project.findProperty("allowDebugSigning") ?: System.getenv("ALLOW_DEBUG_SIGNING") ?: "")
+        .toString() in ["1", "true", "TRUE", "yes"]
 
 android {
     namespace "com.bronxcurbwatch"
@@ -38,20 +56,24 @@ android {
 
     signingConfigs {
         release {
-            if (keystorePropertiesFile.exists()) {
-                keyAlias keystoreProperties["keyAlias"]
-                keyPassword keystoreProperties["keyPassword"]
-                storeFile keystoreProperties["storeFile"] ? file(keystoreProperties["storeFile"]) : null
-                storePassword keystoreProperties["storePassword"]
+            if (hasReleaseSigning) {
+                storeFile rootProject.file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
 
     buildTypes {
         release {
-            // Falls back to the debug key when no key.properties exists so `flutter build apk --release`
-            // works out of the box. Provide android/key.properties for a Play-ready build.
-            signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else if (allowDebugSigning) {
+                signingConfig signingConfigs.debug
+                versionNameSuffix "-debugsigned"
+            }
+            // else: no signingConfig -> the guard task below aborts any release build.
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
@@ -70,5 +92,20 @@ flutter {
 dependencies {
     implementation "androidx.car.app:app:1.7.0"
     implementation "androidx.core:core-ktx:1.15.0"
+    implementation "com.google.android.gms:play-services-location:21.3.0"   // Activity Recognition transitions (R3)
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+}
+
+// Abort release builds that would be signed with the wrong key. Runs before any release packaging/signing task.
+tasks.configureEach { task ->
+    if (task.name ==~ /(package|assemble|bundle|sign)Release.*/ || task.name == "validateSigningRelease") {
+        task.doFirst {
+            if (!hasReleaseSigning && !allowDebugSigning) {
+                throw new GradleException(
+                    "Release signing is not configured. Provide android/key.properties (storeFile, storePassword, " +
+                    "keyAlias, keyPassword) or the CURBWATCH_KEYSTORE_* environment variables. For a throwaway test " +
+                    "build only, pass -PallowDebugSigning=true (the APK is labelled -debugsigned). See tools/signing/README.md.")
+            }
+        }
+    }
 }
