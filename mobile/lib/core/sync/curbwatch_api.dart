@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+
+import 'manifest_signature.dart';
+import '../diagnostics/crash_log.dart';
 
 class PackInfo {
   const PackInfo({required this.boroCode, required this.boroName, required this.bytes, required this.sha256, required this.downloadPath, required this.builtAt});
@@ -30,17 +34,102 @@ class PackIntegrityException implements Exception {
   String toString() => 'PackIntegrityException: $message';
 }
 
+/// The server answered 429. [retryAfter] is already clamped to 1..600 s. Requests to the same endpoint group are
+/// not sent again until it has passed, so a throttled phone never retry-storms the server.
+class RateLimitedException implements Exception {
+  RateLimitedException(this.retryAfter, {this.daily = false});
+  final Duration retryAfter;
+
+  /// True for the per-reporter daily report cap (no point retrying today), false for the per-IP rate limit.
+  final bool daily;
+  @override
+  String toString() => 'RateLimitedException: retry in ${retryAfter.inSeconds}s';
+}
+
+/// A 4xx other than 429: the request itself is wrong, so it is never retried.
+class PermanentHttpException extends HttpException {
+  PermanentHttpException(super.message, this.status);
+  final int status;
+}
+
 /// HTTP client for the CurbWatch API. Everything here is optional: the app is fully usable offline.
 class CurbWatchApi {
-  CurbWatchApi({String? baseUrl, http.Client? client})
+  CurbWatchApi({String? baseUrl, http.Client? client, DateTime Function()? now, ManifestVerifier? verifier, this.downloadCap = const Duration(minutes: 10)})
       : baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: '')).replaceAll(RegExp(r'/+$'), ''),
-        _http = client ?? http.Client();
+        _http = client ?? http.Client(),
+        _now = now ?? DateTime.now,
+        _verifier = verifier ?? ManifestVerifier.fromEnvironment();
 
   final String baseUrl;
   final http.Client _http;
+  final DateTime Function() _now;
+  final ManifestVerifier _verifier;
+
+  /// Hard ceiling for one pack download (the per-request timeout only covers the first byte).
+  final Duration downloadCap;
+  static const _stallTimeout = Duration(seconds: 30);
+  static const _defaultRetry = Duration(seconds: 60);
 
   /// False when no server was configured at build time (`--dart-define=CURBWATCH_API=https://...`). The app then runs on bundled data only.
   bool get configured => baseUrl.isNotEmpty;
+
+  // ---- rate-limit bookkeeping ---------------------------------------------------------------
+  final Map<String, DateTime> _blockedUntil = {};
+
+  /// Seconds until [endpoint] may be called again; zero when it is free.
+  Duration blockedFor(String endpoint) {
+    final until = _blockedUntil[endpoint];
+    if (until == null) return Duration.zero;
+    final left = until.difference(_now());
+    if (left <= Duration.zero) {
+      _blockedUntil.remove(endpoint);
+      return Duration.zero;
+    }
+    return left;
+  }
+
+  void _guard(String endpoint) {
+    final left = blockedFor(endpoint);
+    if (left > Duration.zero) throw RateLimitedException(left);
+  }
+
+  /// Retry-After header (seconds), else JSON `retry_after_seconds`, else 60 s; clamped to 1..600 s.
+  static Duration parseRetryAfter(Map<String, String> headers, String? body) {
+    int? secs = int.tryParse((headers['retry-after'] ?? '').trim());
+    if (secs == null && body != null) {
+      try {
+        final j = jsonDecode(body);
+        if (j is Map && j['retry_after_seconds'] is num) secs = (j['retry_after_seconds'] as num).toInt();
+      } catch (_) {
+        // silent-ok: a non-JSON 429 body is normal (proxies); the documented default wait applies.
+      }
+    }
+    return Duration(seconds: (secs ?? _defaultRetry.inSeconds).clamp(1, 600));
+  }
+
+  static bool _isDaily(String? body) {
+    if (body == null) return false;
+    try {
+      final j = jsonDecode(body);
+      return j is Map && '${j['detail']}'.toLowerCase().contains('daily');
+    } catch (_) {
+      // silent-ok: an unparseable body just means "not the daily-limit message"; the per-minute path applies.
+      return false;
+    }
+  }
+
+  /// Shared status check. 200..299 passes; 429 records a block and throws; other 4xx are permanent; 5xx is transient.
+  void _check(int status, Map<String, String> headers, String? body, String endpoint, {Set<int> ok = const {200}}) {
+    if (ok.contains(status)) return;
+    if (status == 429) {
+      final daily = _isDaily(body);
+      final d = parseRetryAfter(headers, body);
+      if (!daily) _blockedUntil[endpoint] = _now().add(d);
+      throw RateLimitedException(d, daily: daily);
+    }
+    if (status >= 400 && status < 500) throw PermanentHttpException('$endpoint $status', status);
+    throw HttpException('$endpoint $status');
+  }
 
   Uri _u(String path, [Map<String, String>? q]) {
     if (!configured) throw StateError('CurbWatch API not configured');
@@ -48,99 +137,140 @@ class CurbWatchApi {
   }
 
   Future<Map<String, Object?>> fetchOverridesJson() async {
+    _guard('overrides');
     final r = await _http.get(_u('/v1/status/overrides')).timeout(const Duration(seconds: 6));
-    if (r.statusCode != 200) throw HttpException('overrides ${r.statusCode}');
+    _check(r.statusCode, r.headers, r.body, 'overrides');
     return (jsonDecode(r.body) as Map).cast<String, Object?>();
   }
 
+  /// Fetches the pack manifest. When a public key is pinned the Ed25519 signature is verified BEFORE any pack field is
+  /// read (throws [ManifestSignatureException]); the caller still checks size + SHA-256 after download.
   Future<List<PackInfo>> fetchManifest() async {
+    _guard('manifest');
     final r = await _http.get(_u('/v1/packs/manifest')).timeout(const Duration(seconds: 8));
-    if (r.statusCode != 200) throw HttpException('manifest ${r.statusCode}');
+    _check(r.statusCode, r.headers, r.body, 'manifest');
     final j = (jsonDecode(r.body) as Map).cast<String, Object?>();
+    await _verifier.verify(j);
     return [for (final p in (j['packs'] as List)) PackInfo.fromJson((p as Map).cast<String, Object?>())];
   }
 
-  /// Streams a pack to [target] and verifies size + SHA-256 before returning.
+  /// Streams a pack to [target] and verifies size + SHA-256 before returning. On ANY failure (non-200, 429, stall,
+  /// total-time cap, size or hash mismatch) the partial file is deleted.
   Future<File> downloadPack(PackInfo pack, File target) async {
+    _guard('download');
     final req = http.Request('GET', _u('/v1/packs/download/${pack.boroCode}'));
     final res = await _http.send(req).timeout(const Duration(seconds: 20));
-    if (res.statusCode != 200) throw HttpException('download ${res.statusCode}');
+    if (res.statusCode != 200) {
+      final body = res.statusCode == 429 ? await res.stream.bytesToString().timeout(const Duration(seconds: 5), onTimeout: () => '') : null;
+      await _deleteQuietly(target);
+      _check(res.statusCode, res.headers, body, 'download');
+    }
     final sink = target.openWrite();
     final digest = AccumulatorSink<Digest>();
     final hasher = sha256.startChunkedConversion(digest);
     var n = 0;
+    final sw = Stopwatch()..start();
     try {
-      await for (final chunk in res.stream) {
+      await for (final chunk in res.stream.timeout(_stallTimeout)) {
+        if (sw.elapsed > downloadCap) throw TimeoutException('pack download exceeded ${downloadCap.inSeconds}s');
         sink.add(chunk);
         hasher.add(chunk);
         n += chunk.length;
       }
-    } finally {
-      await sink.close();
+    } catch (_) {
+      await sink.close().catchError((Object _) {}); // silent-ok: already failing, the original error is rethrown below
+      await _deleteQuietly(target);
+      rethrow;
     }
+    await sink.close();
     hasher.close();
     if (n != pack.bytes) {
-      await target.delete();
+      await _deleteQuietly(target);
       throw PackIntegrityException('expected ${pack.bytes} bytes, got $n');
     }
     if (digest.events.single.toString() != pack.sha256) {
-      await target.delete();
+      await _deleteQuietly(target);
       throw PackIntegrityException('SHA-256 mismatch for ${pack.boroName} pack');
     }
     return target;
   }
 
+  Future<void> _deleteQuietly(File f) async {
+    try {
+      if (await f.exists()) await f.delete();
+    } on FileSystemException {
+      // nothing more we can do; the next download overwrites it
+    }
+  }
+
   Future<Map<String, Object?>> fetchDelta(String boro, DateTime since) async {
+    _guard('delta');
     final r = await _http
         .get(_u('/v1/curbs/delta', {'boro': boro, 'since': since.toUtc().toIso8601String()}))
         .timeout(const Duration(seconds: 15));
-    if (r.statusCode != 200) throw HttpException('delta ${r.statusCode}');
+    _check(r.statusCode, r.headers, r.body, 'delta');
     return (jsonDecode(r.body) as Map).cast<String, Object?>();
   }
 
-  /// Anonymous departure ping: only a segment id is sent. Fire-and-forget.
+  /// Anonymous departure ping: only a segment id is sent. Fire-and-forget. A 429 (or any failure) DROPS the ping:
+  /// it is never queued or retried, and further pings are skipped until the Retry-After window has passed.
   Future<void> postDeparture(String segmentId) async {
+    if (blockedFor('pulse') > Duration.zero) return;
     try {
-      await _http
+      final r = await _http
           .post(_u('/v1/pulse/departures'), headers: {'content-type': 'application/json'}, body: jsonEncode({'segment_id': segmentId}))
           .timeout(const Duration(seconds: 5));
-    } catch (_) {
-      // best effort
+      if (r.statusCode == 429) _blockedUntil['pulse'] = _now().add(parseRetryAfter(r.headers, r.body));
+    } catch (e, st) {
+      CrashLog.recordError('departure pulse', e, st); // best effort, never retried
     }
   }
 
   Future<int?> recentDepartures(String segmentId) async {
+    if (blockedFor('pulse') > Duration.zero) return null;
     try {
       final r = await _http.get(_u('/v1/pulse/departures', {'segment_id': segmentId})).timeout(const Duration(seconds: 4));
+      if (r.statusCode == 429) _blockedUntil['pulse'] = _now().add(parseRetryAfter(r.headers, r.body));
       if (r.statusCode != 200) return null;
       return ((jsonDecode(r.body) as Map)['departures'] as num).toInt();
-    } catch (_) {
+    } catch (e, st) {
+      CrashLog.recordError('recent departures', e, st);
       return null;
     }
   }
 
-  /// Community report vote. Returns 'accepted', 'limited' or null (offline / failed).
+  /// Community report vote. Returns 'accepted', 'limited' (daily cap reached), 'slow_down' (per-IP rate limit; try again
+  /// in about a minute) or null (offline / failed / rejected). Nothing is ever retried automatically.
   Future<String?> postReport(String segmentId, String kind, String installId) async {
+    if (blockedFor('reports') > Duration.zero) return 'slow_down';
     try {
       final r = await _http
           .post(_u('/v1/reports'),
               headers: {'content-type': 'application/json'}, body: jsonEncode({'segment_id': segmentId, 'kind': kind, 'reporter': installId}))
           .timeout(const Duration(seconds: 6));
-      if (r.statusCode == 429) return 'limited';
-      return r.statusCode == 202 ? 'accepted' : null;
-    } catch (_) {
+      if (r.statusCode == 429) {
+        if (_isDaily(r.body)) return 'limited';
+        _blockedUntil['reports'] = _now().add(parseRetryAfter(r.headers, r.body));
+        return 'slow_down';
+      }
+      return r.statusCode == 202 ? 'accepted' : null; // any other 4xx/5xx: permanent for this tap, no retry
+    } catch (e, st) {
+      CrashLog.recordError('community report', e, st); // the inspector shows "Could not send. Check your connection."
       return null;
     }
   }
 
-  /// Confirmed community reports (kind, count) for a segment; empty when offline.
+  /// Confirmed community reports (kind, count) for a segment; empty when offline or rate limited.
   Future<List<CommunityReport>> reportsFor(String segmentId) async {
+    if (blockedFor('reports') > Duration.zero) return const [];
     try {
       final r = await _http.get(_u('/v1/reports', {'segment_id': segmentId})).timeout(const Duration(seconds: 4));
+      if (r.statusCode == 429) _blockedUntil['reports'] = _now().add(parseRetryAfter(r.headers, r.body));
       if (r.statusCode != 200) return const [];
       final j = jsonDecode(r.body) as Map;
       return [for (final c in (j['confirmed'] as List)) CommunityReport((c as Map)['kind'] as String, (c['count'] as num).toInt())];
-    } catch (_) {
+    } catch (e, st) {
+      CrashLog.recordError('community reports', e, st);
       return const [];
     }
   }
@@ -156,6 +286,7 @@ class CommunityReport {
         'sign_missing' => 'Sign missing',
         'sign_damaged' => 'Sign damaged',
         'curb_blocked' => 'Curb blocked',
+        'rule_wrong' => 'Rule is wrong here',
         _ => kind,
       };
 }
