@@ -180,3 +180,27 @@ def test_community_reports(pack, monkeypatch):
         for i in range(m.REPORT_DAILY_LIMIT + 1):
             resp = c.post("/v1/reports", json={"segment_id": f"seg{i:05d}", "kind": "sign_missing", "reporter": "spammer-0001"})
         assert resp.status_code == 429
+
+
+def test_ticket_risk_helpers(tmp_path):
+    import sqlite3
+    from etl.add_ticket_risk import aggregate, assign_levels, normalize_street, to_hour, write_tables
+
+    assert normalize_street("EB BRUCKNER BLVD @ W") == "BRUCKNER BLVD"
+    assert normalize_street("East 153rd Street") == normalize_street("E 153 ST") == "E 153 ST"
+    assert [to_hour("12", "A"), to_hour("12", "P"), to_hour("08", "A"), to_hour("03", "P"), to_hour("13", "A"), to_hour("xx", "A")] == [0, 12, 8, 15, None, None]
+    streets = {"GRAND CONCOURSE": "GRAND CONCOURSE", "E 153 ST": "E 153 ST"}
+    rows = [
+        {"street_name": "Grand Concourse", "violation_code": "21", "hh": "08", "ap": "A", "n": "780"},
+        {"street_name": "Grand Concourse", "violation_code": "36", "hh": "08", "ap": "A", "n": "999"},  # speed camera: excluded
+        {"street_name": "Nowhere Rd", "violation_code": "21", "hh": "08", "ap": "A", "n": "5"},
+        {"street_name": "E 153 ST", "violation_code": "40", "hh": "13", "ap": "P", "n": "2"},  # bad hour: dropped
+    ]
+    agg, matched, unmatched = aggregate(rows, streets)
+    assert matched == 780 and unmatched == 5 and agg["GRAND CONCOURSE"][(21, 8)] == 780
+    assert assign_levels({"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}) == {"a": "low", "b": "low", "c": "typical", "d": "typical", "e": "high"}
+    con = sqlite3.connect(tmp_path / "p.db")
+    con.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+    stats = write_tables(con, agg, {"GRAND CONCOURSE": 4}, "2026-07-01..2026-11-30", "pvqr-7yc4")
+    assert stats == {"streets": 1, "cells": 1}
+    assert con.execute("SELECT per_segment FROM street_risk").fetchone()[0] == 195.0

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/models/curb_models.dart';
@@ -10,6 +11,7 @@ import '../../core/models/dispute.dart';
 import '../../core/models/override_state.dart';
 import '../../core/ocr/receipt_ocr_service.dart';
 import '../../core/ocr/ticket_defect_auditor.dart';
+import '../../core/sync/nyc_open_data.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
 import 'dispute_exporter.dart';
@@ -73,7 +75,9 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         final seg = c.nearby.isEmpty ? null : c.nearby.first.segment;
         if (seg != null) data['segmentId'] = c.session?.segmentId ?? seg.segmentId;
       }
-      final entry = VaultEntry(id: const Uuid().v4(), kind: kind, capturedAt: DateTime.now().toUtc(), rawText: r.text, data: data, imagePath: x.path);
+      final id = const Uuid().v4();
+      final keptPath = await _persistImage(x.path, id);
+      final entry = VaultEntry(id: id, kind: kind, capturedAt: DateTime.now().toUtc(), rawText: r.text, data: data, imagePath: keptPath);
       await c.db.putVault(entry);
       if (d.isReceipt && d.expiresWall != null) await c.armReceipt(d);
       if (kind == VaultKind.summons && data['ticket'] is Map) {
@@ -116,6 +120,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       appBar: AppBar(
         title: const Text('Vault'),
         actions: [
+          IconButton(tooltip: 'Check my plate for open tickets', icon: const Icon(Icons.search), onPressed: _plateLookup),
           IconButton(tooltip: 'Export CSV', icon: const Icon(Icons.table_view), onPressed: _entries.isEmpty ? null : () => DisputeExporter.shareCsv(_entries)),
         ],
         bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Receipts'), Tab(text: 'Signs'), Tab(text: 'Tickets')]),
@@ -241,6 +246,112 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         ]),
       ),
     );
+  }
+
+  Future<void> _plateLookup() async {
+    final plate = c.profile.licensePlate;
+    if (plate.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Set your plate in your vehicle profile first.')));
+      return;
+    }
+    if (!c.plateLookupConsent) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Check for open tickets?'),
+          content: Text('Your plate (${c.profile.plateState} ${plate.toUpperCase()}) will be sent over HTTPS to NYC Open Data to look up open and past parking and camera violations. Nothing goes to CurbWatch servers.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Look up')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await c.setPlateLookupConsent(true);
+    }
+    setState(() => _busy = true);
+    List<OpenSummons> found;
+    try {
+      found = await c.openData.lookupPlate(plate, c.profile.plateState);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lookup failed. Check your connection and try again.')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final known = {for (final e in _of({VaultKind.summons})) if (e.data['ticket'] is Map) '${(e.data['ticket'] as Map)['summonsNumber']}'};
+    final open = found.where((s) => s.isOpen).toList();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        builder: (ctx, scroll) => ListView(controller: scroll, padding: const EdgeInsets.all(16), children: [
+          Text(open.isEmpty ? 'No open tickets found' : '${open.length} open ticket${open.length == 1 ? '' : 's'} · \$${open.fold<double>(0, (a, s) => a + s.amountDue).toStringAsFixed(0)} due',
+              style: Theme.of(ctx).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('${found.length} total on record for this plate. Source: NYC Open Data, may lag recent tickets by a day or more.', style: Theme.of(ctx).textTheme.bodySmall),
+          const SizedBox(height: 10),
+          for (final s in open)
+            Card(
+              child: ListTile(
+                title: Text(s.violation.isEmpty ? 'Violation' : s.violation),
+                subtitle: Text('Summons ${s.summonsNumber} · ${s.issued == null ? '?' : '${s.issued!.month}/${s.issued!.day}/${s.issued!.year}'} · ${s.status}'),
+                trailing: known.contains(s.summonsNumber)
+                    ? const Icon(Icons.check_circle, color: CurbColors.allowed)
+                    : TextButton(
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await _importSummons(s, plate);
+                        },
+                        child: Text('\$${s.amountDue.toStringAsFixed(0)} · Add'),
+                      ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _importSummons(OpenSummons s, String plate) async {
+    final tf = TicketFields(
+      summonsNumber: s.summonsNumber,
+      plate: plate.toUpperCase(),
+      plateState: c.profile.plateState,
+      violationDescription: s.violation,
+      issuedWall: s.issued,
+      fineCents: (s.amountDue * 100).round(),
+      confidence: 1,
+    );
+    final entry = VaultEntry(
+      id: const Uuid().v4(),
+      kind: VaultKind.summons,
+      capturedAt: DateTime.now().toUtc(),
+      rawText: 'Imported from NYC Open Data',
+      data: {'ticket': tf.toJson(), 'source': 'nyc_open_data'},
+    );
+    await c.db.putVault(entry);
+    if (s.issued != null) await c.armTicketReminders(s.summonsNumber, s.issued!);
+    await _reload();
+  }
+
+  /// The picker hands back a cache file Android may purge; copy it into app storage so evidence photos last.
+  Future<String> _persistImage(String src, String id) async {
+    try {
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/vault');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      final ext = src.contains('.') ? src.substring(src.lastIndexOf('.')) : '.jpg';
+      final dest = '${dir.path}/$id$ext';
+      await File(src).copy(dest);
+      return dest;
+    } catch (_) {
+      return src;
+    }
   }
 
   Widget _ticketCard(VaultEntry e) {

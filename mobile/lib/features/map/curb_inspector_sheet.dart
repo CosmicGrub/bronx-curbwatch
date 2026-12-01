@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/engine/rule_evaluator.dart';
 import '../../core/location/geo_utils.dart';
+import '../../core/models/street_risk.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/sync/curbwatch_api.dart';
+import '../../core/sync/nyc_open_data.dart';
 import '../../core/theme/app_theme.dart';
 
 Future<void> showCurbInspector(BuildContext context, SessionController c, CurbEval e) {
@@ -35,11 +37,15 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
   late CurbEval _e = widget.eval;
   List<GarageFit> _garages = const [];
   List<CommunityReport> _reports = const [];
+  StreetRisk? _risk;
 
   @override
   void initState() {
     super.initState();
     _loadGarages();
+    widget.controller.db.streetRisk(_e.segment.street).then((r) {
+      if (mounted) setState(() => _risk = r);
+    });
     widget.controller.communityReports(_e.segment.segmentId).then((r) {
       if (mounted) setState(() => _reports = r);
     });
@@ -91,6 +97,35 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     final c = widget.controller;
     await c.parkHere(_e.segment.segmentId, lat: _e.segment.lat, lng: _e.segment.lng);
     if (mounted) Navigator.pop(context);
+  }
+
+  Widget _riskCard(BuildContext context, StreetRisk r) {
+    final hot = r.level == 'high';
+    final codes = r.topCodes.map((c) => StreetRisk.codeLabel(c.$1)).join(', ');
+    final hours = r.peakHours.map(StreetRisk.hourLabel).join(' · ');
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      child: ListTile(
+        leading: Icon(hot ? Icons.local_police : Icons.receipt_long, color: hot ? CurbColors.restricted : null),
+        title: Text('${r.levelLabel} on ${_e.segment.street}'),
+        subtitle: Text('${r.total} tickets since July. Most common: $codes.\nBusiest: $hours.\nWhere tickets were written, not a rule. Follow the signs.'),
+        isThreeLine: true,
+      ),
+    );
+  }
+
+  Widget _closureCard(BuildContext context, NycClosure cl) {
+    final roadway = cl.impact == ClosureImpact.roadway;
+    final until = '${cl.end.month}/${cl.end.day}/${cl.end.year}';
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      child: ListTile(
+        leading: Icon(roadway ? Icons.construction : Icons.engineering, color: roadway ? CurbColors.restricted : null),
+        title: Text(roadway ? 'Street work may block this curb' : 'Street work nearby (sidewalk)'),
+        subtitle: Text('${cl.purpose.isEmpty ? 'Permitted work' : cl.purpose} · until $until\nCity permit data. Always follow posted signs and cones.'),
+        isThreeLine: true,
+      ),
+    );
   }
 
   Widget _confidenceChip() {
@@ -151,6 +186,8 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
             Chip(avatar: const Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text('${r.label} (${r.count} drivers)')),
           ActionChip(avatar: const Icon(Icons.flag_outlined, size: 16), label: const Text('Report'), onPressed: _report),
         ]),
+        for (final cl in _e.closures) _closureCard(context, cl),
+        if (_risk != null) _riskCard(context, _risk!),
         if (v.meterPlan != null) ...[
           const SizedBox(height: 12),
           _meterCard(context, v.meterPlan!),

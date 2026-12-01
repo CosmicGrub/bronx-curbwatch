@@ -2,6 +2,17 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.5.0 · 2026-12-01 · New datasets, closures, plate lookup, audit fixes
+- [DATA] `etl/add_ticket_risk.py` adds per-street ticket statistics to the pack from NYC Open Data Parking Violations Issued (FY2027, `pvqr-7yc4`): 839 Bronx streets, 20,534 (code, hour) cells, 95.3% of tickets matched to pack streets. Aggregates only; speed/red-light camera codes excluded; cells under 3 dropped; future-dated rows filtered. Pack revision bumped so installs upgrade.
+- [UI] Inspector shows "Higher/Typical/Lower ticket activity" with top violation types and busiest hours, labelled as where tickets are written, not a rule.
+- [DATA] Street closures (`i6b5-j7bu`, Bronx = borough code `X`) fetched directly from NYC Open Data (no server needed), cached 6 h, matched to blocks by street name and distance, classified roadway vs sidewalk impact. Shown as an informational card; the rule engine is unchanged.
+- [VAULT] Plate lookup (`nc67-uf89`): opt-in, direct to NYC Open Data, shows open tickets with amount due, one-tap import into the vault with 14/3/1-day reminders.
+- [FIX] Vault photos now copied from the picker's cache into app storage (Android can purge cache files).
+- [FIX] Default API URL no longer points at the emulator-only `10.0.2.2`; with no `--dart-define=CURBWATCH_API` the app skips network calls instantly.
+- [AUDIT] Codebase audit and competitive research recorded in the Masterfile (sections 9 and 10) with a prioritised, buildable backlog.
+- [TEST] 71 Dart + 22 backend tests pass; analyze clean. Signed release split APKs built (versionCode 2005 for arm64); new tables verified inside the APK.
+- Not verified: on-device behaviour of closures, plate lookup and ticket-risk cards; real-world accuracy of closure-to-block matching beyond name+distance; crowd reports and server overrides still need a hosted backend.
+
 ## 0.4.0 · 2026-12-01 · Roadmap push: widget, alerts, voice, disputes, crowd reports
 - [ETL] Sign parser rewritten around `parse_sign_rules` (multi-window, days-after layout, HMP, taxi stand, reserved/AVO, `(SUPERSEDES)` stripping). Bronx pack now 12,104 segments and 49,752 rules; 82.8% of usable signs parsed (was 77%). Remaining unparsed are mostly non-regulatory; ~131 real signs (truck prohibition, farmers market, NYS road test, EV charging, press plates) are still unclassified.
 - [DATA] Official NYC DOT ASP calendar scraped (`etl/sync_asp_calendar.py`, 91 entries, 2026-2027) and bundled into the app, so ASP suspensions work offline. Weather/emergency suspensions are not in that table.

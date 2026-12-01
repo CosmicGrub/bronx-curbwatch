@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../location/geo_utils.dart';
 import '../models/curb_models.dart';
+import '../models/street_risk.dart';
 import '../models/override_state.dart';
 import 'device_profile_repository.dart';
 
@@ -21,7 +22,7 @@ class LocalCurbDb {
   static const expectedSchemaVersion = 3;
 
   /// Bump when the bundled seed asset is replaced so existing installs pick up the new data.
-  static const bundledSeedRevision = '3-live-bronx-parser2-2026-12-01';
+  static const bundledSeedRevision = '4-live-bronx-ticketrisk-2026-12-01';
 
   Database _seed;
   Database get seed => _seed;
@@ -233,6 +234,28 @@ class LocalCurbDb {
     final rows = await _seed.query('linknyc_anchors',
         where: 'lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?', whereArgs: [b.minLat, b.maxLat, b.minLng, b.maxLng]);
     return [for (final r in rows) LinkAnchor.fromRow(r)];
+  }
+
+  /// Ticket statistics for a street, or null when the pack has none (older packs, unmatched streets).
+  Future<StreetRisk?> streetRisk(String street) async {
+    try {
+      final head = await _seed.query('street_risk', where: 'street = ?', whereArgs: [street], limit: 1);
+      if (head.isEmpty) return null;
+      final codes = await _seed.rawQuery(
+          'SELECT code, SUM(n) AS n FROM ticket_risk WHERE street = ? GROUP BY code ORDER BY n DESC LIMIT 3', [street]);
+      final hours = await _seed.rawQuery(
+          'SELECT hour, SUM(n) AS n FROM ticket_risk WHERE street = ? GROUP BY hour ORDER BY n DESC LIMIT 3', [street]);
+      final h = head.first;
+      return StreetRisk(
+        level: h['level'] as String,
+        total: (h['total'] as num).toInt(),
+        perSegment: (h['per_segment'] as num).toDouble(),
+        topCodes: [for (final r in codes) ((r['code'] as num).toInt(), (r['n'] as num).toInt())],
+        peakHours: [for (final r in hours) (r['hour'] as num).toInt()]..sort(),
+      );
+    } catch (_) {
+      return null; // pack predates ticket statistics
+    }
   }
 
   Future<List<Garage>> garagesNear(double lat, double lng, {double radiusM = 1500, int limit = 12}) async {

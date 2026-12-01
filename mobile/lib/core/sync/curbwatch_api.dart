@@ -33,13 +33,19 @@ class PackIntegrityException implements Exception {
 /// HTTP client for the CurbWatch API. Everything here is optional: the app is fully usable offline.
 class CurbWatchApi {
   CurbWatchApi({String? baseUrl, http.Client? client})
-      : baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: 'http://10.0.2.2:8000')).replaceAll(RegExp(r'/+$'), ''),
+      : baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: '')).replaceAll(RegExp(r'/+$'), ''),
         _http = client ?? http.Client();
 
   final String baseUrl;
   final http.Client _http;
 
-  Uri _u(String path, [Map<String, String>? q]) => Uri.parse('$baseUrl$path').replace(queryParameters: q);
+  /// False when no server was configured at build time (`--dart-define=CURBWATCH_API=https://...`). The app then runs on bundled data only.
+  bool get configured => baseUrl.isNotEmpty;
+
+  Uri _u(String path, [Map<String, String>? q]) {
+    if (!configured) throw StateError('CurbWatch API not configured');
+    return Uri.parse('$baseUrl$path').replace(queryParameters: q);
+  }
 
   Future<Map<String, Object?>> fetchOverridesJson() async {
     final r = await _http.get(_u('/v1/status/overrides')).timeout(const Duration(seconds: 6));

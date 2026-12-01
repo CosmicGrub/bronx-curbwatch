@@ -20,9 +20,13 @@ import '../ocr/receipt_ocr_service.dart';
 import '../storage/device_profile_repository.dart';
 import '../storage/local_curb_db.dart';
 import '../sync/curbwatch_api.dart';
+import '../sync/nyc_open_data.dart';
 
 class CurbEval {
-  const CurbEval({required this.segment, required this.distanceM, required this.verdict, this.ruleCount = -1});
+  const CurbEval({required this.segment, required this.distanceM, required this.verdict, this.ruleCount = -1, this.closures = const []});
+
+  /// Active street-work closures on this block (informational; the rule engine is unchanged).
+  final List<NycClosure> closures;
 
   /// Number of posted sign rules on file for this curb (-1 = unknown).
   final int ruleCount;
@@ -76,6 +80,36 @@ class SessionController extends ChangeNotifier {
   bool showAce = false;
   bool drivingMode = false;
   bool voiceEnabled = false;
+  final NycOpenData openData = NycOpenData();
+  List<NycClosure> closures = const [];
+  bool plateLookupConsent = false;
+
+  Future<void> setPlateLookupConsent(bool v) async {
+    plateLookupConsent = v;
+    await db.setSetting('plate_lookup_ok', v ? '1' : '0');
+    _notify();
+  }
+
+  /// Street-work closures from NYC Open Data, cached for 6 hours so they still show offline.
+  Future<void> refreshClosures({bool force = false}) async {
+    try {
+      final cachedAt = DateTime.tryParse(await db.getSetting('closures_at') ?? '');
+      final cached = await db.getSetting('closures_json');
+      if (closures.isEmpty && cached != null) {
+        closures = [for (final j in (jsonDecode(cached) as List)) NycClosure.fromJson(j as Map)];
+      }
+      if (!force && cachedAt != null && DateTime.now().toUtc().difference(cachedAt) < const Duration(hours: 6)) {
+        await refreshNearby(notify: true);
+        return;
+      }
+      closures = await openData.fetchBronxClosures(NycClock.nowWall());
+      await db.setSetting('closures_json', jsonEncode([for (final c in closures) c.toJson()]));
+      await db.setSetting('closures_at', DateTime.now().toUtc().toIso8601String());
+    } catch (_) {
+      // offline or API down: keep whatever is cached
+    }
+    await refreshNearby(notify: true);
+  }
 
   /// Random per-install token for community-report dedupe (not an identity; the server hashes it).
   Future<String> _installId() async {
@@ -155,6 +189,7 @@ class SessionController extends ChangeNotifier {
     packInfo = await db.packMeta();
     drivingMode = (await db.getSetting('driving_mode')) == '1';
     voiceEnabled = (await db.getSetting('voice')) == '1';
+    plateLookupConsent = (await db.getSetting('plate_lookup_ok')) == '1';
     alertLeadMin = int.tryParse(await db.getSetting('alert_lead_min') ?? '') ?? 60;
     alertFinalMin = int.tryParse(await db.getSetting('alert_final_min') ?? '') ?? 15;
     session = await db.activeSession();
@@ -176,6 +211,7 @@ class SessionController extends ChangeNotifier {
     _btSub = bluetooth.events.listen(_onBluetooth);
 
     unawaited(_loadCachedOverrides().then((_) => refreshOverrides()));
+    unawaited(refreshClosures());
     _ticker = Timer.periodic(const Duration(seconds: 60), (_) => refreshNearby(notify: true));
     await refreshNearby();
   }
@@ -338,7 +374,15 @@ class SessionController extends ChangeNotifier {
         overlays: _overlaysAt(s.lat, s.lng),
         permits: permits[s.segmentId] ?? const [],
       ));
-      out.add(CurbEval(segment: s, distanceM: n.distanceM, verdict: v, ruleCount: (rules[s.segmentId] ?? const []).length));
+      out.add(CurbEval(
+        segment: s,
+        distanceM: n.distanceM,
+        verdict: v,
+        ruleCount: (rules[s.segmentId] ?? const []).length,
+        closures: closures.isEmpty
+            ? const []
+            : ClosureMatcher.affecting(segmentStreet: s.street, lat: s.lat, lng: s.lng, closures: closures, wallNow: now),
+      ));
     }
     nearby = out;
     if (session != null) await _refreshSessionVerdict();
