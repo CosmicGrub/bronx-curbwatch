@@ -1,6 +1,7 @@
 import 'package:bronx_curbwatch/core/engine/rule_evaluator.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
 import 'package:bronx_curbwatch/core/models/vehicle_profile.dart';
+import 'package:bronx_curbwatch/core/models/override_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
@@ -29,6 +30,7 @@ class CurbSegmentOverride {
 }
 
 void main() {
+  officialCalendarTests();
   group('precedence and missions', () {
     test('no rules is legal', () {
       expect(run(const [], now: wed(12)).verdict, Verdict.allowed);
@@ -158,6 +160,22 @@ void main() {
       expect(v.verdict, Verdict.restricted); // Thursday 9:00 AM is inside the 24 h park horizon
       expect(v.moveBy!.day, 3);
       expect(run(r, now: wed(9, 30), mission: Mission.activeLoading).verdict, Verdict.allowed);
+    });
+  });
+}
+
+void officialCalendarTests() {
+  group('Official ASP calendar (bundled)', () {
+    final o = OverrideState.offlineFallback(DateTime.utc(2026, 12, 1, 10));
+    test('religious holiday is ASP-only suspension', () {
+      expect(o.calendar[DateTime.utc(2026, 12, 8)]?.type, HolidayType.aspOnly);
+      expect(o.calendar[DateTime.utc(2026, 12, 8)]?.name, 'Immaculate Conception');
+    });
+    test('major legal holiday suspends meters too', () {
+      expect(o.calendar[DateTime.utc(2026, 12, 25)]?.type, HolidayType.major);
+    });
+    test('next year table is bundled', () {
+      expect(o.calendar.keys.any((d) => d.year == 2027), isTrue);
     });
   });
 }

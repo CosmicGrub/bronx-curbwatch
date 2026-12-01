@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/models/curb_models.dart';
+import '../../core/models/dispute.dart';
 import '../../core/models/override_state.dart';
 import '../../core/ocr/receipt_ocr_service.dart';
 import '../../core/ocr/ticket_defect_auditor.dart';
@@ -245,15 +246,71 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   Widget _ticketCard(VaultEntry e) {
     final tj = e.data['ticket'];
     final f = tj is Map ? TicketFields.fromJson(Map<String, Object?>.from(tj)) : null;
+    final d = DisputeInfo.fromJson(e.data['dispute']);
+    final hearing = d.hearingWall == null ? '' : ' (${d.hearingWall!.month}/${d.hearingWall!.day})';
     return Card(
       child: ListTile(
         leading: Icon(e.resolved ? Icons.task_alt : Icons.gavel, color: e.resolved ? CurbColors.allowed : CurbColors.restricted),
         title: Text('Summons ${f?.summonsNumber ?? '(unread)'}'),
-        subtitle: Text('${f?.violationDescription ?? 'Violation ${f?.violationCode ?? '?'}'}${f?.fineCents != null ? ' · \$${(f!.fineCents! / 100).toStringAsFixed(0)}' : ''}'),
-        trailing: const Icon(Icons.chevron_right),
+        subtitle: Text(
+            '${f?.violationDescription ?? 'Violation ${f?.violationCode ?? '?'}'}${f?.fineCents != null ? ' · \$${(f!.fineCents! / 100).toStringAsFixed(0)}' : ''}\n${d.stage.label}$hearing'),
+        isThreeLine: true,
+        trailing: IconButton(tooltip: 'Dispute status', icon: const Icon(Icons.flag_outlined), onPressed: () => _disputeSheet(e, f)),
         onTap: f == null ? null : () => _audit(e, f),
       ),
     );
+  }
+
+  Future<void> _disputeSheet(VaultEntry e, TicketFields? f) async {
+    var info = DisputeInfo.fromJson(e.data['dispute']);
+    var stage = info.stage;
+    var hearing = info.hearingWall;
+    final noteC = TextEditingController(text: info.note);
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Dispute status', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<DisputeStage>(
+              value: stage,
+              decoration: const InputDecoration(labelText: 'Stage'),
+              items: [for (final st in DisputeStage.values) DropdownMenuItem(value: st, child: Text(st.label))],
+              onChanged: (v) => setS(() => stage = v ?? stage),
+            ),
+            if (stage == DisputeStage.hearingScheduled) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event),
+                label: Text(hearing == null ? 'Pick hearing date' : 'Hearing: ${hearing!.month}/${hearing!.day}/${hearing!.year}'),
+                onPressed: () async {
+                  final now = DateTime.now();
+                  final d = await showDatePicker(context: ctx, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 730)), initialDate: hearing ?? now);
+                  if (d != null) setS(() => hearing = DateTime.utc(d.year, d.month, d.day));
+                },
+              ),
+            ],
+            const SizedBox(height: 10),
+            TextField(controller: noteC, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ]),
+        ),
+      ),
+    );
+    if (saved != true) return;
+    info = DisputeInfo(stage: stage, hearingWall: stage == DisputeStage.hearingScheduled ? hearing : null, note: noteC.text.trim());
+    e.data['dispute'] = info.toJson();
+    e.resolved = info.stage.closed;
+    await c.db.putVault(e);
+    if (info.stage == DisputeStage.hearingScheduled && info.hearingWall != null) {
+      await c.armHearingReminders(f?.summonsNumber ?? e.id, DateTime.utc(info.hearingWall!.year, info.hearingWall!.month, info.hearingWall!.day));
+    }
+    await _reload();
   }
 
   Future<void> _audit(VaultEntry e, TicketFields f) async {

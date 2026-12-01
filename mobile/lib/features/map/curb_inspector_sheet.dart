@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/engine/rule_evaluator.dart';
 import '../../core/location/geo_utils.dart';
 import '../../core/session/session_controller.dart';
+import '../../core/sync/curbwatch_api.dart';
 import '../../core/theme/app_theme.dart';
 
 Future<void> showCurbInspector(BuildContext context, SessionController c, CurbEval e) {
@@ -33,11 +34,38 @@ class CurbInspectorSheet extends StatefulWidget {
 class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
   late CurbEval _e = widget.eval;
   List<GarageFit> _garages = const [];
+  List<CommunityReport> _reports = const [];
 
   @override
   void initState() {
     super.initState();
     _loadGarages();
+    widget.controller.communityReports(_e.segment.segmentId).then((r) {
+      if (mounted) setState(() => _reports = r);
+    });
+  }
+
+  Future<void> _report() async {
+    final kinds = const {
+      'hydrant_blocked': 'Hydrant blocked',
+      'sign_missing': 'Sign missing',
+      'sign_damaged': 'Sign damaged',
+      'curb_blocked': 'Curb blocked',
+    };
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('Report a problem on this block')),
+          for (final e in kinds.entries) ListTile(title: Text(e.value), onTap: () => Navigator.pop(ctx, e.key)),
+        ]),
+      ),
+    );
+    if (pick == null) return;
+    final res = await widget.controller.reportCurb(_e.segment.segmentId, pick);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(res == 'accepted' ? 'Thanks. Reports show to others once 3 drivers agree.' : res == 'limited' ? 'Daily report limit reached.' : 'Could not send. Check your connection.')));
   }
 
   Future<void> _loadGarages() async {
@@ -63,6 +91,16 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     final c = widget.controller;
     await c.parkHere(_e.segment.segmentId, lat: _e.segment.lat, lng: _e.segment.lng);
     if (mounted) Navigator.pop(context);
+  }
+
+  Widget _confidenceChip() {
+    final c = widget.controller;
+    final (icon, text, color) = c.packIsSynthetic
+        ? (Icons.science_outlined, 'Demo data', CurbColors.restricted)
+        : _e.ruleCount == 0
+            ? (Icons.help_outline, 'Low confidence: no posted rules on file', CurbColors.restricted)
+            : (Icons.verified_outlined, _e.ruleCount < 0 ? 'NYC Open Data' : 'Confidence: ${_e.ruleCount} posted rule${_e.ruleCount == 1 ? '' : 's'}', CurbColors.allowed);
+    return Chip(avatar: Icon(icon, size: 16, color: color), label: Text(text));
   }
 
   @override
@@ -108,6 +146,10 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
           ),
           if (v.sweeperMythLocked) const Chip(avatar: Icon(Icons.cleaning_services, size: 16), label: Text('Sweeper myth: sign governs')),
           Chip(label: Text(widget.controller.mission.label)),
+          _confidenceChip(),
+          for (final r in _reports)
+            Chip(avatar: const Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text('${r.label} (${r.count} drivers)')),
+          ActionChip(avatar: const Icon(Icons.flag_outlined, size: 16), label: const Text('Report'), onPressed: _report),
         ]),
         if (v.meterPlan != null) ...[
           const SizedBox(height: 12),

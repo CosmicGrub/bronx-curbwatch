@@ -23,6 +23,7 @@ Data sources
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import sqlite3
@@ -261,6 +262,8 @@ async def lifespan(_: FastAPI):
     with closing(sqlite3.connect(PULSE_DB)) as con:
         con.execute("CREATE TABLE IF NOT EXISTS departures(segment_id TEXT NOT NULL, bucket INTEGER NOT NULL, "
                     "n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(segment_id, bucket))")
+        con.execute("CREATE TABLE IF NOT EXISTS reports(segment_id TEXT NOT NULL, kind TEXT NOT NULL, reporter TEXT NOT NULL, "
+                    "created INTEGER NOT NULL, PRIMARY KEY(segment_id, kind, reporter))")
         con.commit()
     yield
     await http.aclose()
@@ -383,3 +386,67 @@ async def get_departures(segment_id: str = Query(min_length=4, max_length=40, pa
 
     n = await asyncio.to_thread(read)
     return {"segment_id": segment_id, "window_minutes": minutes, "departures": n}
+
+
+# --------------------------------------------------------------------------------------
+# Community curb reports (hydrant blocked, sign missing/damaged, curb blocked)
+# --------------------------------------------------------------------------------------
+REPORT_KINDS = ("hydrant_blocked", "sign_missing", "sign_damaged", "curb_blocked")
+REPORT_TTL_S = 14 * 86400
+REPORT_CONFIRM_AT = 3          # distinct reporters needed before others see a report
+REPORT_DAILY_LIMIT = 20        # per reporter
+
+
+class ReportIn(BaseModel):
+    segment_id: str = Field(min_length=4, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    kind: str
+    reporter: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+    @field_validator("kind")
+    @classmethod
+    def known_kind(cls, v: str) -> str:
+        if v not in REPORT_KINDS:
+            raise ValueError(f"kind must be one of {REPORT_KINDS}")
+        return v
+
+
+@app.post("/v1/reports", status_code=202)
+async def post_report(body: ReportIn) -> dict[str, str]:
+    """One vote per (segment, kind, install). The install id is a random per-install token, not an identity.
+    Free text is deliberately not accepted, so there is nothing to moderate except counts."""
+    now = int(time.time())
+    # Hash so raw install tokens are never stored.
+    reporter = hashlib.sha256(body.reporter.encode()).hexdigest()[:32]
+
+    def write() -> str:
+        with closing(sqlite3.connect(PULSE_DB)) as con:
+            con.execute("DELETE FROM reports WHERE created < ?", (now - REPORT_TTL_S,))
+            n = con.execute("SELECT COUNT(*) FROM reports WHERE reporter=? AND created>=?", (reporter, now - 86400)).fetchone()[0]
+            if n >= REPORT_DAILY_LIMIT:
+                return "limited"
+            con.execute("INSERT INTO reports(segment_id,kind,reporter,created) VALUES(?,?,?,?) "
+                        "ON CONFLICT(segment_id,kind,reporter) DO UPDATE SET created=excluded.created",
+                        (body.segment_id, body.kind, reporter, now))
+            con.commit()
+            return "accepted"
+
+    status = await asyncio.to_thread(write)
+    if status == "limited":
+        raise HTTPException(429, "daily report limit reached")
+    return {"status": status}
+
+
+@app.get("/v1/reports")
+async def get_reports(segment_id: str = Query(min_length=4, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")) -> dict[str, Any]:
+    cutoff = int(time.time()) - REPORT_TTL_S
+
+    def read() -> list[tuple[str, int, int]]:
+        with closing(sqlite3.connect(PULSE_DB)) as con:
+            return con.execute("SELECT kind, COUNT(*), MAX(created) FROM reports WHERE segment_id=? AND created>=? GROUP BY kind",
+                               (segment_id, cutoff)).fetchall()
+
+    rows = await asyncio.to_thread(read)
+    confirmed = [{"kind": k, "count": n, "last_reported": datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                 for k, n, t in rows if n >= REPORT_CONFIRM_AT]
+    pending = sum(n for _, n, _ in rows if n < REPORT_CONFIRM_AT)
+    return {"segment_id": segment_id, "confirmed": confirmed, "pending": pending, "confirm_threshold": REPORT_CONFIRM_AT}

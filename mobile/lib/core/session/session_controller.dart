@@ -15,13 +15,17 @@ import '../models/curb_models.dart';
 import '../models/override_state.dart';
 import '../models/vehicle_profile.dart';
 import '../notifications/alarm_scheduler.dart';
+import '../voice/voice_readout.dart';
 import '../ocr/receipt_ocr_service.dart';
 import '../storage/device_profile_repository.dart';
 import '../storage/local_curb_db.dart';
 import '../sync/curbwatch_api.dart';
 
 class CurbEval {
-  const CurbEval({required this.segment, required this.distanceM, required this.verdict});
+  const CurbEval({required this.segment, required this.distanceM, required this.verdict, this.ruleCount = -1});
+
+  /// Number of posted sign rules on file for this curb (-1 = unknown).
+  final int ruleCount;
   final CurbSegment segment;
   final double distanceM;
   final CurbVerdict verdict;
@@ -71,6 +75,51 @@ class SessionController extends ChangeNotifier {
   bool transitOnly = false;
   bool showAce = false;
   bool drivingMode = false;
+  bool voiceEnabled = false;
+
+  /// Random per-install token for community-report dedupe (not an identity; the server hashes it).
+  Future<String> _installId() async {
+    var id = await db.getSetting('install_id');
+    if (id == null || id.length < 8) {
+      id = _uuid.v4();
+      await db.setSetting('install_id', id);
+    }
+    return id;
+  }
+
+  Future<String?> reportCurb(String segmentId, String kind) async => api.postReport(segmentId, kind, await _installId());
+  Future<List<CommunityReport>> communityReports(String segmentId) => api.reportsFor(segmentId);
+  final VoiceReadout voice = VoiceReadout();
+
+  Future<void> setVoiceEnabled(bool v) async {
+    voiceEnabled = v;
+    await db.setSetting('voice', v ? '1' : '0');
+    if (v) unawaited(voice.speak('Voice readout is on.'));
+    _notify();
+  }
+
+  /// Speak a short verdict summary for the active session (no-op when voice is off).
+  Future<void> announceSession() async {
+    final v = sessionVerdict, seg = sessionSegment;
+    if (!voiceEnabled || v == null || seg == null) return;
+    final mb = v.moveBy;
+    await voice.speak('Parked on ${seg.displayName}, ${seg.sideName} side. ${v.headline}.${mb == null ? '' : ' Move by ${_hm(mb)}.'}');
+  }
+  int alertLeadMin = 60; // first "move soon" alert
+  int alertFinalMin = 15; // last-chance alert
+
+  Future<void> setAlertLeads({int? lead, int? finalLead}) async {
+    if (lead != null) {
+      alertLeadMin = lead;
+      await db.setSetting('alert_lead_min', '$lead');
+    }
+    if (finalLead != null) {
+      alertFinalMin = finalLead;
+      await db.setSetting('alert_final_min', '$finalLead');
+    }
+    if (session != null) await _afterSessionChange(); // re-plan alarms with the new lead times
+    _notify();
+  }
   Map<String, String> packInfo = const {};
 
   Future<void> setDrivingMode(bool v) async {
@@ -105,6 +154,9 @@ class SessionController extends ChangeNotifier {
     transit = await db.transitStops();
     packInfo = await db.packMeta();
     drivingMode = (await db.getSetting('driving_mode')) == '1';
+    voiceEnabled = (await db.getSetting('voice')) == '1';
+    alertLeadMin = int.tryParse(await db.getSetting('alert_lead_min') ?? '') ?? 60;
+    alertFinalMin = int.tryParse(await db.getSetting('alert_final_min') ?? '') ?? 15;
     session = await db.activeSession();
     if (session != null) await _refreshSessionVerdict();
 
@@ -286,7 +338,7 @@ class SessionController extends ChangeNotifier {
         overlays: _overlaysAt(s.lat, s.lng),
         permits: permits[s.segmentId] ?? const [],
       ));
-      out.add(CurbEval(segment: s, distanceM: n.distanceM, verdict: v));
+      out.add(CurbEval(segment: s, distanceM: n.distanceM, verdict: v, ruleCount: (rules[s.segmentId] ?? const []).length));
     }
     nearby = out;
     if (session != null) await _refreshSessionVerdict();
@@ -378,6 +430,7 @@ class SessionController extends ChangeNotifier {
     session = s;
     await db.saveSession(s);
     await _afterSessionChange();
+    unawaited(announceSession());
     return s;
   }
 
@@ -389,7 +442,7 @@ class SessionController extends ChangeNotifier {
     final v = sessionVerdict;
     if (seg != null && v != null) {
       final permits = await db.permitsFor(s.segmentId, endingAfter: NycClock.nowWall());
-      final plan = AlarmPlanner.plan(session: s, verdict: v, permits: permits, wallNow: NycClock.nowWall(), streetName: seg.displayName);
+      final plan = AlarmPlanner.plan(session: s, verdict: v, permits: permits, wallNow: NycClock.nowWall(), streetName: seg.displayName, leadMin: alertLeadMin, finalMin: alertFinalMin);
       await alarms.schedule(s.id, plan);
       final mb = v.moveBy;
       await alarms.showOngoing(
@@ -408,6 +461,9 @@ class SessionController extends ChangeNotifier {
     final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
     return '$h12:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
   }
+
+  Future<int> armHearingReminders(String summons, DateTime hearingWall) =>
+      alarms.schedule('hearing:$summons', AlarmPlanner.planHearing(summons: summons, hearingWall: hearingWall, wallNow: NycClock.nowWall()));
 
   /// Schedule 14/3/1-day reminders for a scanned summons.
   Future<int> armTicketReminders(String summons, DateTime issuedWall) =>

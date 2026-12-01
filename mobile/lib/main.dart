@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'core/automotive/automotive_bridge.dart';
+import 'core/diagnostics/crash_log.dart';
 import 'core/location/bluetooth_auto_pin_service.dart';
 import 'core/location/meter_drift_guard.dart';
 import 'core/location/positioning_fusion_engine.dart';
@@ -18,6 +19,7 @@ import 'features/map/bronx_map_screen.dart';
 /// Instant boot: paint a themed shell in the first frame, then open the databases and wire services behind it.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  CrashLog.install();
   runApp(const CurbWatchApp());
 }
 

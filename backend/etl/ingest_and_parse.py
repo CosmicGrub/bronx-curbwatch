@@ -326,17 +326,54 @@ def _permit_exempt(t: str) -> list[str]:
     return out
 
 
-def parse_sign_text(text: str) -> Optional[ParsedRule]:
-    """Parse one NYC sign description into a rule, or None when it carries no parking regulation."""
+_HMP_RE = re.compile(r"\b(\d+(?:/\d+)?)\s*HMP\b")
+_SUPERSEDES_RE = re.compile(r"\(\s*SUPERSED\w*[^)]*\)")
+_RESERVED_RE = re.compile(
+    r"\bAVO\b|AUTHORIZED VEHICLES? ONLY|AMBULANCE ONLY|AMBULETTE ONLY|DOCTOR LICENSE PLATES? ONLY")
+
+
+def _normalise_sign(text: str) -> str:
+    t = re.sub(r"\s+", " ", text.upper().replace("\u2013", "-").replace("\u2014", "-")).strip()
+    return _SUPERSEDES_RE.sub(" ", t)
+
+
+def _split_windows(t: str) -> list[str]:
+    """Split a sign with several 'days + time' clauses into one text per clause.
+
+    "MONDAY-FRIDAY 4PM-7PM SATURDAY 8AM-7PM" -> ["MONDAY-FRIDAY 4PM-7PM", "SATURDAY 8AM-7PM"].
+    Handles days-before-time and days-after-time layouts; single-window signs return [t].
+    """
+    ms = list(_TIME_RANGE_RE.finditer(t))
+    if len(ms) <= 1:
+        return [t]
+    days_before = bool(_DAY_RE.search(t[:ms[0].start()]))
+    out: list[str] = []
+    for i, m in enumerate(ms):
+        if days_before:
+            lo = ms[i - 1].end() if i else 0
+            out.append(t[lo:m.end()])
+        else:
+            hi = ms[i + 1].start() if i + 1 < len(ms) else len(t)
+            out.append(t[m.start():hi])
+    return out
+
+
+def parse_sign_rules(text: str) -> list[ParsedRule]:
+    """Parse one NYC sign description into zero or more rules (one per day/time window).
+
+    Returns [] when the sign carries no parking regulation (bus panels, info signs, orientation-only signs).
+    """
     if not text or not text.strip():
-        return None
-    t = re.sub(r"\s+", " ", text.upper().replace("–", "-").replace("—", "-")).strip()
-    days = parse_days(t)
-    start, end = parse_time_window(t)
+        return []
+    t = _normalise_sign(text)
 
     stay: Optional[int] = None
+    hmp = _HMP_RE.search(t)
     sm = _STAY_RE.search(t)
-    if sm:
+    if hmp:
+        n = hmp.group(1)
+        stay = int(round(((int(n.split("/")[0]) / int(n.split("/")[1])) if "/" in n else float(n)) * 60))
+    elif sm:
         n = sm.group(1)
         val = (int(n.split("/")[0]) / int(n.split("/")[1])) if "/" in n else float(n)
         stay = int(round(val * (60 if sm.group(2).startswith("H") else 1)))
@@ -344,8 +381,12 @@ def parse_sign_text(text: str) -> Optional[ParsedRule]:
     loading_phrase = bool(re.search(
         r"COMMERCIAL VEHICLES? ONLY|TRUCK LOADING|LOADING ZONE|LOADING ONLY|"
         r"EXCEPT (COMMERCIAL|TRUCKS?|VEHICLES? LOADING)|\bCOMM(ERCIAL)? (VEH|VEHICLES)\b", t))
-    is_paid = bool(re.search(r"METER|MUNI|\$|PAY (AT|BY)|PARKNYC", t))
+    is_paid = bool(re.search(r"METER|MUNI|\$|PAY (AT|BY)|PARKNYC|\bHMP\b", t))
     school = bool(re.search(r"SCHOOL DAYS?|SCHOOL HOLIDAYS?", t))
+    reserved = bool(_RESERVED_RE.search(t))
+    exempt = _permit_exempt(t)
+    if re.search(r"\bAVO\b|AUTHORIZED VEHICLES? ONLY", t) and "clergyPressOfficial" not in exempt:
+        exempt.append("clergyPressOfficial")
 
     if "NO STOPPING" in t and not loading_phrase:
         cat = "NO_STOPPING"
@@ -353,6 +394,10 @@ def parse_sign_text(text: str) -> Optional[ParsedRule]:
         cat = "NO_STANDING"
     elif loading_phrase and ("NO STANDING" in t or "NO PARKING" in t or "LOADING" in t or "COMMERCIAL" in t):
         cat = "COMMERCIAL_LOADING_ONLY"
+    elif re.search(r"TAXI STAND", t):
+        cat = "NO_STANDING"
+    elif reserved:
+        cat = "NO_PARKING"
     elif re.search(r"BROOM|SANITATION|STREET CLEANING|CLEANING", t):
         cat = "ASP_STREET_CLEANING"
     elif "NO PARKING" in t:
@@ -360,14 +405,24 @@ def parse_sign_text(text: str) -> Optional[ParsedRule]:
     elif is_paid or stay is not None:
         cat = "METERED"
     else:
-        return None
+        return []
 
-    return ParsedRule(
-        category=cat, days_mask=days, start_min=start, end_min=end,
-        max_stay_min=stay if cat == "METERED" else None,
-        is_paid=is_paid and cat == "METERED", school_days_only=school,
-        permit_exempt=_permit_exempt(t), raw_text=text.strip(),
-    )
+    rules: list[ParsedRule] = []
+    for clause in _split_windows(t):
+        start, end = parse_time_window(clause)
+        rules.append(ParsedRule(
+            category=cat, days_mask=parse_days(clause), start_min=start, end_min=end,
+            max_stay_min=stay if cat == "METERED" else None,
+            is_paid=is_paid and cat == "METERED", school_days_only=school,
+            permit_exempt=list(exempt), raw_text=text.strip(),
+        ))
+    return rules
+
+
+def parse_sign_text(text: str) -> Optional[ParsedRule]:
+    """First rule of a sign (back-compat helper); see parse_sign_rules for multi-window signs."""
+    rules = parse_sign_rules(text)
+    return rules[0] if rules else None
 
 
 # --------------------------------------------------------------------------------------
@@ -685,10 +740,10 @@ class PackBuilder:
 
         # persist segments + rules
         for sid, s in seg_rows.items():
-            parsed = [(r, parse_sign_text(r.text)) for r in s["rows"]]
-            rules = [(r, p) for r, p in parsed if p is not None]
-            self._bump("signs_total", len(parsed))
-            self._bump("signs_parsed", len(rules))
+            per_sign = [(r, parse_sign_rules(r.text)) for r in s["rows"]]
+            rules = [(r, p) for r, ps in per_sign for p in ps]
+            self._bump("signs_total", len(per_sign))
+            self._bump("signs_parsed", sum(1 for _, ps in per_sign if ps))
             is_comm = any(p.category == "COMMERCIAL_LOADING_ONLY" for _, p in rules) or meter_by_seg.get(sid, 0) > 0
             in_ibz = any(point_in_polygon(s["lat"], s["lng"], poly) for poly in ibz_polys)
             zone = "M" if in_ibz else ("C" if is_comm else "R")

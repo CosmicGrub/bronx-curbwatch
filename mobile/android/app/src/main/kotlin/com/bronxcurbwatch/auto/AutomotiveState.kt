@@ -154,6 +154,7 @@ object AutomotiveState {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (s == null) p.remove(K_SESSION) else p.putString(K_SESSION, s.toJson().toString())
         p.apply()
+        runCatching { com.bronxcurbwatch.CurbWidgetProvider.refresh(ctx.applicationContext) }
         notifyChanged()
     }
 

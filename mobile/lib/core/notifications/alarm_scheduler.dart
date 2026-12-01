@@ -21,6 +21,8 @@ enum AlarmKind {
   ticketDue14,
   ticketDue3,
   ticketDue1,
+  hearingEve,
+  hearingMorning,
 }
 
 class PlannedAlarm {
@@ -65,6 +67,22 @@ class AlarmPlanner {
     return out;
   }
 
+  /// Reminders for a scheduled dispute hearing (evening before at 7 PM, morning of at 7 AM).
+  static List<PlannedAlarm> planHearing({required String summons, required DateTime hearingWall, required DateTime wallNow}) {
+    final out = <PlannedAlarm>[];
+    void add(AlarmKind k, DateTime when, String title) {
+      if (when.isAfter(wallNow.add(const Duration(seconds: 5)))) {
+        out.add(PlannedAlarm(kind: k, whenWall: when, title: title, body: 'Summons $summons: bring your evidence and photos.', urgent: true));
+      }
+    }
+    final day = DateTime.utc(hearingWall.year, hearingWall.month, hearingWall.day);
+    add(AlarmKind.hearingEve, day.subtract(const Duration(days: 1)).add(const Duration(hours: 19)), 'Dispute hearing tomorrow');
+    add(AlarmKind.hearingMorning, day.add(const Duration(hours: 7)), 'Dispute hearing today');
+    return out;
+  }
+
+  static String _dur(int m) => m % 60 == 0 ? (m == 60 ? '1 hour' : '${m ~/ 60} hours') : '$m minutes';
+
   static String _hm(DateTime t) {
     final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
     return '$h12:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
@@ -76,6 +94,8 @@ class AlarmPlanner {
     required List<ConstructionPermit> permits,
     required DateTime wallNow,
     String? streetName,
+    int leadMin = 60,
+    int finalMin = 15,
   }) {
     final out = <PlannedAlarm>[];
     final where = streetName ?? 'your car';
@@ -100,8 +120,8 @@ class AlarmPlanner {
       if (moveBy.difference(wallNow) > const Duration(hours: 14) && moveBy.hour < 12) {
         add(AlarmKind.moveEveningBefore, eve, 'Move your car tomorrow by ${_hm(moveBy)}', '$label at $where. Set your plan tonight.', urgent: false);
       }
-      add(AlarmKind.moveWarn60, moveBy.subtract(const Duration(minutes: 60)), 'Move $where within 1 hour', '$label starts ${_hm(moveBy)}.');
-      add(AlarmKind.moveWarn15, moveBy.subtract(const Duration(minutes: 15)), 'Move now: 15 minutes left', '$label starts ${_hm(moveBy)}.');
+      add(AlarmKind.moveWarn60, moveBy.subtract(Duration(minutes: leadMin)), 'Move $where within ${_dur(leadMin)}', '$label starts ${_hm(moveBy)}.');
+      add(AlarmKind.moveWarn15, moveBy.subtract(Duration(minutes: finalMin)), 'Move now: $finalMin minutes left', '$label starts ${_hm(moveBy)}.');
       add(AlarmKind.moveNow, moveBy, 'Restriction starting', '$label starts now. Grace ends ${_hm(moveBy.add(const Duration(minutes: RuleEvaluator.graceMinutes)))}.');
     }
 

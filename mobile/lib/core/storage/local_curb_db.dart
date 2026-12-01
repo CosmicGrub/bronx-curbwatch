@@ -21,7 +21,7 @@ class LocalCurbDb {
   static const expectedSchemaVersion = 3;
 
   /// Bump when the bundled seed asset is replaced so existing installs pick up the new data.
-  static const bundledSeedRevision = '2-live-bronx-2026-11-30';
+  static const bundledSeedRevision = '3-live-bronx-parser2-2026-12-01';
 
   Database _seed;
   Database get seed => _seed;

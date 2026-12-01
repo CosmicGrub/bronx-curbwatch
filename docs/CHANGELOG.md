@@ -2,6 +2,19 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.4.0 · 2026-12-01 · Roadmap push: widget, alerts, voice, disputes, crowd reports
+- [ETL] Sign parser rewritten around `parse_sign_rules` (multi-window, days-after layout, HMP, taxi stand, reserved/AVO, `(SUPERSEDES)` stripping). Bronx pack now 12,104 segments and 49,752 rules; 82.8% of usable signs parsed (was 77%). Remaining unparsed are mostly non-regulatory; ~131 real signs (truck prohibition, farmers market, NYS road test, EV charging, press plates) are still unclassified.
+- [DATA] Official NYC DOT ASP calendar scraped (`etl/sync_asp_calendar.py`, 91 entries, 2026-2027) and bundled into the app, so ASP suspensions work offline. Weather/emergency suspensions are not in that table.
+- [UI] Override banner (today/tomorrow ASP suspended, snow alert, flood warning); per-verdict confidence chip; Report chip with confirmed community reports shown per block.
+- [WIDGET] Android home-screen widget (status + live countdown), refreshed whenever the session changes.
+- [ALERTS] First-alert (30/60/120 min) and last-chance (5/10/15 min) lead times configurable in Settings. Dispute hearing reminders (evening before 7 PM, morning of 7 AM).
+- [VOICE] Optional spoken verdict on parking (flutter_tts, en-US); Settings switch.
+- [DIAG] Local-only crash log (`FlutterError.onError`, `PlatformDispatcher.onError`), capped at 200 KB, shareable from Settings. Nothing is uploaded automatically.
+- [VAULT] Dispute status tracking per ticket: not started, filed, hearing scheduled (date), won, lost, paid, plus notes.
+- [API] `POST|GET /v1/reports`: four fixed report kinds, one vote per install (hashed token), 3 distinct reporters before others see it, 20/day per reporter, 14-day expiry. No free text, so nothing to moderate except counts.
+- [TEST] 64 Dart + 21 backend tests pass; analyze clean. Release split APKs built and signed; widget receiver and resources verified in the APK (v0.4.0, versionCode 2004 for arm64).
+- Not verified: on-device run of any of this; widget layout on a real launcher; TTS engine availability; crowd reports need a hosted backend (none exists, so the Report chip shows "Could not send" until one is deployed).
+
 ## 0.3.0 · 2026-11-30 · Live Bronx data + countdown, settings, ticket reminders
 - [ETL] Verified against live NYC Open Data. Fixed permits dataset ID (`t62e-8n3k` was wrong; now `tqtj-sjs8`, filtered to active window), garages filter (`business_category = 'Garage & Parking Lot'`, capacity parsed from `detail`), meters (block-face LineStrings, rate/limit parsed from text columns). Bronx pack: 12,104 curb segments, 45,877 parsed sign rules (77% of usable signs), 16,965 hydrants, 1,229 meter zones, 13,623 permits, 232 garages, 125 transit stops. 31 MB.
 - [DATA] App now ships the live Bronx pack (rebuilt 2026-11-30); existing installs auto-upgrade via `bundledSeedRevision`.

@@ -1,6 +1,7 @@
 import 'package:bronx_curbwatch/core/engine/rule_evaluator.dart';
 import 'package:bronx_curbwatch/core/location/positioning_fusion_engine.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
+import 'package:bronx_curbwatch/core/models/dispute.dart';
 import 'package:bronx_curbwatch/core/models/override_state.dart';
 import 'package:bronx_curbwatch/core/models/vehicle_profile.dart';
 import 'package:bronx_curbwatch/core/notifications/alarm_scheduler.dart';
@@ -36,6 +37,7 @@ class FakeRows implements ProfileRowStore {
 }
 
 void main() {
+  hearingTests();
   ticketReminderTests();
   group('DeviceProfileRepository (hardware lock)', () {
     late FakeSecrets secrets;
@@ -166,6 +168,20 @@ void main() {
       expect(kinds, containsAll([AlarmKind.moveWarn60, AlarmKind.moveWarn15, AlarmKind.moveNow]));
     });
 
+    test('custom lead times move the 60/15 alerts', () {
+      final now = wed(12);
+      final plan = AlarmPlanner.plan(
+        session: session(started: NycClock.toInstant(now)),
+        verdict: verdict(wed(18)),
+        permits: const [],
+        wallNow: now,
+        leadMin: 120,
+        finalMin: 5,
+      );
+      expect(plan.firstWhere((a) => a.kind == AlarmKind.moveWarn60).whenWall, wed(16));
+      expect(plan.firstWhere((a) => a.kind == AlarmKind.moveWarn15).whenWall, wed(17, 55));
+    });
+
     test('alarms in the past are never scheduled', () {
       final now = wed(18, 1);
       final plan = AlarmPlanner.plan(
@@ -198,5 +214,22 @@ void ticketReminderTests() {
       final plan = AlarmPlanner.planTicket(summons: '123', issuedWall: issued, wallNow: DateTime.utc(2026, 11, 30));
       expect(plan.map((a) => a.kind), [AlarmKind.ticketDue1]);
     });
+  });
+}
+
+
+void hearingTests() {
+  test('hearing reminders: evening before and morning of', () {
+    final plan = AlarmPlanner.planHearing(summons: '9', hearingWall: DateTime.utc(2026, 12, 15), wallNow: DateTime.utc(2026, 12, 1));
+    expect(plan.map((a) => a.kind), [AlarmKind.hearingEve, AlarmKind.hearingMorning]);
+    expect(plan.first.whenWall, DateTime.utc(2026, 12, 14, 19));
+    expect(plan.last.whenWall, DateTime.utc(2026, 12, 15, 7));
+  });
+  test('DisputeInfo round-trips and closes on decision', () {
+    final j = const DisputeInfo(stage: DisputeStage.won, note: 'sign obscured').toJson();
+    final d = DisputeInfo.fromJson(j);
+    expect(d.stage, DisputeStage.won);
+    expect(d.stage.closed, isTrue);
+    expect(DisputeInfo.fromJson(null).stage, DisputeStage.notStarted);
   });
 }

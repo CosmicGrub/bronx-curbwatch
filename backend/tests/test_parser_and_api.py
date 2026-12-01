@@ -121,3 +121,62 @@ def test_api_endpoints(pack, monkeypatch):
         assert c.post("/v1/pulse/departures", json={"segment_id": "abc123def456"}).status_code == 202
         assert c.post("/v1/pulse/departures", json={"segment_id": "bad id!"}).status_code == 422
         assert c.get("/v1/pulse/departures", params={"segment_id": "abc123def456"}).json()["departures"] == 1
+
+
+def test_hmp_metered_parking_and_supersedes_stripped():
+    p = etl.parse_sign_text("2 HMP 8AM-7PM EXCEPT SUNDAY <-> (SUPERSEDES R7-128RB)")
+    assert p.category == "METERED" and p.max_stay_min == 120 and p.is_paid
+    assert (p.start_min, p.end_min) == (8 * 60, 19 * 60)
+    assert p.days_mask == 0b0111111  # Mon-Sat
+
+
+def test_multi_window_sign_makes_two_rules():
+    rules = etl.parse_sign_rules("2 HMP MONDAY-FRIDAY 4PM-7PM SATURDAY 8AM-7PM -->")
+    assert len(rules) == 2
+    weekday, sat = rules
+    assert weekday.days_mask == 0b0011111 and (weekday.start_min, weekday.end_min) == (16 * 60, 19 * 60)
+    assert sat.days_mask == 0b0100000 and (sat.start_min, sat.end_min) == (8 * 60, 19 * 60)
+
+
+def test_days_after_time_layout():
+    rules = etl.parse_sign_rules("NO PARKING 8AM-9AM MON THURS 11:30AM-1PM TUES")
+    assert len(rules) == 2
+    assert rules[0].days_mask == (1 << 0) | (1 << 3) and rules[0].start_min == 480
+    assert rules[1].days_mask == 1 << 1 and rules[1].start_min == 11 * 60 + 30
+
+
+def test_reserved_and_taxi_zones():
+    p = etl.parse_sign_text("STAR (SYMBOL) AVO DEPT OF EDUCATION SCHOOL DAYS 7AM-4PM <-> (SUPERSEDES PS-16E)")
+    assert p.category == "NO_PARKING" and p.school_days_only and "clergyPressOfficial" in p.permit_exempt
+    assert etl.parse_sign_text("CROSS (SYMBOL) AMBULANCE ONLY -->").category == "NO_PARKING"
+    assert etl.parse_sign_text("TAXI HAILING (SYMBOL) TAXI STAND -->").category == "NO_STANDING"
+
+
+def test_non_regulatory_signs_ignored():
+    for t in ["LOCAL MTA BUS ROUTE PANEL (TEXT TO BE MODIFIED AS REQUESTED)", "PAY-BY-CELL LOCATOR NUMBER",
+              "BACK IN ANGLE PARKING ONLY <-> (SUPERSEDES SP-7D)", "Description Not Available", "SHARED E-SCOOTER PARKING SIGN"]:
+        assert etl.parse_sign_rules(t) == [], t
+
+
+def test_community_reports(pack, monkeypatch):
+    import api.main as m
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(m, "PACKS_DIR", pack)
+    monkeypatch.setattr(m, "PULSE_DB", pack / "reports.db")
+    with TestClient(m.app) as c:
+        seg = "abc123def456"
+        assert c.post("/v1/reports", json={"segment_id": seg, "kind": "bogus", "reporter": "install-0001"}).status_code == 422
+        for i in range(2):
+            assert c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": f"install-000{i}"}).status_code == 202
+        # duplicate vote from the same install does not count twice
+        c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0000"})
+        r = c.get("/v1/reports", params={"segment_id": seg}).json()
+        assert r["confirmed"] == [] and r["pending"] == 2
+        c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0002"})
+        r = c.get("/v1/reports", params={"segment_id": seg}).json()
+        assert r["confirmed"][0]["kind"] == "hydrant_blocked" and r["confirmed"][0]["count"] == 3
+        # rate limit
+        for i in range(m.REPORT_DAILY_LIMIT + 1):
+            resp = c.post("/v1/reports", json={"segment_id": f"seg{i:05d}", "kind": "sign_missing", "reporter": "spammer-0001"})
+        assert resp.status_code == 429

@@ -160,6 +160,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
               const SizedBox(height: 8),
               _MissionChips(controller: c),
               const SizedBox(height: 8),
+              _OverrideBanner(controller: c),
               if (c.packIsSynthetic) _DemoBanner(onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c)))),
               if (c.session != null) _SessionCard(controller: c, onEnd: () async {
                 await c.endSession();
@@ -246,6 +247,49 @@ class _MissionChips extends StatelessWidget {
             ),
         ]),
       );
+}
+
+/// Today's / tomorrow's ASP suspensions and winter-weather warnings.
+class _OverrideBanner extends StatelessWidget {
+  const _OverrideBanner({required this.controller});
+  final SessionController controller;
+  @override
+  Widget build(BuildContext context) {
+    final o = controller.overrides;
+    final today = NycClock.dateOnly(NycClock.nowWall());
+    final tomorrow = today.add(const Duration(days: 1));
+    final lines = <(IconData, String)>[];
+    final t = o.calendar[today];
+    if (t != null && t.type != HolidayType.none) {
+      lines.add((Icons.event_available, 'Today: ${t.name}. ${t.type == HolidayType.major ? 'ASP and meters suspended.' : 'ASP suspended; meters still in effect.'}'));
+    }
+    final n = o.calendar[tomorrow];
+    if (n != null && n.type != HolidayType.none) lines.add((Icons.event, 'Tomorrow: ${n.name}. ${n.type == HolidayType.major ? 'ASP and meters suspended.' : 'ASP suspended.'}'));
+    if (o.snowAlert) lines.add((Icons.ac_unit, 'Winter weather alert. ASP may be suspended; check 311. Snow emergency routes: no parking.'));
+    if (o.floodWarning) lines.add((Icons.water_drop_outlined, 'Flood warning: avoid flood-prone curbs.'));
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: CurbColors.surface.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  Icon(l.$1, size: 18, color: CurbColors.allowed),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(l.$2, style: const TextStyle(fontSize: 12.5))),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 /// Banner shown while the app is running on the built-in demo pack.

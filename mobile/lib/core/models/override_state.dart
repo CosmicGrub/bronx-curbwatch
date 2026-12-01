@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'asp_calendar_data.dart';
+
 /// NYC wall-clock helpers.
 ///
 /// The rule engine works on *wall-clock* `DateTime`s: the year/month/day/hour/minute you would read
@@ -56,6 +58,15 @@ enum HolidayType {
       };
 }
 
+/// Official NYC DOT ASP suspension calendar (religious + legal holidays), bundled for offline use.
+Map<DateTime, HolidayEntry> officialAspCalendarMap() => {
+      for (final (iso, name, major) in officialAspCalendar)
+        () {
+          final d = DateTime.parse(iso);
+          return DateTime.utc(d.year, d.month, d.day);
+        }(): HolidayEntry(name, major ? HolidayType.major : HolidayType.aspOnly),
+    };
+
 class HolidayEntry {
   const HolidayEntry(this.name, this.type);
   final String name;
@@ -107,7 +118,7 @@ class OverrideState {
 
   /// Offline fallback: statutory holidays only, no weather / stadium knowledge.
   factory OverrideState.offlineFallback(DateTime wallNow) => OverrideState(
-        calendar: {for (final y in [wallNow.year - 1, wallNow.year, wallNow.year + 1]) ...statutoryHolidays(y)},
+        calendar: {for (final y in [wallNow.year - 1, wallNow.year, wallNow.year + 1]) ...statutoryHolidays(y), ...officialAspCalendarMap()},
         schoolInSessionToday: _heuristicSchool(wallNow),
         snowAlert: false,
         floodWarning: false,
@@ -121,7 +132,7 @@ class OverrideState {
 
   /// Parse `/v1/status/overrides`, layering server holidays over the statutory table.
   factory OverrideState.fromServerJson(Map<String, Object?> j, DateTime wallNow) {
-    final cal = {for (final y in [wallNow.year - 1, wallNow.year, wallNow.year + 1]) ...statutoryHolidays(y)};
+    final cal = {for (final y in [wallNow.year - 1, wallNow.year, wallNow.year + 1]) ...statutoryHolidays(y), ...officialAspCalendarMap()};
     final asp = (j['asp'] as Map?)?.cast<String, Object?>() ?? const {};
     final todayName = asp['name'] as String?;
     final todayType = HolidayType.parse(asp['holiday_type'] as String?);

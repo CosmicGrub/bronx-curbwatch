@@ -112,6 +112,46 @@ class CurbWatchApi {
       return null;
     }
   }
+
+  /// Community report vote. Returns 'accepted', 'limited' or null (offline / failed).
+  Future<String?> postReport(String segmentId, String kind, String installId) async {
+    try {
+      final r = await _http
+          .post(_u('/v1/reports'),
+              headers: {'content-type': 'application/json'}, body: jsonEncode({'segment_id': segmentId, 'kind': kind, 'reporter': installId}))
+          .timeout(const Duration(seconds: 6));
+      if (r.statusCode == 429) return 'limited';
+      return r.statusCode == 202 ? 'accepted' : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Confirmed community reports (kind, count) for a segment; empty when offline.
+  Future<List<CommunityReport>> reportsFor(String segmentId) async {
+    try {
+      final r = await _http.get(_u('/v1/reports', {'segment_id': segmentId})).timeout(const Duration(seconds: 4));
+      if (r.statusCode != 200) return const [];
+      final j = jsonDecode(r.body) as Map;
+      return [for (final c in (j['confirmed'] as List)) CommunityReport((c as Map)['kind'] as String, (c['count'] as num).toInt())];
+    } catch (_) {
+      return const [];
+    }
+  }
+}
+
+class CommunityReport {
+  const CommunityReport(this.kind, this.count);
+  final String kind;
+  final int count;
+
+  String get label => switch (kind) {
+        'hydrant_blocked' => 'Hydrant blocked',
+        'sign_missing' => 'Sign missing',
+        'sign_damaged' => 'Sign damaged',
+        'curb_blocked' => 'Curb blocked',
+        _ => kind,
+      };
 }
 
 class AccumulatorSink<T> implements Sink<T> {
