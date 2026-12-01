@@ -592,3 +592,25 @@ Sources: `research/WALKING_MAP_PLAYBOOK.md` (ranked list of 15 steps, techniques
 **Standing rules applied:** section 30 (easy on the eyes: no flashing, no forced head bob, no pure white, glare-proof panel). No faces or plates in any asset; signs always from data; procedural facades labelled illustrative.
 **Data found (verified live):** planimetric sidewalk 52n9-sdep, curbs 5xvt-8cbk, roadbed i36f-5ih7; PLUTO 64uk-42ks; ramps ufzp-rrqu; 3D Building Model is a 2014 file (257 MB, not opened); no street-light, crosswalk or sidewalk-width datasets; no usable street-level photo source found (full list: `research/street/DATA_SOURCES.md`).
 **Open facts:** 3D Building Model contents unchecked; NYS imagery terms; Mapillary share-alike terms; Adreno 740 speed and thermal behaviour; all pack sizes are estimates. Not built and not device-tested.
+
+## 32. Data securing: every open dataset the vision needs (2026-12-01)
+
+Full plan: `research/DATA_SECURING_PLAN.md`. Script: `tools/data/secure_data.py`; hashed manifest: `tools/data/MANIFEST.json` (data itself stays outside git).
+
+- **Done and verified:** 17 Bronx datasets downloaded, row-counted and SHA-256 hashed, 788 MB: footprints, sidewalk, curbs, roadbed, plazas, PLUTO, building elevation, street trees (2015 and current), pedestrian ramps, hydrants, benches, LinkNYC, speed humps, bike routes, street centerline, parking signs. `--verify` re-checks every hash. Bike routes paged 6,350 rows against a `count(*)` of 6,341; flagged in the manifest, cause not investigated.
+- **Tiers:** A secured now; B secure by permission (NYS ortho, Mapillary, OTI oblique, DOT street lights); C derive (sidewalk width, crosswalks, medians, stoops); D capture ourselves (one hero block).
+- **Pipeline:** raw lake (immutable) to normalise to per-district packs to signed delivery, with a weekly CI re-count against the live sources.
+- **Open items for the owner:** send the NYS ITS permission email (draft in the plan); get a Mapillary token and measure coverage; choose where the data copies live; read and archive the NYC Open Data terms.
+- **Not verified:** licence texts for NYS ortho, 3D Model and planimetrics; Mapillary coverage; pack size estimates.
+
+## 33. Security and data-protection plan (2026-12-01)
+
+Full plan: `research/SECURITY_PLAN.md`. Source: three read-only expert reviews (backend and API, mobile, data protection and IP). Nothing below is fixed in the app yet.
+
+- **Owner's rule:** protect user data; share only anonymous aggregate data points that can feed the open and public datasets.
+- **Anonymous contribution pipeline:** on-device decision; daily-rotating reporter id; salted hash with a secret pepper; hour-rounded time; publish a block-face fact only when at least 5 different reporters agree; banded or noised counts; raw reports (14-day retention) never published; separate `public_aggregates` store; linkage test before every release.
+- **Top findings:** signatures fail open without a pinned key; plaintext on-device database and native location queues; sandbox-made release keystore beside its password; crowd reports need no identity and `/flagged` bulk-exports; report trails linkable via unsalted hash and exact time; iOS wipe skips native data yet reports success; no screen-capture protection; Dart code not obfuscated; `/metrics` and `/docs` open by default.
+- **Protecting what the app creates:** shipped data cannot be secret, so use LICENSE and NOTICE, terms of service, separate packs by provenance (CI check blocks ODbL or CC BY-SA rows in proprietary packs), canary records outside verdict fields, signed expiring downloads, and a private repo. One privacy and IP lawyer review is needed.
+- **Privacy policy must change:** reports are pseudonymous, not anonymous; disclose platform logs; document deletion; fill placeholders.
+- **Future 3D and offline packs:** signed per-file manifests, version floor, encrypted licensed packs, hardened WebView (asset loader, no file access, no JS bridge, strict CSP), imagery never affects verdicts.
+- **Owner decisions:** approve aggregate-only publishing and k = 5; pick CC0 or CC BY for aggregates; approve starting fixes 1 to 6; lawyer timing.
