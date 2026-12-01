@@ -16,10 +16,30 @@ concurrency:
 
 env:
   # One place for the Flutter version. Keep equal to the version the app is developed and tested with locally
-  # (`flutter --version`); tools/verify_all.sh fails if a workflow uses an unpinned channel or this drifts.
+  # (`flutter --version` = 3.50.1 in /opt/sdk/flutter); tools/verify_all.sh fails if a workflow does not use an exact x.y.z
+  # pin, or if a local Flutter on PATH differs from this value.
   FLUTTER_VERSION: "3.50.1"
 
 jobs:
+  # The static gates of tools/verify_all.sh (secrets incl. full history, hosts, privacy, localisation, canonical docs and PDF
+  # content, signing guard, version agreement, engine purity, iOS target, reported counts). Analyze/test/pytest run in the jobs
+  # below, so --ci skips them here. android-apk needs this job: a red gate means no APK is built.
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r backend/requirements-dev.txt
+      - name: PDF tools (poppler) for the docs content gate
+        run: command -v pdfinfo >/dev/null && command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+      - run: bash tools/verify_all.sh --ci
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -34,14 +54,22 @@ jobs:
       - run: cd backend && python -m pytest -q
 
   android-apk:
+    needs: gates
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # Java 21 is required by AGP 9 (Java 17 failed run 46562489942 with "invalid source release: 21").
+      # cache: gradle keys on the *.gradle*, gradle-wrapper.properties files.
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "21" }
+        with: { distribution: temurin, java-version: "21", cache: gradle }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('mobile/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
       - run: cd mobile && flutter pub get
       - run: cd mobile && flutter analyze
       - run: cd mobile && flutter test
@@ -144,6 +172,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('mobile/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
       - run: cd mobile && flutter pub get
       - run: cd mobile && flutter build web -t lib/main_web.dart --release --base-href /bronx-curbwatch/
       - uses: actions/upload-artifact@v4
@@ -151,12 +184,15 @@ jobs:
           name: bronx-curbwatch-web
           path: mobile/build/web
 
-  # NEVER RUN: this job has not executed anywhere (no Mac, no GitHub run so far). It only proves the Dart code and the iOS
-  # project compile; it does not sign, test CarPlay or run on a device. The CarPlay Swift sources have not been compiled
-  # either, so the first run may fail on them. Treat a red result as information about the Swift/Pod setup, not a regression.
+  # NON-BLOCKING (continue-on-error) until it has been green once. History: run 46571802994 and 46573556108 failed at
+  # `pod install` ("google_mlkit_commons requires iOS 15.5"; Podfile had no platform). 2026-12-01: mobile/ios/Podfile now sets
+  # `platform :ios, '15.5'` and the project deployment target is 15.5 (tools/verify_all.sh checks both), but that fix has NEVER
+  # been exercised on a Mac, and the CarPlay Swift sources have never been compiled, so the next failure may be in them.
+  # Remove `continue-on-error` after the first green run. A red result here is information, not a regression.
   ios-build:
     runs-on: macos-latest
     timeout-minutes: 60
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../l10n/curb_l10n.dart';
 
 enum VehicleClass {
   civilianPov,
@@ -73,10 +74,10 @@ enum Mission {
   spotSniper;
 
   String get label => switch (this) {
-        parkUnattended => 'Park',
-        activeLoading => 'Load',
-        quickDropOff => 'Drop-off',
-        spotSniper => 'Spot sniper',
+        parkUnattended => CurbL10n.t.missionPark,
+        activeLoading => CurbL10n.t.missionLoad,
+        quickDropOff => CurbL10n.t.missionDropOff,
+        spotSniper => CurbL10n.t.missionSpotSniper,
       };
 
   /// How far ahead a restriction start makes a currently-legal curb "restricted".

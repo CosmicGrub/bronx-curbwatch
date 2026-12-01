@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../engine/rule_evaluator.dart';
+import '../l10n/curb_l10n.dart';
 
 /// One resolved colour set (surfaces, accent, verdict colours for shapes and for text).
 class CurbPalette {
@@ -150,9 +151,9 @@ class CurbColors {
       };
 
   static String labelForVerdict(Verdict v) => switch (v) {
-        Verdict.allowed => 'Legal',
-        Verdict.restricted => 'Restricted soon',
-        Verdict.forbidden => 'No parking',
+        Verdict.allowed => CurbL10n.t.verdictLabelAllowed,
+        Verdict.restricted => CurbL10n.t.verdictLabelRestricted,
+        Verdict.forbidden => CurbL10n.t.verdictLabelForbidden,
       };
 }
 

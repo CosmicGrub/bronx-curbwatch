@@ -27,6 +27,15 @@ VECTORS = {
     "non_ascii": {"generated_at": "2026-12-01T00:00:00Z", "packs": [
         {"boro_code": "B", "boro_name": "Bronx café ☃ \U0001F697 \"q\" back\\slash\ttab\n", "bytes": 1,
          "sha256": "cd" * 32, "built_at": None, "source": "x/y", "download_path": "/v1/packs/download/B"}]},
+    # Shape of GET /v1/status/overrides after api.main stamps serial/valid_until: bools, nested lists/dicts, None, ints, no floats.
+    "overrides_with_freshness": {
+        "generated_at": "2026-12-01T15:00:00Z", "nyc_local_date": "2026-12-01", "serial": 1796223600,
+        "valid_until": "2026-12-01T15:10:00Z", "ttl_seconds": 300, "calendar_days_remaining": 395,
+        "asp": {"suspended": True, "holiday_type": "ASP_ONLY", "name": "Test Day", "meters_suspended": False,
+                "upcoming_7d": [{"date": "2026-12-08", "name": "Other", "type": "ASP_ONLY"}], "source": "statutory+operator-calendar"},
+        "school": {"in_session": True, "source": "heuristic+operator-calendar"},
+        "weather": {"ok": True, "snow_emergency_possible": False, "flood_warning": False, "alerts": []},
+        "stadium": {"source_ok": True, "event_lockout_active": False, "tfr_active": False, "active": None, "next": None}},
     "key_order_and_nesting": {"z": 1, "a": {"y": [3, 2, {"b": 1, "a": None}], "x": "ÿ\u0000\u001f\u007f"}, "packs": []},
 }
 

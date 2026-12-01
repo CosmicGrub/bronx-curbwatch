@@ -8,7 +8,7 @@ Endpoints
     GET  /v1/status/overrides            ASP / meter suspensions, NWS snow+flood, stadium / TFR lockouts
     GET  /v1/packs/manifest              available borough packs (B/M/Q/K/R) with SHA-256
     GET  /v1/packs/download/{boro}       stream a pack (supports Range via FileResponse)
-    GET  /v1/curbs/delta                 rows changed since a timestamp
+    GET  /v1/curbs/delta                 NOT SUPPORTED: always 501 "full pack only" (see delta())
     POST /v1/pulse/departures            anonymous "someone just left this blockface" ping
     GET  /v1/pulse/departures            recent departures for a segment
 
@@ -40,10 +40,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from api import hardening
-from api.manifest_signing import sign_if_configured
-from api.pack_manifest_sync import (
-    BORO_NAMES, PACK_FILENAMES, build_manifest, compute_delta,
-)
+from api.manifest_signing import sign_if_configured, stamp_freshness
+from api.pack_manifest_sync import BORO_NAMES, PACK_FILENAMES, build_manifest
 
 NYC = ZoneInfo("America/New_York")
 PACKS_DIR = Path(os.environ.get("CURBWATCH_PACKS_DIR", "out"))
@@ -52,6 +50,9 @@ ASP_CAL_PATH = Path(os.environ.get("CURBWATCH_ASP_CALENDAR_JSON", "data/asp_cale
 ASP_FEED_URL = os.environ.get("NYC_ASP_FEED_URL")
 NWS_UA = os.environ.get("NWS_USER_AGENT", "BronxCurbWatch/1.0 (ops@example.com)")
 OVERRIDES_TTL = int(os.environ.get("OVERRIDES_TTL_SECONDS", "300"))
+# How long a client may keep trusting one overrides document (and signature). Default 2 x TTL, never past NYC midnight.
+OVERRIDES_VALID_SECONDS = int(os.environ.get("OVERRIDES_VALID_SECONDS", str(max(2 * OVERRIDES_TTL, 60))))
+ASP_CALENDAR_MIN_DAYS = 90
 BRONX_POINT = "40.8448,-73.8648"
 
 SNOW_EVENTS = ("winter storm", "blizzard", "snow", "ice storm", "winter weather")
@@ -169,6 +170,24 @@ def load_operator_calendar() -> dict[date, dict[str, str]]:
     except (ValueError, KeyError, TypeError) as e:
         print(f"[api] bad ASP calendar JSON ({ASP_CAL_PATH}): {e}")
     return out
+
+
+def asp_calendar_days_remaining(today: date, cal: Optional[dict[date, dict[str, str]]] = None) -> Optional[int]:
+    """Days from `today` to the last entry of the operator ASP calendar (None when the file is missing/empty).
+    Negative = the calendar is already exhausted and only the statutory table is in effect."""
+    cal = load_operator_calendar() if cal is None else cal
+    return (max(cal) - today).days if cal else None
+
+
+def warn_if_calendar_short(today: date) -> Optional[str]:
+    left = asp_calendar_days_remaining(today)
+    if left is None or left >= ASP_CALENDAR_MIN_DAYS:
+        return None
+    msg = (f"ASP calendar {ASP_CAL_PATH} has {left} day(s) left (< {ASP_CALENDAR_MIN_DAYS}); run etl/sync_asp_calendar.py. "
+           "After it ends only the statutory holiday table applies (no DOT-announced extra suspensions).") if left >= 0 else \
+          f"ASP calendar {ASP_CAL_PATH} ended {-left} day(s) ago; only the statutory holiday table applies. Run etl/sync_asp_calendar.py."
+    print(f"[api] WARNING: {msg}")
+    return msg
 
 
 async def fetch_feed_calendar(client: httpx.AsyncClient) -> dict[date, dict[str, str]]:
@@ -313,6 +332,7 @@ async def lifespan(_: FastAPI):
         con.execute("CREATE INDEX IF NOT EXISTS reports_reporter_created ON reports(reporter, created)")
         con.execute("CREATE INDEX IF NOT EXISTS departures_bucket ON departures(bucket)")
         con.commit()
+    warn_if_calendar_short(datetime.now(NYC).date())
     cleaner = asyncio.create_task(_cleanup_loop())
     try:
         yield
@@ -337,14 +357,16 @@ async def compute_overrides(now_utc: datetime) -> dict[str, Any]:
     cal: dict[date, dict[str, str]] = {}
     for y in (today.year - 1, today.year, today.year + 1):
         cal.update(statutory_holidays(y))
-    cal.update(load_operator_calendar())
+    cal_operator = load_operator_calendar()
+    cal.update(cal_operator)
     cal.update(await fetch_feed_calendar(http))
 
     nws, games = await asyncio.gather(fetch_nws(http), fetch_yankee_games(http, today))
     entry = cal.get(today)
     typ = entry["type"] if entry else "NONE"
     upcoming = [{"date": d.isoformat(), **v} for d, v in sorted(cal.items()) if today < d <= today + timedelta(days=7)]
-    return {
+    next_midnight = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=NYC)
+    doc = {
         "generated_at": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "nyc_local_date": today.isoformat(),
         "asp": {
@@ -359,7 +381,10 @@ async def compute_overrides(now_utc: datetime) -> dict[str, Any]:
         "weather": nws,
         "stadium": stadium_status(games, now_utc),
         "ttl_seconds": OVERRIDES_TTL,
+        "calendar_days_remaining": asp_calendar_days_remaining(today, cal_operator),
     }
+    # serial + valid_until, then an Ed25519 signature when CURBWATCH_MANIFEST_SIGNING_KEY is set (unsigned otherwise).
+    return sign_if_configured(stamp_freshness(doc, now_utc, OVERRIDES_VALID_SECONDS, not_after=next_midnight))
 
 
 @app.get("/v1/status/overrides")
@@ -393,13 +418,13 @@ async def download(boro: str) -> FileResponse:
 
 
 @app.get("/v1/curbs/delta")
-async def delta(boro: str = Query("B", min_length=1, max_length=1), since: Optional[str] = None) -> dict[str, Any]:
-    if since:
-        try:
-            datetime.fromisoformat(since.replace("Z", "+00:00"))
-        except ValueError:
-            raise HTTPException(422, "since must be ISO-8601, e.g. 2026-11-30T00:00:00Z")
-    return await asyncio.to_thread(compute_delta, _pack_path(boro), since)
+async def delta() -> JSONResponse:
+    """Delta sync is NOT supported. Every row of a pack carries the build time as updated_at and packs hold no tombstones,
+    so a "delta" could only ever be the whole table. Clients must download the full pack (see /v1/packs/manifest)."""
+    return JSONResponse(
+        {"supported": False, "detail": "delta sync is not supported; download the full pack",
+         "use": "/v1/packs/manifest"},
+        status_code=501, headers={"Cache-Control": "no-store"})
 
 
 class DepartureIn(BaseModel):

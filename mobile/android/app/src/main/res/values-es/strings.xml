@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bronx CurbWatch</string>
+    <string name="widget_description">Muestra dónde estacionó y una cuenta regresiva en vivo hasta cuando debe mover su auto.</string>
+</resources>

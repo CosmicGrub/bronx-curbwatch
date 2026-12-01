@@ -18,6 +18,7 @@ import 'sr311_tracker_screen.dart';
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/privacy/photo_vault.dart';
 import '../../core/privacy/secure_image.dart';
+import '../../core/l10n/curb_l10n.dart';
 
 /// Offline vault: scan receipts, temporary paper signs and summonses. Everything is OCR'd on-device.
 class ReceiptVaultScreen extends StatefulWidget {
@@ -121,8 +122,8 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera), title: const Text('Take photo'), onTap: () { Navigator.pop(ctx); _scan(ImageSource.camera); }),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text('Choose from gallery'), onTap: () { Navigator.pop(ctx); _scan(ImageSource.gallery); }),
+          ListTile(leading: const Icon(Icons.photo_camera), title: Text(CurbL10n.t.vaultTakePhoto), onTap: () { Navigator.pop(ctx); _scan(ImageSource.camera); }),
+          ListTile(leading: const Icon(Icons.photo_library), title: Text(CurbL10n.t.vaultChooseGallery), onTap: () { Navigator.pop(ctx); _scan(ImageSource.gallery); }),
         ]),
       ),
     );
@@ -140,18 +141,18 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vault'),
+        title: Text(CurbL10n.t.vaultTitle),
         actions: [
-          IconButton(tooltip: '311 requests', icon: const Icon(Icons.support_agent), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Sr311TrackerScreen(controller: c)))),
-          IconButton(tooltip: 'Check my plate for open tickets', icon: const Icon(Icons.search), onPressed: _plateLookup),
-          IconButton(tooltip: 'Export CSV', icon: const Icon(Icons.table_view), onPressed: _entries.isEmpty ? null : () => DisputeExporter.shareCsv(_entries)),
+          IconButton(tooltip: CurbL10n.t.vaultTooltipRequests311, icon: const Icon(Icons.support_agent), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Sr311TrackerScreen(controller: c)))),
+          IconButton(tooltip: CurbL10n.t.vaultTooltipCheckPlate, icon: const Icon(Icons.search), onPressed: _plateLookup),
+          IconButton(tooltip: CurbL10n.t.vaultTooltipExportCsv, icon: const Icon(Icons.table_view), onPressed: _entries.isEmpty ? null : () => DisputeExporter.shareCsv(_entries)),
         ],
-        bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Receipts'), Tab(text: 'Signs'), Tab(text: 'Tickets')]),
+        bottom: TabBar(controller: _tabs, tabs: [Tab(text: CurbL10n.t.vaultTabReceipts), Tab(text: CurbL10n.t.vaultTabSigns), Tab(text: CurbL10n.t.vaultTabTickets)]),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _addMenu,
         icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.document_scanner),
-        label: Text(_busy ? 'Reading…' : 'Scan'),
+        label: Text(_busy ? CurbL10n.t.vaultReading : CurbL10n.t.vaultScan),
       ),
       body: TabBarView(controller: _tabs, children: [
         _list(_of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}), 'No receipts yet. Scan a muni-meter or ParkNYC receipt to arm expiry alerts and keep proof of payment.'),
@@ -238,7 +239,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       children: [
         _shieldCard(shield),
         const SizedBox(height: 12),
-        if (tickets.isEmpty) _empty('Scan a summons to run the 7-point checklist and build a dispute packet.') else for (final t in tickets) ...[_ticketCard(t), const SizedBox(height: 8)],
+        if (tickets.isEmpty) _empty(CurbL10n.t.vaultEmptyTickets) else for (final t in tickets) ...[_ticketCard(t), const SizedBox(height: 8)],
       ],
     );
   }
@@ -252,7 +253,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
           Row(children: [
             Icon(Icons.shield, color: color),
             const SizedBox(width: 8),
-            Text('Boot / tow shield', style: Theme.of(context).textTheme.titleMedium),
+            Text(CurbL10n.t.vaultBootShield, style: Theme.of(context).textTheme.titleMedium),
           ]),
           const SizedBox(height: 8),
           Text('Judgment-stage balance: \$${(s.judgmentSubtotalCents / 100).toStringAsFixed(2)} of \$${(s.thresholdCents / 100).toStringAsFixed(0)} threshold'),
@@ -260,12 +261,12 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
           LinearProgressIndicator(value: (s.judgmentSubtotalCents / s.thresholdCents).clamp(0.0, 1.0), color: color, minHeight: 8, borderRadius: BorderRadius.circular(4)),
           const SizedBox(height: 8),
           Text(s.bootTowEligibleNow
-              ? 'Over the threshold: your plate may be eligible for boot or tow. Resolve these tickets now.'
+              ? CurbL10n.t.vaultOverThreshold
               : s.crossingDate != null
                   ? 'At current pace you reach the threshold on ${s.crossingDate!.toIso8601String().substring(0, 10)} if nothing is paid or disputed.'
-                  : 'No tickets are on track to reach the threshold.'),
+                  : CurbL10n.t.vaultNoThreshold),
           const SizedBox(height: 4),
-          Text('Clock and threshold values are configurable defaults. Confirm amounts on your DOF notice.', style: Theme.of(context).textTheme.bodySmall),
+          Text(CurbL10n.t.vaultThresholdNote, style: Theme.of(context).textTheme.bodySmall),
         ]),
       ),
     );
@@ -282,11 +283,11 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Check for open tickets?'),
+          title: Text(CurbL10n.t.vaultCheckTitle),
           content: Text('Your plate (${c.profile.plateState} ${plate.toUpperCase()}) will be sent over HTTPS to NYC Open Data to look up open and past parking and camera violations. Nothing goes to CurbWatch servers.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Look up')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(CurbL10n.t.vaultCancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(CurbL10n.t.vaultLookUp)),
           ],
         ),
       );
@@ -387,7 +388,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         subtitle: Text(
             '${f?.violationDescription ?? 'Violation ${f?.violationCode ?? '?'}'}${f?.fineCents != null ? ' · \$${(f!.fineCents! / 100).toStringAsFixed(0)}' : ''}\n${d.stage.label}$hearing'),
         isThreeLine: true,
-        trailing: IconButton(tooltip: 'Dispute status', icon: const Icon(Icons.flag_outlined), onPressed: () => _disputeSheet(e, f)),
+        trailing: IconButton(tooltip: CurbL10n.t.vaultDisputeStatus, icon: const Icon(Icons.flag_outlined), onPressed: () => _disputeSheet(e, f)),
         onTap: f == null ? null : () => _audit(e, f),
       ),
     );
@@ -492,12 +493,12 @@ class _DisputeSheetState extends State<_DisputeSheet> {
     return SingleChildScrollView(
       padding: EdgeInsetsDirectional.fromSTEB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Dispute status', style: Theme.of(ctx).textTheme.titleLarge),
+        Text(CurbL10n.t.vaultDisputeStatus, style: Theme.of(ctx).textTheme.titleLarge),
         const SizedBox(height: 10),
         DropdownButtonFormField<DisputeStage>(
           isExpanded: true,
           value: _stage,
-          decoration: const InputDecoration(labelText: 'Stage'),
+          decoration: InputDecoration(labelText: CurbL10n.t.vaultStage),
           items: [for (final st in DisputeStage.values) DropdownMenuItem(value: st, child: Text(st.label))],
           onChanged: (v) => setState(() => _stage = v ?? _stage),
         ),
@@ -505,7 +506,7 @@ class _DisputeSheetState extends State<_DisputeSheet> {
           const SizedBox(height: 10),
           OutlinedButton.icon(
             icon: const Icon(Icons.event),
-            label: Text(_hearing == null ? 'Pick hearing date' : 'Hearing: ${_hearing!.month}/${_hearing!.day}/${_hearing!.year}'),
+            label: Text(_hearing == null ? CurbL10n.t.vaultPickHearing : CurbL10n.t.vaultHearingDate('${_hearing!.month}/${_hearing!.day}/${_hearing!.year}')),
             onPressed: () async {
               final now = DateTime.now();
               final d = await showDatePicker(context: ctx, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 730)), initialDate: _hearing != null && _hearing!.isAfter(now) ? _hearing! : now);
@@ -518,7 +519,7 @@ class _DisputeSheetState extends State<_DisputeSheet> {
         const SizedBox(height: 14),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, DisputeInfo(stage: _stage, hearingWall: _stage == DisputeStage.hearingScheduled ? _hearing : null, note: _note.text.trim())),
-          child: const Text('Save'),
+          child: Text(CurbL10n.t.vaultSave),
         ),
       ]),
     );
@@ -573,7 +574,7 @@ class _AuditSheetState extends State<_AuditSheet> {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
       child: ListView(children: [
-        Semantics(header: true, child: Text('7-point checklist', style: Theme.of(ctx).textTheme.titleLarge)),
+        Semantics(header: true, child: Text(CurbL10n.t.vaultChecklistTitle, style: Theme.of(ctx).textTheme.titleLarge)),
         const SizedBox(height: 4),
         Text(audit.recommendation),
         const SizedBox(height: 4),
@@ -592,7 +593,7 @@ class _AuditSheetState extends State<_AuditSheet> {
             leading: Icon(
               switch (d.status) { DefectStatus.found => Icons.flag, DefectStatus.clear => Icons.check_circle_outline, DefectStatus.unknown => Icons.help_outline },
               color: switch (d.status) { DefectStatus.found => CurbColors.allowed, DefectStatus.clear => Theme.of(ctx).colorScheme.onSurfaceVariant, DefectStatus.unknown => CurbColors.restricted },
-              semanticLabel: switch (d.status) { DefectStatus.found => 'Flagged', DefectStatus.clear => 'No issue', DefectStatus.unknown => 'Unknown' },
+              semanticLabel: switch (d.status) { DefectStatus.found => CurbL10n.t.vaultFlagged, DefectStatus.clear => CurbL10n.t.vaultNoIssue, DefectStatus.unknown => CurbL10n.t.vaultUnknown },
             ),
             title: Text('${d.point}. ${d.title}'),
             subtitle: Text('${d.detail}\n${d.citation}'),
@@ -601,13 +602,13 @@ class _AuditSheetState extends State<_AuditSheet> {
         const SizedBox(height: 8),
         FilledButton.icon(
           icon: const Icon(Icons.picture_as_pdf),
-          label: const Text('Export dispute packet (PDF)'),
+          label: Text(CurbL10n.t.vaultExportPacket),
           onPressed: () => DisputeExporter.sharePacket(ticket: ticket, audit: audit, supporting: widget.supporting),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           icon: const Icon(Icons.task_alt),
-          label: Text(widget.resolved ? 'Reopen' : 'Mark resolved (paid / dismissed)'),
+          label: Text(widget.resolved ? CurbL10n.t.vaultReopen : CurbL10n.t.vaultMarkResolved),
           onPressed: widget.onToggleResolved,
         ),
       ]),

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13+ per-app language list. Keep in step with CurbLocales.shippedTags and res/values-* (machine translations; English governs). -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en-US" />
+    <locale android:name="es" />
+    <locale android:name="zh-CN" />
+    <locale android:name="zh-TW" />
+    <locale android:name="fr" />
+    <locale android:name="ru" />
+    <locale android:name="ko" />
+</locale-config>

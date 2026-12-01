@@ -2,16 +2,26 @@
 import 'dart:async';
 
 import 'package:bronx_curbwatch/core/app_bootstrap.dart';
+import 'package:bronx_curbwatch/core/l10n/curb_locales.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('CurbWatchMaterialApp: English (US) only, dark theme, no debug banner, given title', (t) async {
+  testWidgets('CurbWatchMaterialApp: English (US) by default, shipped translations supported, dark theme, no debug banner, given title', (t) async {
     await t.pumpWidget(const CurbWatchMaterialApp(title: 'Bronx CurbWatch', home: Text('hi')));
     final app = t.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.title, 'Bronx CurbWatch');
     expect(app.locale, const Locale('en', 'US'));
-    expect(app.supportedLocales, const [Locale('en', 'US')]);
+    expect(app.supportedLocales, [
+      const Locale('en', 'US'),
+      const Locale('es'),
+      const Locale('zh'),
+      Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      const Locale('fr'),
+      const Locale('ru'),
+      const Locale('ko'),
+    ]);
+    expect(CurbLocales.shippedTags, {'en', 'es', 'zh-Hans', 'zh-Hant', 'fr', 'ru', 'ko'});
     expect(app.debugShowCheckedModeBanner, isFalse);
     expect(app.theme!.brightness, Brightness.dark);
     expect(app.theme!.useMaterial3, isTrue);

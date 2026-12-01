@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manifest_signature.dart';
 import '../diagnostics/crash_log.dart';
@@ -52,10 +54,34 @@ class PermanentHttpException extends HttpException {
   final int status;
 }
 
+/// Where the "daily cap reached" blocks live so they survive an app restart (the cap does not reset on relaunch).
+/// Values are UTC epoch milliseconds per endpoint group.
+abstract class DailyCapStore {
+  Future<Map<String, int>> load();
+  Future<void> save(Map<String, int> untilMillis);
+}
+
+/// [DailyCapStore] on SharedPreferences. Holds only endpoint names and timestamps, never any user data.
+class PrefsDailyCapStore implements DailyCapStore {
+  static const _key = 'api.daily_cap_until.v1';
+  @override
+  Future<Map<String, int>> load() async {
+    final raw = (await SharedPreferences.getInstance()).getString(_key);
+    if (raw == null) return {};
+    final j = jsonDecode(raw);
+    return j is Map ? {for (final e in j.entries) if (e.value is num) '${e.key}': (e.value as num).toInt()} : {};
+  }
+
+  @override
+  Future<void> save(Map<String, int> untilMillis) async => (await SharedPreferences.getInstance()).setString(_key, jsonEncode(untilMillis));
+}
+
 /// HTTP client for the CurbWatch API. Everything here is optional: the app is fully usable offline.
 class CurbWatchApi {
-  CurbWatchApi({String? baseUrl, http.Client? client, DateTime Function()? now, ManifestVerifier? verifier, this.downloadCap = const Duration(minutes: 10)})
-      : baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: '')).replaceAll(RegExp(r'/+$'), ''),
+  CurbWatchApi({String? baseUrl, http.Client? client, DateTime Function()? now, ManifestVerifier? verifier, this.downloadCap = const Duration(minutes: 10), DailyCapStore? capStore, Random? random, this.retryJitter = 0.2})
+      : _capStore = capStore,
+        _random = random ?? Random(),
+        baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: '')).replaceAll(RegExp(r'/+$'), ''),
         _http = client ?? http.Client(),
         _now = now ?? DateTime.now,
         _verifier = verifier ?? ManifestVerifier.fromEnvironment();
@@ -64,6 +90,11 @@ class CurbWatchApi {
   final http.Client _http;
   final DateTime Function() _now;
   final ManifestVerifier _verifier;
+  final DailyCapStore? _capStore;
+  final Random _random;
+
+  /// Each 429 wait is stretched by a random 0..[retryJitter] fraction so phones throttled together do not all come back at the same second.
+  final double retryJitter;
 
   /// Hard ceiling for one pack download (the per-request timeout only covers the first byte).
   final Duration downloadCap;
@@ -76,8 +107,45 @@ class CurbWatchApi {
   // ---- rate-limit bookkeeping ---------------------------------------------------------------
   final Map<String, DateTime> _blockedUntil = {};
 
+  /// Daily-cap blocks (until the next UTC midnight). Persisted through [_capStore] when one is supplied.
+  final Map<String, DateTime> _dailyUntil = {};
+  Future<void>? _capsLoaded;
+
+  Future<void> _loadCaps() => _capsLoaded ??= () async {
+        final store = _capStore;
+        if (store == null) return;
+        try {
+          final m = await store.load();
+          for (final e in m.entries) {
+            final until = DateTime.fromMillisecondsSinceEpoch(e.value, isUtc: true);
+            if (until.isAfter(_now())) _dailyUntil.putIfAbsent(e.key, () => until);
+          }
+        } catch (e, st) {
+          CrashLog.recordError('daily cap load', e, st); // unreadable store: start with no daily block, the server enforces it anyway
+        }
+      }();
+
+  Future<void> _persistCaps() async {
+    final store = _capStore;
+    if (store == null) return;
+    try {
+      await store.save({for (final e in _dailyUntil.entries) e.key: e.value.millisecondsSinceEpoch});
+    } catch (e, st) {
+      CrashLog.recordError('daily cap save', e, st);
+    }
+  }
+
+  bool _dailyBlocked(String endpoint) {
+    final until = _dailyUntil[endpoint];
+    if (until == null) return false;
+    if (until.isAfter(_now())) return true;
+    _dailyUntil.remove(endpoint);
+    return false;
+  }
+
   /// Seconds until [endpoint] may be called again; zero when it is free.
   Duration blockedFor(String endpoint) {
+    if (_dailyBlocked(endpoint)) return _dailyUntil[endpoint]!.difference(_now());
     final until = _blockedUntil[endpoint];
     if (until == null) return Duration.zero;
     final left = until.difference(_now());
@@ -90,7 +158,7 @@ class CurbWatchApi {
 
   void _guard(String endpoint) {
     final left = blockedFor(endpoint);
-    if (left > Duration.zero) throw RateLimitedException(left);
+    if (left > Duration.zero) throw RateLimitedException(left, daily: _dailyBlocked(endpoint));
   }
 
   /// Retry-After header (seconds), else JSON `retry_after_seconds`, else 60 s; clamped to 1..600 s.
@@ -123,8 +191,15 @@ class CurbWatchApi {
     if (ok.contains(status)) return;
     if (status == 429) {
       final daily = _isDaily(body);
-      final d = parseRetryAfter(headers, body);
-      if (!daily) _blockedUntil[endpoint] = _now().add(d);
+      final base = parseRetryAfter(headers, body);
+      final d = retryJitter > 0 ? base + Duration(milliseconds: (base.inMilliseconds * retryJitter * _random.nextDouble()).round()) : base;
+      if (daily) {
+        final n = _now().toUtc();
+        _dailyUntil[endpoint] = DateTime.utc(n.year, n.month, n.day).add(const Duration(days: 1));
+        unawaited(_persistCaps());
+      } else {
+        _blockedUntil[endpoint] = _now().add(d);
+      }
       throw RateLimitedException(d, daily: daily);
     }
     if (status >= 400 && status < 500) throw PermanentHttpException('$endpoint $status', status);
@@ -220,7 +295,9 @@ class CurbWatchApi {
       final r = await _http
           .post(_u('/v1/pulse/departures'), headers: {'content-type': 'application/json'}, body: jsonEncode({'segment_id': segmentId}))
           .timeout(const Duration(seconds: 5));
-      if (r.statusCode == 429) _blockedUntil['pulse'] = _now().add(parseRetryAfter(r.headers, r.body));
+      _check(r.statusCode, r.headers, r.body, 'pulse', ok: _any2xx);
+    } on RateLimitedException {
+      // silent-ok: _check recorded the block; the ping is dropped by design and never retried.
     } catch (e, st) {
       CrashLog.recordError('departure pulse', e, st); // best effort, never retried
     }
@@ -230,45 +307,51 @@ class CurbWatchApi {
     if (blockedFor('pulse') > Duration.zero) return null;
     try {
       final r = await _http.get(_u('/v1/pulse/departures', {'segment_id': segmentId})).timeout(const Duration(seconds: 4));
-      if (r.statusCode == 429) _blockedUntil['pulse'] = _now().add(parseRetryAfter(r.headers, r.body));
-      if (r.statusCode != 200) return null;
+      _check(r.statusCode, r.headers, r.body, 'pulse');
       return ((jsonDecode(r.body) as Map)['departures'] as num).toInt();
+    } on RateLimitedException {
+      return null; // silent-ok: _check recorded the block; the pulse is optional.
     } catch (e, st) {
       CrashLog.recordError('recent departures', e, st);
       return null;
     }
   }
 
-  /// Community report vote. Returns 'accepted', 'limited' (daily cap reached), 'slow_down' (per-IP rate limit; try again
-  /// in about a minute) or null (offline / failed / rejected). Nothing is ever retried automatically.
+  static const Set<int> _any2xx = {200, 201, 202, 204};
+
+  /// Community report vote. Returns 'accepted', 'limited' (daily cap reached; no request is sent again until the next UTC day,
+  /// even after a restart), 'slow_down' (per-IP rate limit; try again in about a minute) or null (offline / failed / rejected).
+  /// Nothing is ever retried automatically.
   Future<String?> postReport(String segmentId, String kind, String installId) async {
+    await _loadCaps();
+    if (_dailyBlocked('reports')) return 'limited';
     if (blockedFor('reports') > Duration.zero) return 'slow_down';
     try {
       final r = await _http
           .post(_u('/v1/reports'),
               headers: {'content-type': 'application/json'}, body: jsonEncode({'segment_id': segmentId, 'kind': kind, 'reporter': installId}))
           .timeout(const Duration(seconds: 6));
-      if (r.statusCode == 429) {
-        if (_isDaily(r.body)) return 'limited';
-        _blockedUntil['reports'] = _now().add(parseRetryAfter(r.headers, r.body));
-        return 'slow_down';
-      }
-      return r.statusCode == 202 ? 'accepted' : null; // any other 4xx/5xx: permanent for this tap, no retry
+      _check(r.statusCode, r.headers, r.body, 'reports', ok: const {202});
+      return 'accepted';
+    } on RateLimitedException catch (e) {
+      return e.daily ? 'limited' : 'slow_down';
     } catch (e, st) {
-      CrashLog.recordError('community report', e, st); // the inspector shows "Could not send. Check your connection."
+      CrashLog.recordError('community report', e, st); // the inspector shows "Could not send. Check your connection."; other 4xx/5xx are permanent for this tap
       return null;
     }
   }
 
   /// Confirmed community reports (kind, count) for a segment; empty when offline or rate limited.
   Future<List<CommunityReport>> reportsFor(String segmentId) async {
+    await _loadCaps();
     if (blockedFor('reports') > Duration.zero) return const [];
     try {
       final r = await _http.get(_u('/v1/reports', {'segment_id': segmentId})).timeout(const Duration(seconds: 4));
-      if (r.statusCode == 429) _blockedUntil['reports'] = _now().add(parseRetryAfter(r.headers, r.body));
-      if (r.statusCode != 200) return const [];
+      _check(r.statusCode, r.headers, r.body, 'reports');
       final j = jsonDecode(r.body) as Map;
       return [for (final c in (j['confirmed'] as List)) CommunityReport((c as Map)['kind'] as String, (c['count'] as num).toInt())];
+    } on RateLimitedException {
+      return const []; // silent-ok: _check recorded the block; community reports are optional.
     } catch (e, st) {
       CrashLog.recordError('community reports', e, st);
       return const [];

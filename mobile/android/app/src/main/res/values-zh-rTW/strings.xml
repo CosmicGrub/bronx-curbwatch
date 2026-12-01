@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bronx CurbWatch</string>
+    <string name="widget_description">顯示您的停車位置，並即時倒數到您必須移車的時間。</string>
+</resources>

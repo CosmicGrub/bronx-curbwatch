@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">Bronx CurbWatch</string>
     <string name="widget_description">Shows where you parked and a live countdown to when you must move your car.</string>
 </resources>

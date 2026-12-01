@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../core/engine/rule_evaluator.dart';
 import '../../core/models/override_state.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/l10n/curb_l10n.dart';
+import '../settings/language_picker.dart';
 
 /// Plain-language summary of a [CurbVerdict]: one big answer and one reason line.
 ///
@@ -25,9 +27,9 @@ class VerdictSummary {
   factory VerdictSummary.from(CurbVerdict v, {DateTime? nowWall}) {
     final now = nowWall ?? NycClock.nowWall();
     final answer = switch (v.verdict) {
-      Verdict.forbidden => 'No',
-      Verdict.allowed => 'Yes',
-      Verdict.restricted => v.moveBy != null ? 'Until ${formatTime(v.moveBy!, now)}' : 'Yes, with limits',
+      Verdict.forbidden => CurbL10n.t.verdictAnswerNo,
+      Verdict.allowed => CurbL10n.t.verdictAnswerYes,
+      Verdict.restricted => v.moveBy != null ? CurbL10n.t.verdictAnswerUntil(formatTime(v.moveBy!, now)) : CurbL10n.t.verdictAnswerYesLimits,
     };
     return VerdictSummary(verdict: v.verdict, answer: answer, reason: reasonFor(v));
   }
@@ -36,7 +38,7 @@ class VerdictSummary {
   static String formatTime(DateTime t, DateTime now) {
     final base = DisplayFormat.clock(t);
     final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
-    return sameDay ? base : '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1]} $base';
+    return sameDay ? base : CurbL10n.t.whenWeekdayTime(CurbL10n.weekdayShort(t.weekday), base);
   }
 
   /// One sentence: the governing finding's title plus the first sentence of its detail (sign quotes dropped).
@@ -45,12 +47,12 @@ class VerdictSummary {
     if (g == null) return v.headline;
     final title = g.title.trim();
     var detail = g.detail.split('"').first.trim(); // the quoted raw sign text is shown further down
-    final stop = RegExp(r'[.!?](\s|$)').firstMatch(detail);
+    final stop = RegExp(r'[.!?。！？](\s|$)|[。！？]').firstMatch(detail);
     if (stop != null) detail = detail.substring(0, stop.start + 1);
     detail = detail.trim();
-    final dl = detail.toLowerCase().replaceAll(RegExp(r'[.!?]$'), ''), tl = title.toLowerCase();
+    final dl = detail.toLowerCase().replaceAll(RegExp(r'[.!?。！？]$'), ''), tl = title.toLowerCase();
     var out = detail.isEmpty || dl.contains(tl) || tl.contains(dl) ? (detail.length > title.length ? detail : title) : '$title. $detail';
-    if (!RegExp(r'[.!?]$').hasMatch(out)) out = '$out.';
+    if (!RegExp(r'[.!?。！？]$').hasMatch(out)) out = CurbL10n.isTranslated && CurbL10n.current.tag.startsWith('zh') ? '$out。' : '$out.';
     return out.length <= maxReasonChars ? out : '${out.substring(0, maxReasonChars - 1).trimRight()}…';
   }
 }
@@ -72,7 +74,7 @@ class VerdictHero extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       container: true,
-      label: 'Can I park here? ${s.answer}. ${CurbColors.labelForVerdict(s.verdict)}. Why: ${s.reason}${notes.isEmpty ? '' : ' ${notes.join('. ')}.'}',
+      label: '${CurbL10n.t.verdictQuestion} ${s.answer}. ${CurbColors.labelForVerdict(s.verdict)}. ${CurbL10n.t.verdictWhyLabel} ${s.reason}${notes.isEmpty ? '' : ' ${notes.join('. ')}.'}',
       excludeSemantics: true,
       child: Container(
         key: const ValueKey('verdict-hero'),
@@ -83,20 +85,21 @@ class VerdictHero extends StatelessWidget {
           Row(children: [
             Icon(CurbColors.iconForVerdict(s.verdict), color: text, size: 20),
             const SizedBox(width: 6),
-            Expanded(child: Text('Can I park here?  ·  ${CurbColors.labelForVerdict(s.verdict)}', style: theme.textTheme.labelLarge?.copyWith(color: text, fontWeight: FontWeight.w700))),
+            Expanded(child: Text(CurbL10n.t.verdictHeroHeading(CurbColors.labelForVerdict(s.verdict)), style: theme.textTheme.labelLarge?.copyWith(color: text, fontWeight: FontWeight.w700))),
           ]),
           const SizedBox(height: 4),
           Text(s.answer, key: const ValueKey('verdict-answer'), style: TextStyle(color: text, fontSize: 44, height: 1.1, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           Text.rich(
             TextSpan(children: [
-              const TextSpan(text: 'Why: ', style: TextStyle(fontWeight: FontWeight.w700)),
+              TextSpan(text: '${CurbL10n.t.verdictWhyLabel} ', style: const TextStyle(fontWeight: FontWeight.w700)),
               TextSpan(text: s.reason),
             ]),
             key: const ValueKey('verdict-why'),
             style: theme.textTheme.bodyLarge,
           ),
           for (final n in notes) Padding(padding: const EdgeInsets.only(top: 4), child: Text(n, style: theme.textTheme.bodyMedium)),
+          EnglishGovernsNote(),
         ]),
       ),
     );

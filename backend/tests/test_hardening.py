@@ -50,6 +50,7 @@ def test_classify():
     assert classify("POST", "/v1/pulse/departures") == "pulse"
     assert classify("POST", "/v1/reports/") == "reports"
     assert classify("POST", "/v1/other") == "post"
+    assert classify("GET", "/readyz") == "ready" and classify("HEAD", "/readyz/") == "ready"
 
 
 def test_token_bucket_burst_refill_and_isolation():
@@ -208,8 +209,16 @@ def test_security_headers_and_hsts(tmp_path):
         assert "strict-transport-security" not in c.get("/v1/ping", headers={"x-forwarded-proto": "https"}).headers
 
 
+def _db(tmp_path):
+    con = sqlite3.connect(tmp_path / "p.db")
+    con.execute("CREATE TABLE t(x)")
+    con.commit()
+    con.close()
+
+
 def test_readyz(tmp_path):
-    app = make_app(tmp_path, rate_limit_enabled=False)
+    _db(tmp_path)
+    app = make_app(tmp_path, rate_limit_enabled=False, readyz_cache_seconds=0)
     with TestClient(app) as c:
         r = c.get("/readyz")
         assert r.status_code == 503 and r.json()["checks"]["packs_present"]["detail"] == "missing: B"
@@ -218,21 +227,61 @@ def test_readyz(tmp_path):
         r = c.get("/readyz")
         assert r.status_code == 200 and r.json()["status"] == "ready"
         assert str(tmp_path) not in r.text                           # no filesystem paths leaked
-        # DB lock held by another writer -> not ready
-        con = sqlite3.connect(tmp_path / "p.db", timeout=0.1)
-        con.execute("BEGIN IMMEDIATE")
+
+
+def test_readyz_takes_no_write_lock(tmp_path):
+    """Regression: the old probe ran BEGIN IMMEDIATE, so it contended with (and was blocked by) real writers."""
+    _db(tmp_path)
+    (tmp_path / "bronx_curbs_seed.db").write_bytes(b"x")
+    app = make_app(tmp_path, rate_limit_enabled=False, readyz_cache_seconds=0)
+    with TestClient(app) as c:
+        writer = sqlite3.connect(tmp_path / "p.db", timeout=0.1)
+        writer.execute("BEGIN IMMEDIATE")                            # a writer holds the lock for the whole check
         try:
             r = c.get("/readyz")
-            assert r.status_code == 503 and r.json()["checks"]["db_writable"]["ok"] is False
+            assert r.status_code == 200 and r.json()["checks"]["db_writable"]["ok"] is True
         finally:
-            con.rollback()
-            con.close()
+            writer.rollback()
+            writer.close()
+        # and the probe leaves no lock behind: a writer can still get the lock right after
+        w2 = sqlite3.connect(tmp_path / "p.db", timeout=0.1)
+        w2.execute("BEGIN IMMEDIATE")
+        w2.rollback()
+        w2.close()
+
+
+def test_readyz_not_ready_when_db_missing_or_unreadable(tmp_path):
+    ok, detail = hardening.check_db_writable(tmp_path / "nope.db")
+    assert (ok, detail) == (False, "missing")
+    bad = tmp_path / "bad.db"
+    bad.write_bytes(b"this is not sqlite" * 50)
+    ok, detail = hardening.check_db_writable(bad)
+    assert not ok and detail == "DatabaseError"
+
+
+def test_readyz_cached_and_rate_limited(tmp_path, monkeypatch):
+    _db(tmp_path)
+    (tmp_path / "bronx_curbs_seed.db").write_bytes(b"x")
+    calls = []
+    real = hardening.check_db_writable
+    monkeypatch.setattr(hardening, "check_db_writable", lambda p: (calls.append(1), real(p))[1])
+    clk = FakeClock()
+    app = make_app(tmp_path, clock=clk, readyz_cache_seconds=5,
+                   limits={"get": (0, 0), "ready": (60, 3)})
+    with TestClient(app) as c:
+        assert [c.get("/readyz").status_code for _ in range(3)] == [200, 200, 200]
+        assert len(calls) == 1                                        # 3 calls inside the TTL -> one real check
+        r = c.get("/readyz")                                          # burst of 3 is spent: now throttled
+        assert r.status_code == 429 and "retry-after" in r.headers
+        clk.t += 6                                                    # TTL over (and a token has refilled)
+        assert c.get("/readyz").status_code == 200 and len(calls) == 2
+        assert c.get("/healthz").status_code == 200                   # liveness stays exempt
 
 
 def test_readyz_db_unwritable(tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    ok, detail = hardening.check_db_writable(blocker / "sub" / "p.db")   # parent is a file -> cannot create
+    ok, detail = hardening.check_db_writable(blocker / "sub" / "p.db")   # parent is a file -> not usable
     assert not ok and detail
 
 

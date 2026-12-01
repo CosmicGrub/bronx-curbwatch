@@ -49,34 +49,77 @@ class CrashLog {
     unawaited(record(kind, safeErrorText(error), stack));
   }
 
-  static Future<void> record(String kind, String message, StackTrace? stack) async {
+  /// Tail of the single-flight write queue. Every write is chained behind the previous one, so concurrent callers
+  /// (map redraw, API catch blocks, speed feed) can never interleave or drop entries.
+  static Future<void> _queue = Future<void>.value();
+
+  /// Longest single entry kept (chars). Longer messages/stacks are cut so one runaway error cannot flush the log.
+  static const _maxEntryChars = 8 * 1024;
+
+  static Future<void> record(String kind, String message, StackTrace? stack) {
+    // Defence in depth: every message and stack is scrubbed of URLs / query strings (plates travel in query strings).
+    var entry = '[${DateTime.now().toUtc().toIso8601String()}] $kind: ${scrubSensitive(message)}\n${scrubSensitive('${stack ?? ''}')}\n';
+    if (entry.length > _maxEntryChars) entry = '${_safeCut(entry, _maxEntryChars)}...(cut)\n';
+    entry += '---\n';
+    final next = _queue.then((_) => _append(entry));
+    _queue = next; // _append never throws, so the chain never breaks
+    return next;
+  }
+
+  /// Cut at [max] chars without splitting a UTF-16 surrogate pair.
+  static String _safeCut(String s, int max) {
+    var end = max;
+    if (end > 0 && end < s.length && (s.codeUnitAt(end - 1) & 0xFC00) == 0xD800) end--;
+    return s.substring(0, end);
+  }
+
+  static File _rotated(File f) => File('${f.path}.1');
+
+  static Future<void> _append(String entry) async {
     try {
       final f = await _f();
-      // Defence in depth: every message and stack is scrubbed of URLs / query strings (plates travel in query strings).
-      final entry = '[${DateTime.now().toUtc().toIso8601String()}] $kind: ${scrubSensitive(message)}\n${scrubSensitive('${stack ?? ''}')}\n---\n';
-      var existing = f.existsSync() ? await f.readAsString() : '';
-      existing += entry;
-      if (existing.length > _maxBytes) existing = existing.substring(existing.length - _maxBytes);
-      await f.writeAsString(existing, flush: true);
+      // Rotate on an entry boundary: once the live file reaches half the cap it becomes ".1" (replacing the older one),
+      // so total size stays <= _maxBytes and no entry is ever cut in half.
+      if (f.existsSync() && f.lengthSync() >= _maxBytes ~/ 2) {
+        final old = _rotated(f);
+        if (old.existsSync()) old.deleteSync();
+        f.renameSync(old.path);
+      }
+      await f.writeAsString(entry, mode: FileMode.append, flush: true);
     } catch (_) {
       // silent-ok: the logger cannot report its own failure (disk full, no plugin in a background isolate); the original error still surfaces via debugPrint/FlutterError.
     }
   }
 
+  /// Completes when every write queued so far has finished (tests, [read], [share]).
+  static Future<void> flush() => _queue;
+
   static Future<String> read() async {
+    await _queue;
     final f = await _f();
-    return f.existsSync() ? f.readAsString() : '';
+    final old = _rotated(f);
+    final head = old.existsSync() ? await old.readAsString() : '';
+    final tail = f.existsSync() ? await f.readAsString() : '';
+    return head + tail;
   }
 
   static Future<void> clear() async {
+    await _queue;
     final f = await _f();
     if (f.existsSync()) await f.delete();
+    final old = _rotated(f);
+    if (old.existsSync()) await old.delete();
+    final shared = File('${f.path}.share.txt');
+    if (shared.existsSync()) await shared.delete();
   }
 
   static Future<bool> share() async {
+    final text = await read();
+    if (text.isEmpty) return false;
     final f = await _f();
-    if (!f.existsSync()) return false;
-    await Share.shareXFiles([XFile(f.path, mimeType: 'text/plain')], subject: 'Bronx CurbWatch diagnostics');
+    final out = File('${f.path}.share.txt');
+    await out.writeAsString(text, flush: true);
+    await Share.shareXFiles([XFile(out.path, mimeType: 'text/plain')], subject: 'Bronx CurbWatch diagnostics');
     return true;
   }
 }

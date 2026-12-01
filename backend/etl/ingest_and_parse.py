@@ -329,7 +329,13 @@ def _permit_exempt(t: str) -> list[str]:
 _HMP_RE = re.compile(r"\b(\d+(?:/\d+)?)\s*HMP\b")
 _SUPERSEDES_RE = re.compile(r"\(\s*SUPERSED\w*[^)]*\)")
 _RESERVED_RE = re.compile(
-    r"\bAVO\b|AUTHORIZED VEHICLES? ONLY|AMBULANCE ONLY|AMBULETTE ONLY|DOCTOR LICENSE PLATES? ONLY")
+    r"\bAVO\b|AUTHORIZED VEHICLES? ONLY|AMBULANCE ONLY|AMBULETTE ONLY|DOCTOR LICENSE PLATES? ONLY|"
+    r"NYS ROAD TEST ONLY|AMBULETTE\s*&\s*ACCESS-A-RIDE ONLY|\bNYP LICENSE PLATES? ONLY")
+# A reservation limited to some months ("FARMERS MARKET ONLY JUNE 1 - NOV 30 ...") cannot be stored: the pack has day and
+# time-of-day windows but no calendar months, so such a sign is left unparsed and flagged "verify on sign" (sign_classes.py).
+_MONTH_RE = re.compile(
+    r"\b(JAN(UARY)?|FEB(RUARY)?|MARCH?|APRIL?|MAY|JUNE?|JULY?|AUG(UST)?|SEPT?(EMBER)?|OCT(OBER)?|NOV(EMBER)?|DEC(EMBER)?)\b")
+_FARMERS_RE = re.compile(r"FARMERS MARKET ONLY")
 
 
 def _normalise_sign(text: str) -> str:
@@ -384,6 +390,10 @@ def parse_sign_rules(text: str) -> list[ParsedRule]:
     is_paid = bool(re.search(r"METER|MUNI|\$|PAY (AT|BY)|PARKNYC|\bHMP\b", t))
     school = bool(re.search(r"SCHOOL DAYS?|SCHOOL HOLIDAYS?", t))
     reserved = bool(_RESERVED_RE.search(t))
+    if _FARMERS_RE.search(t):
+        if _MONTH_RE.search(t):
+            return []  # seasonal reservation: not representable, flagged by sign_classes.classify_sign
+        reserved = True
     exempt = _permit_exempt(t)
     if re.search(r"\bAVO\b|AUTHORIZED VEHICLES? ONLY", t) and "clergyPressOfficial" not in exempt:
         exempt.append("clergyPressOfficial")
@@ -532,6 +542,10 @@ def in_bbox(lat: float, lng: float, bbox: tuple[float, float, float, float]) -> 
 # Fetching
 # --------------------------------------------------------------------------------------
 
+class TruncatedFetchError(RuntimeError):
+    """A Socrata query still had more rows when the max_rows ceiling was reached. Shipping that would be silent data loss."""
+
+
 class Fetcher:
     def __init__(self, app_token: Optional[str], page_size: int = 50_000, max_rows: int = 600_000):
         import httpx  # local import so unit tests of the parser do not need httpx
@@ -562,16 +576,19 @@ class Fetcher:
     def fetch(self, url: str, where: Optional[str] = None) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         offset = 0
-        while offset < self.max_rows:
+        while True:
+            if offset >= self.max_rows:
+                # The last page was full and we are at the ceiling: more rows may exist. Fail instead of returning a prefix.
+                raise TruncatedFetchError(
+                    f"{url}: reached max_rows={self.max_rows:,} with more data available; raise max_rows or narrow the query")
             params: dict[str, Any] = {"$limit": self.page_size, "$offset": offset, "$order": ":id"}
             if where:
                 params["$where"] = where
             page = self._get(url, params)
             rows.extend(page)
             if len(page) < self.page_size:
-                break
+                return rows
             offset += self.page_size
-        return rows
 
     def fetch_borough(self, dataset: str, boro: str, where_templates: list[str]) -> list[dict[str, Any]]:
         """Try borough-filtered queries first; fall back to everything + client-side bbox filtering."""
@@ -582,7 +599,7 @@ class Fetcher:
                 rows = self.fetch(url, tpl.format(aliases=aliases))
                 if rows:
                     return rows
-            except ValueError:
+            except ValueError:      # a rejected filter (HTTP 400): try the next template. TruncatedFetchError is NOT caught.
                 continue
         return self.fetch(url, None)
 

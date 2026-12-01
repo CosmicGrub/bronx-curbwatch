@@ -4,6 +4,13 @@
 # Usage: tools/release_git.sh            dry run (default): prints every commit, its files and the secret scan
 #        tools/release_git.sh --dry-run  same
 #        tools/release_git.sh --apply    create the commits locally (still never pushes)
+#        tools/release_git.sh --apply --only docs,l10n   commit only those areas (small, per-area commits as work lands: run it
+#                                 after each team is gated instead of once at the end). Other areas stay uncommitted.
+#        tools/release_git.sh --groups   list the area names
+#
+# Environment: CURBWATCH_SESSION_URL (Claude-Session trailer; default = the 2026-12-01 session, set it for any other session),
+#              CURBWATCH_COAUTHOR (Co-Authored-By trailer value). Commit times are the REAL clock: nothing is back-dated or forged;
+#              between commits the script waits until the clock has moved on by 1 s, so no two commits share a timestamp.
 #
 # How it works: every changed, deleted or untracked (non-ignored) file is assigned to EXACTLY ONE commit group by the
 # path rules in group_of() below (first matching rule wins, a catch-all is last), so no file can be left behind and no
@@ -14,15 +21,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODE=dry
-case "${1:-}" in
-  "" | --dry-run) MODE=dry ;;
-  --apply) MODE=apply ;;
-  *) echo "usage: $0 [--dry-run|--apply]" >&2; exit 2 ;;
-esac
+MODE=dry; ONLY=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) MODE=dry ;;
+    --apply) MODE=apply ;;
+    --only) ONLY="${2:?--only needs a comma-separated area list}"; shift ;;
+    --groups) MODE=groups ;;
+    *) echo "usage: $0 [--dry-run|--apply] [--only area[,area...]] | --groups" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 GIT=(git -c user.name='Claude' -c user.email='noreply@anthropic.com')
-TRAILERS=$'Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01DR4oXHWYpaurgY82VAqBBk'
+# Trailers come from the environment so a new session never silently reuses an old session id. The fallbacks are the values
+# of the 2026-12-01 session that produced 0.6.0.
+SESSION_URL="${CURBWATCH_SESSION_URL:-https://claude.ai/code/session_01DR4oXHWYpaurgY82VAqBBk}"
+COAUTHOR="${CURBWATCH_COAUTHOR:-Claude Sonnet 5.5 <noreply@anthropic.com>}"
+[[ -n "${CURBWATCH_SESSION_URL:-}" ]] || echo "note: CURBWATCH_SESSION_URL not set; using the 2026-12-01 session trailer" >&2
+TRAILERS=$'Co-Authored-By: '"$COAUTHOR"$'\nClaude-Session: '"$SESSION_URL"
 
 SECRET_PATHS='(^|/)(key\.properties|local\.properties|.*\.jks|.*\.keystore|.*\.pem|.*\.p12|\.env(\..*)?|google-services\.json|id_rsa.*)$'
 SECRET_CONTENT='(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|xox[bp]-[A-Za-z0-9-]{10,}|(store|key)Password[[:space:]]*=[[:space:]]*[^[:space:]]+)'
@@ -108,6 +125,14 @@ declare -A MSG=(
 )
 
 # ---------------------------------------------------------------------------------------------------------------------
+if [[ "$MODE" = groups ]]; then printf '%s\n' "${GROUP_ORDER[@]}"; exit 0; fi
+if [[ -n "$ONLY" ]]; then
+  for g in ${ONLY//,/ }; do
+    [[ " ${GROUP_ORDER[*]} " == *" $g "* ]] || { echo "unknown area '$g' (see --groups)" >&2; exit 2; }
+  done
+fi
+selected() { [[ -z "$ONLY" ]] || [[ ",$ONLY," == *",$1,"* ]]; }
+
 # Hard stop if a secret-like file is somehow TRACKED.
 if git ls-files | grep -Eq "$SECRET_PATHS"; then echo "REFUSING: a secret-like file is TRACKED:"; git ls-files | grep -E "$SECRET_PATHS"; exit 1; fi
 
@@ -148,6 +173,7 @@ check_staged() {
 commit_group() {
   local g="$1" list="${BY_GROUP[$1]}"
   [[ -n "$list" ]] || return 0
+  selected "$g" || return 0
   local paths=(); mapfile -t paths <<<"${list%$'\n'}"
   if [ "$MODE" = dry ]; then
     echo "--- commit [$g] (${#paths[@]} files): ${MSG[$g]}"
@@ -157,8 +183,10 @@ commit_group() {
   git add -A -- "${paths[@]}"
   if git diff --cached --quiet; then echo "nothing to commit: ${MSG[$g]}"; return 0; fi
   check_staged
+  local before; before=$(date +%s)
   "${GIT[@]}" commit -q -m "${MSG[$g]}" -m "$TRAILERS"
   echo "committed [$g]: ${MSG[$g]}"
+  while [[ $(date +%s) -le $before ]]; do sleep 0.2; done   # real clock only: next commit gets a later second, nothing is forged
 }
 
 echo "Bronx CurbWatch release commit plan (${#FILES[@]} files, mode: $MODE)"
@@ -169,7 +197,7 @@ echo "Summary (files per commit):"
 total=0
 for g in "${GROUP_ORDER[@]}"; do
   n=$(grep -c . <<<"${BY_GROUP[$g]}" || true); total=$((total+n))
-  [[ "$n" -gt 0 ]] && printf '  %-10s %4d\n' "$g" "$n"
+  [[ "$n" -gt 0 ]] && printf '  %-10s %4d%s\n' "$g" "$n" "$(selected "$g" || echo '  (not selected)')"
 done
 printf '  %-10s %4d  (of %d candidate files)\n' "TOTAL" "$total" "${#FILES[@]}"
 [[ "$total" -eq "${#FILES[@]}" ]] || { echo "internal error: assignment count mismatch" >&2; exit 1; }

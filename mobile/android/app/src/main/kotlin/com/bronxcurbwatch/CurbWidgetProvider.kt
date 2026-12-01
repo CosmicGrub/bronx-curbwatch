@@ -1,5 +1,6 @@
 package com.bronxcurbwatch
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -22,6 +23,14 @@ class CurbWidgetProvider : AppWidgetProvider() {
         ids.forEach { manager.updateAppWidget(it, render(context)) }
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_EXPIRE) {
+            AutomotiveState.init(context)
+            refresh(context)
+        }
+    }
+
     companion object {
         fun refresh(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
@@ -31,6 +40,8 @@ class CurbWidgetProvider : AppWidgetProvider() {
             ids.forEach { mgr.updateAppWidget(it, views) }
         }
 
+        const val ACTION_EXPIRE = "com.bronxcurbwatch.WIDGET_EXPIRE"
+
         private fun render(context: Context): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.widget_curb)
             val s = AutomotiveState.session
@@ -39,27 +50,33 @@ class CurbWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             v.setOnClickPendingIntent(R.id.widget_root, open)
-            if (s == null) {
-                v.setTextViewText(R.id.widget_title, "Bronx CurbWatch")
-                v.setTextViewText(R.id.widget_status, "No car parked. Tap to open.")
+            val now = System.currentTimeMillis()
+            val m = if (s == null) WidgetModel.idle()
+            else WidgetModel.of(s.title, s.sideName, s.statusLine, s.expiresAtMs, now)
+            v.setTextViewText(R.id.widget_title, m.title)
+            v.setTextViewText(R.id.widget_status, m.status)
+            val left = m.countdownMs
+            if (left == null) {
                 v.setViewVisibility(R.id.widget_countdown, View.GONE)
-                return v
-            }
-            v.setTextViewText(R.id.widget_title, "Parked: ${s.title}")
-            v.setTextViewText(R.id.widget_status, "${s.sideName} curb. ${s.statusLine}")
-            val exp = s.expiresAtMs
-            val left = if (exp == null) null else exp - System.currentTimeMillis()
-            if (left != null && left > 0) {
+            } else {
                 v.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
                 v.setChronometerCountDown(R.id.widget_countdown, true)
                 v.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + left, null, true)
-            } else if (left != null) {
-                v.setViewVisibility(R.id.widget_countdown, View.GONE)
-                v.setTextViewText(R.id.widget_status, "Move now. ${s.statusLine}")
-            } else {
-                v.setViewVisibility(R.id.widget_countdown, View.GONE)
             }
+            scheduleExpiry(context, m.refreshAtMs)
             return v
+        }
+
+        /** Redraw once when the countdown ends (inexact alarm: needs no permission, may be late in Doze). */
+        private fun scheduleExpiry(context: Context, atMs: Long?) {
+            runCatching {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val pi = PendingIntent.getBroadcast(
+                    context, 1, Intent(context, CurbWidgetProvider::class.java).setAction(ACTION_EXPIRE),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                if (atMs == null) am.cancel(pi) else am.set(AlarmManager.RTC, atMs, pi)
+            }
         }
     }
 }

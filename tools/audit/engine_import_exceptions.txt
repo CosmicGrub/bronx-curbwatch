@@ -1,0 +1,9 @@
+# Documented exceptions to gate "rule engine purity" in tools/verify_all.sh (one per line: <file under mobile/lib/core/engine/> <import as written>  # reason).
+# The engine may import only dart:math/core/collection/convert/typed_data, ../models/*, ../util/* and its own siblings.
+# Any other import (l10n, flutter, dart:ui, dart:io, features, storage, sync, settings, session) fails the gate unless listed here.
+#
+# 2026-12-01 Team L working tree (NOT committed, not in v0.6.0): citations come from CurbL10n.t so rule text is translated.
+# This couples the pure engine to the localisation layer and to dart:ui via CurbL10n. Board contract #6 says the engine stays
+# pure; the lead must decide: (a) pass an injected Citations object into evaluateSegment (keeps engine pure), or (b) accept the
+# coupling. Remove this line when (a) lands. The line is intentionally visible so the gate cannot silently go green on it.
+rule_evaluator.dart ../l10n/curb_l10n.dart

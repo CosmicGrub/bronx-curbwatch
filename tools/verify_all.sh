@@ -1,12 +1,25 @@
 #!/usr/bin/env bash
-# Team H gate runner. Usage: tools/verify_all.sh [--quick]   (--quick skips analyze/test/pytest, runs static gates only, ~2 s)
+# Team H gate runner. Usage: tools/verify_all.sh [--quick|--ci]
+#   --quick  skips analyze/test/pytest, runs the static gates only (~2 s)
+#   --ci     = --quick, for the `gates` job in .github/workflows/build.yml (analyze/test run in their own CI jobs); requires a
+#            full clone (fetch-depth: 0) so the history secret scan sees every commit
 # No network except `flutter pub get` when .dart_tool is missing. Exit non-zero on any FAIL.
+# SDK locations are overridable so the same script runs on a CI runner: FLUTTER_HOME (default /opt/sdk/flutter, used only if
+# the directory exists), PUB_CACHE (default /opt/sdk/pubcache if it exists), ANDROID_HOME (default /opt/android/sdk if it exists).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-export PATH="/opt/sdk/flutter/bin:$PATH" PUB_CACHE="${PUB_CACHE:-/opt/sdk/pubcache}" ANDROID_HOME="${ANDROID_HOME:-/opt/android/sdk}"
-QUICK=0; [[ "${1:-}" == "--quick" ]] && QUICK=1
+[[ -d "${FLUTTER_HOME:-/opt/sdk/flutter}/bin" ]] && export PATH="${FLUTTER_HOME:-/opt/sdk/flutter}/bin:$PATH"
+[[ -z "${PUB_CACHE:-}" && -d /opt/sdk/pubcache ]] && export PUB_CACHE=/opt/sdk/pubcache
+[[ -z "${ANDROID_HOME:-}" && -d /opt/android/sdk ]] && export ANDROID_HOME=/opt/android/sdk
+QUICK=0; CI_MODE=0
+case "${1:-}" in
+  "") ;;
+  --quick) QUICK=1 ;;
+  --ci) QUICK=1; CI_MODE=1 ;;
+  *) echo "usage: $0 [--quick|--ci]" >&2; exit 2 ;;
+esac
 FAILS=0; SUMMARY=()
 pass() { echo "PASS  $1${2:+  ($2)}"; SUMMARY+=("PASS $1 ${2:-}"); }
 fail() { echo "FAIL  $1${2:+  ($2)}"; SUMMARY+=("FAIL $1 ${2:-}"); FAILS=$((FAILS+1)); }
@@ -175,9 +188,26 @@ done
 for need in MASTERFILE.md CHANGELOG.md curbwatch-architecture.svg; do [[ -f docs/$need ]] || docs_bad+="missing docs/$need"$'\n'; done
 dups=$(find . \( -path ./.git -o -name .dart_tool -o -name build -o -name node_modules \) -prune -o -type f \( -iname 'masterfile*' -o -iname 'changelog*' -o -iname 'curbwatch-architecture*' \) -print | grep -vE '^\./docs/' || true)
 [[ -n "$dups" ]] && docs_bad+="duplicate canonical doc outside docs/: $dups"$'\n'
-for pair in MASTERFILE CHANGELOG; do [[ docs/$pair.pdf -nt docs/$pair.md || docs/$pair.pdf -ef docs/$pair.md ]] || docs_bad+="docs/$pair.pdf is older than $pair.md (regenerate)"$'\n'; done
+# PDF freshness is checked by CONTENT, not mtime (git checkout resets mtimes): every PDF ends with a visible stamp line carrying src:<sha256 prefix of the
+# exact .md> (tools/audit/build_docs_pdf.sh stamps it), and its text must contain the pubspec version.
+pubv=$(grep -E '^version:' mobile/pubspec.yaml | head -1 | sed -E 's/version:\s*//; s/\+.*//' | tr -d ' ')
+if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null; then docs_bad+="pdfinfo/pdftotext missing (apt install poppler-utils): cannot verify PDF content"$'\n'
+else
+  for pair in MASTERFILE CHANGELOG; do
+    pdf=docs/$pair.pdf; md=docs/$pair.md
+    [[ -f $pdf ]] || { docs_bad+="missing $pdf"$'\n'; continue; }
+    want=$(sha256sum "$md" | cut -c1-12)
+    txt=$(pdftotext "$pdf" - 2>/dev/null | tr -s '[:space:]' ' ' || true)
+    got=$(grep -oE 'src:[0-9a-f]{12}' <<<"$txt" | head -1 | cut -d: -f2 || true)
+    [[ "$got" == "$want" ]] || docs_bad+="$pdf was not built from the current $pair.md (pdf src:${got:-none}, md src:$want): run tools/audit/build_docs_pdf.sh"$'\n'
+    grep -qF "$pubv" <<<"$txt" || docs_bad+="$pdf text does not contain pubspec version $pubv"$'\n'
+  done
+fi
+# no unfinished-text markers in the canonical docs (BOARD gate "no placeholders" was prose until now)
+ph=$(grep -nEi '_placeholder|lead to fill|\bTBD\b|\bTODO\b|\bFIXME\b|XXX' docs/MASTERFILE.md docs/CHANGELOG.md README.md 2>/dev/null | grep -viE 'grep|gate' | head -5 || true)
+[[ -n "$ph" ]] && docs_bad+="placeholder text in docs:"$'\n'"$ph"$'\n'
 shopt -u nullglob
-if [[ -z "$docs_bad" ]]; then pass "canonical docs" "MASTERFILE, CHANGELOG, architecture svg (+ pdfs current)"; else fail "canonical docs"; echo "$docs_bad" | show 8; fi
+if [[ -z "$docs_bad" ]]; then pass "canonical docs" "MASTERFILE, CHANGELOG, architecture svg; PDFs built from current .md (content hash) and carry version $pubv; no placeholders"; else fail "canonical docs"; echo "$docs_bad" | show 8; fi
 
 # ---------------------------------------------------------------- 9. nothing sensitive staged / tracked / build outputs
 trk=$(git ls-files | grep -E '(^|/)(key\.properties|local\.properties|\.env)$|\.jks$|\.keystore$|(^|/)build/|\.dart_tool/|gradle-wrapper\.jar$|\.apk$|\.aab$|__pycache__|\.sqlite$' | grep -v '^mobile/assets/db/' || true)
@@ -196,13 +226,19 @@ grep -q 'GradleException' "$g" || sg+="no abort when release signing is missing;
 grep -q 'verify_apk.sh' .github/workflows/build.yml || sg+="CI does not verify the pinned certificate; "
 if [[ -z "$sg" ]]; then pass "release signing fails closed" "no silent debug fallback; pinned cert verified in CI"; else fail "release signing guard" "$sg"; fi
 
-# ---------------------------------------------------------------- 10. pubspec version vs CHANGELOG top entry
+# ---------------------------------------------------------------- 10. version agreement: pubspec == CHANGELOG top == kAppVersionName == Masterfile header
+# (v0.6.0 shipped with About saying 0.5.0 because only pubspec was bumped; there is no "unreleased" exemption any more)
 pv=$(grep -E '^version:' mobile/pubspec.yaml | head -1 | sed -E 's/version:\s*//; s/\+.*//' | tr -d ' ')
 ct=$(grep -m1 -E '^## ' docs/CHANGELOG.md || true)
 cv=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$ct" | head -1)
-if [[ "$pv" == "$cv" ]]; then pass "pubspec vs CHANGELOG version" "$pv"
-elif grep -qiE 'unreleased|in progress' <<<"$ct"; then pass "pubspec vs CHANGELOG version" "pubspec $pv, CHANGELOG top '$ct' (unreleased: bump pubspec to $cv at release)"; SUMMARY+=("NOTE version bump pending")
-else fail "pubspec vs CHANGELOG version" "pubspec=$pv changelog_top=$cv"; fi
+kv=$(grep -E "^const String kAppVersionName *=" mobile/lib/features/settings/settings_registry.dart | grep -oE "'[0-9]+\.[0-9]+\.[0-9]+'" | tr -d "'" || true)
+mv=$(grep -m1 -oE '^Version [0-9]+\.[0-9]+\.[0-9]+' docs/MASTERFILE.md | grep -oE '[0-9.]+$' || true)
+bn=$(grep -E '^version:' mobile/pubspec.yaml | head -1 | grep -oE '\+[0-9]+' | tr -d + || true)
+kb=$(grep -E "^const (int|String) kAppBuildNumber *=" mobile/lib/features/settings/settings_registry.dart | grep -oE "[0-9]+" | tail -1 || true)
+vbad=""
+[[ -n "$pv" && "$pv" == "$cv" && "$pv" == "$kv" && "$pv" == "$mv" ]] || vbad+="pubspec=$pv CHANGELOG_top=$cv kAppVersionName=$kv Masterfile_header=$mv; "
+[[ -z "$kb" || "$bn" == "$kb" ]] || vbad+="pubspec build +$bn vs kAppBuildNumber $kb; "
+if [[ -z "$vbad" ]]; then pass "version agreement" "$pv+$bn in pubspec, CHANGELOG, settings_registry, Masterfile"; else fail "version agreement" "$vbad"; fi
 
 # ---------------------------------------------------------------- 11. cross-team consistency (cheap static)
 cons=""
@@ -230,10 +266,52 @@ for cls in $(grep -oE 'com\.bronxcurbwatch\.[A-Za-z0-9_]+' mobile/android/app/pr
 # settings keys defined twice (string literal keys assigned in more than one const)
 dupkeys=$(grep -rhoE "(static const|const) +(String )?_?[A-Za-z]*[Kk]ey[A-Za-z]* *= *'[a-z_0-9]+'" mobile/lib | grep -oE "'[a-z_0-9]+'" | sort | uniq -d || true)
 [[ -n "$dupkeys" ]] && cons+="settings key literal declared more than once: $dupkeys"$'\n'
-# rule engine purity
-pure=$(grep -nE "DateTime\.now|dart:io|package:http|sqlite|sqflite|SharedPreferences|vault|Vault|File\(" mobile/lib/core/engine/rule_evaluator.dart 2>/dev/null | grep -vE '^[0-9]+:\s*//' || true)
-[[ -n "$pure" ]] && cons+="rule_evaluator.dart impure:"$'\n'"$pure"$'\n'
-if [[ -z "$cons" ]]; then pass "cross-team consistency" "channels, manifest/Kotlin/proguard names, setting keys, evaluator purity, flutter floor $floor vs CI"; else fail "cross-team consistency"; echo "$cons" | show 12; fi
+# rule engine purity: behaviour (no clock/IO/storage calls) AND imports (nothing from l10n / Flutter UI / features / storage / sync)
+pure=$(grep -nE "DateTime\.now|dart:io|package:http|sqlite|sqflite|SharedPreferences|vault|Vault|File\(" mobile/lib/core/engine/*.dart 2>/dev/null | grep -vE '^[^:]+:[0-9]+:\s*//' || true)
+[[ -n "$pure" ]] && cons+="engine impure:"$'\n'"$pure"$'\n'
+ENG_EXC="tools/audit/engine_import_exceptions.txt"; eng_exc_used=0
+for f in mobile/lib/core/engine/*.dart; do
+  while IFS= read -r imp; do
+    [[ -z "$imp" ]] && continue
+    case "$imp" in
+      dart:math|dart:core|dart:collection|dart:convert|dart:typed_data) continue ;;
+      ../models/*|../util/*|package:meta/*|package:collection/*) continue ;;
+      */*|package:*|dart:*) ;;            # anything else with a path or scheme is checked against the exception list
+      *.dart) continue ;;                 # sibling file in core/engine
+    esac
+    if [[ -f $ENG_EXC ]] && grep -vE '^\s*(#|$)' "$ENG_EXC" | sed 's/[[:space:]]*#.*//' | grep -qxF "$(basename "$f") $imp"; then eng_exc_used=$((eng_exc_used+1)); continue; fi
+    cons+="engine purity: $(basename "$f") imports '$imp' (allowed: dart:math/core/collection/convert, ../models, ../util, siblings)"$'\n'
+  done < <(grep -E "^(import|export) " "$f" | sed -E "s/^(import|export) +['\"]([^'\"]+)['\"].*/\2/")
+done
+# CI Flutter pin must be an exact x.y.z on every flutter-action use, and equal the local SDK when one is on PATH
+for wf in .github/workflows/*.yml; do
+  grep -q 'subosito/flutter-action' "$wf" || continue
+  grep -qE 'FLUTTER_VERSION: *"[0-9]+\.[0-9]+\.[0-9]+"' "$wf" || cons+="$wf uses flutter-action without an exact FLUTTER_VERSION x.y.z pin"$'\n'
+  grep -E 'flutter-version:' "$wf" | grep -vqE 'FLUTTER_VERSION|[0-9]+\.[0-9]+\.[0-9]+' && cons+="$wf has a flutter-version that is not the pinned FLUTTER_VERSION"$'\n'
+done
+pin=$(grep -hoE 'FLUTTER_VERSION: *"[0-9]+\.[0-9]+\.[0-9]+"' .github/workflows/build.yml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+if command -v flutter >/dev/null 2>&1; then
+  localv=$( (flutter --version 2>/dev/null || true) | grep -m1 -oE '^Flutter [0-9]+\.[0-9]+\.[0-9]+' | grep -oE '[0-9.]+$' || true)
+  [[ -n "$localv" && "$localv" != "$pin" ]] && cons+="local flutter $localv != CI FLUTTER_VERSION $pin"$'\n'
+fi
+# iOS: Podfile platform, project deployment target and the plugin floor (google_mlkit_commons needs 15.5) must agree
+ipod=$(grep -E "^platform :ios" mobile/ios/Podfile 2>/dev/null | grep -oE "[0-9]+(\.[0-9]+)?" | head -1 || true)
+itg=$(grep -oE "IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+" mobile/ios/Runner.xcodeproj/project.pbxproj | grep -oE "[0-9.]+$" | sort -u | tr '\n' ' ' | sed 's/ $//')
+[[ "$ipod" == "15.5" && "$itg" == "15.5" ]] || cons+="iOS target mismatch: Podfile platform='${ipod:-none}' project IPHONEOS_DEPLOYMENT_TARGET='$itg' (google_mlkit_commons needs 15.5)"$'\n'
+if [[ -z "$cons" ]]; then pass "cross-team consistency" "channels, manifest/Kotlin/proguard names, setting keys, engine purity+imports ($eng_exc_used documented exception(s)), flutter floor $floor, CI pin $pin == local, iOS 15.5"; else fail "cross-team consistency"; echo "$cons" | show 12; fi
+
+# ---------------------------------------------------------------- 12. reported counts are generated, not typed (README markers)
+# README quotes counts as <!--count:pytest-->N<!--/count--> and <!--count:dart-->N<!--/count-->. pytest is always compared (collect-only,
+# ~1 s); the Dart count is compared in full mode against the count of the run above (quick/ci modes skip it: needs a 4 min test run).
+cb=""
+rd() { grep -oE "<!--count:$1-->[0-9]+<!--/count-->" README.md | grep -oE '[0-9]+' | head -1; }
+rp=$(rd pytest); rdv=$(rd dart)
+[[ -n "$rp" && -n "$rdv" ]] || cb+="README.md lacks <!--count:pytest--> / <!--count:dart--> markers; "
+if ap=$(tools/audit/counts.sh --pytest 2>/dev/null | sed -n 's/^pytest=//p') && [[ -n "$ap" ]]; then
+  [[ "$rp" == "$ap" ]] || cb+="README pytest=$rp, measured $ap (run tools/audit/counts.sh); "
+else cb+="could not measure pytest count; "; fi
+if [[ $QUICK -eq 0 && -n "${n:-}" ]]; then [[ "$rdv" == "$n" ]] || cb+="README dart tests=$rdv, measured $n; "; fi
+if [[ -z "$cb" ]]; then pass "reported counts" "README pytest=$rp$( [[ $QUICK -eq 0 ]] && echo ", dart=$rdv matches this run" || echo ", dart=$rdv (not re-measured in quick mode)")"; else fail "reported counts" "$cb"; fi
 
 echo "------------------------------------------------------------"
 if [[ $FAILS -eq 0 ]]; then echo "RESULT: ALL GATES PASS"; else echo "RESULT: $FAILS GATE(S) FAILED"; exit 1; fi

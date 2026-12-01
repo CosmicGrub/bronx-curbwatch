@@ -262,7 +262,7 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
     e('notif.hearing', SettingsSection.notifications, 'Hearing reminders', 'Reminders the evening before and the morning of a dispute hearing.',
         (_) => sw('Hearing reminders', 'Reminders the evening before and the morning of a dispute hearing.', env.v.hearingReminders, d.hearingReminders, (s, x) => s.copyWith(hearingReminders: x)),
         ['dispute', 'court']),
-    e('notif.quiet', SettingsSection.notifications, 'Quiet hours', 'Holds back non-critical reminders (like "set your plan tonight") until quiet hours end (New York time). A reminder that would arrive too close to a move-by or deadline alert is skipped instead. Move-by and meter alerts still ring unless you switch that on below. "Park here?" prompts are not affected.',
+    e('notif.quiet', SettingsSection.notifications, 'Quiet hours', 'Holds back non-critical reminders (like "set your plan tonight") until quiet hours end (New York time). A reminder that would arrive too close to a move-by or deadline alert is skipped instead. Move-by and meter alerts still ring unless you switch that on below. "Park here?" prompts are not affected unless you switch that on below.',
         (_) => _QuietHoursSetting(env: env), ['night', 'sleep', 'do not disturb', 'silent']),
 
     // ---------------- Automation ----------------
@@ -471,7 +471,7 @@ class _QuietHoursSetting extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SwitchSetting(
         title: 'Quiet hours',
-        description: 'Holds back non-critical reminders (like "set your plan tonight") until quiet hours end (New York time). A reminder that would arrive too close to a move-by or deadline alert is skipped instead. Move-by and meter alerts still ring unless you switch that on below. "Park here?" prompts are not affected.',
+        description: 'Holds back non-critical reminders (like "set your plan tonight") until quiet hours end (New York time). A reminder that would arrive too close to a move-by or deadline alert is skipped instead. Move-by and meter alerts still ring unless you switch that on below. "Park here?" prompts are not affected unless you switch that on below.',
         value: v.quietHoursEnabled,
         defaultValue: false,
         onChanged: (x) => env.set((s) => s.copyWith(quietHoursEnabled: x)),
@@ -488,6 +488,13 @@ class _QuietHoursSetting extends StatelessWidget {
           subtitle: const Text('Not recommended: move-by and meter alerts inside quiet hours will not be shown at all, and you could get a ticket or a tow.'),
           value: v.quietAppliesToCritical,
           onChanged: (x) => env.set((s) => s.copyWith(quietAppliesToCritical: x)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Also silence "Park here?" prompts'),
+          subtitle: const Text('Motion detection keeps working, but its "Park here?" notification is not shown during quiet hours. You can still start a session from the map.'),
+          value: v.quietAppliesToPrompts,
+          onChanged: (x) => env.set((s) => s.copyWith(quietAppliesToPrompts: x)),
         ),
       ],
     ]);

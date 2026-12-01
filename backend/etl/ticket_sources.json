@@ -1,0 +1,11 @@
+{
+  "_note": "NYC Open Data 'Parking Violations Issued - Fiscal Year N' dataset ids on data.cityofnewyork.us. Fiscal year N runs July 1 of N-1 through June 30 of N. add_ticket_risk.py picks the ids from the date; when a year is missing here it asks the portal catalog, and fails loudly if that finds nothing. Add the new id here each July.",
+  "_verified": "2026-12-01 against https://data.cityofnewyork.us/api/catalog/v1 (names matched exactly)",
+  "datasets": {
+    "2023": "869v-vr48",
+    "2024": "8zf9-spf8",
+    "2025": "m5vz-tzqv",
+    "2026": "9mwx-gamw",
+    "2027": "pvqr-7yc4"
+  }
+}

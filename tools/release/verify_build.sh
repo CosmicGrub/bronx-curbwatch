@@ -22,9 +22,11 @@ abi_offset() { case "$1" in armeabi-v7a) echo 1000;; arm64-v8a) echo 2000;; x86)
 find_prev() { # abi
   [ -n "$PREV_APK" ] && { echo "$PREV_APK"; return; }
   local best="" bestvc=0 f vc
-  for f in "$PREV_DIR"/BronxCurbWatch-*.apk; do
+  # accepts the legacy flat names (BronxCurbWatch-<v>-<abi>.apk) and the 0.6.0+ release folders (<dir>/v*/bronx-curbwatch-<v>-<abi>.apk)
+  for f in "$PREV_DIR"/BronxCurbWatch-*.apk "$PREV_DIR"/v*/bronx-curbwatch-*.apk "$PREV_DIR"/bronx-curbwatch-*.apk; do
     [ -f "$f" ] || continue
     case "$f" in *PREFLIGHT*|*universal*|*fix*|*debugsigned*) continue;; esac
+    [ "$(readlink -f "$f")" = "$(readlink -f "${APK_UNDER_TEST:-/nonexistent}")" ] && continue
     local nc; nc="$("$BT/aapt2" dump badging "$f" 2>/dev/null | grep -m1 "^native-code" || true)"
     [[ "$nc" == *"'$1'"* ]] || continue
     vc="$("$BT/aapt2" dump badging "$f" 2>/dev/null | grep -m1 -o "versionCode='[0-9]*'" | tr -dc 0-9)"
@@ -38,6 +40,7 @@ echo "== verify_build: version $VERSION build $BUILD; build-tools $(basename "$B
 for APK in "${APKS[@]}"; do
   echo; echo "---- $(basename "$APK")  ($(stat -c %s "$APK") bytes)"
   [ -f "$APK" ] || { say FAIL "missing file $APK"; continue; }
+  APK_UNDER_TEST="$APK"
   BADGE="$("$BT/aapt2" dump badging "$APK" 2>/dev/null)"
   NATIVE="$(grep -m1 '^native-code' <<<"$BADGE" | grep -o "'[^']*'" | tr -d "'" | tr '\n' ' ' | sed 's/ $//')"
   if [ "$(wc -w <<<"$NATIVE")" = "1" ]; then ABI="$NATIVE"; OFF="$(abi_offset "$ABI")"; else ABI="universal"; OFF=0; fi

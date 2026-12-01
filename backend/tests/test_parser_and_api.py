@@ -112,12 +112,14 @@ def test_api_endpoints(pack, monkeypatch):
         assert r.status_code == 200 and r.content[:15] == b"SQLite format 3"
         assert c.get("/v1/packs/download/M").status_code == 404
         assert c.get("/v1/packs/download/Z").status_code == 404
-        d = c.get("/v1/curbs/delta", params={"boro": "B"}).json()
-        assert len(d["upserts"]["curb_segments"]) == 28
-        assert c.get("/v1/curbs/delta", params={"boro": "B", "since": "2999-01-01T00:00:00Z"}).json()["upserts"] == {}
-        assert c.get("/v1/curbs/delta", params={"since": "garbage"}).status_code == 422
+        for q in ({"boro": "B"}, {"boro": "B", "since": "2999-01-01T00:00:00Z"}, {"since": "garbage"}):
+            r = c.get("/v1/curbs/delta", params=q)       # delta sync is unsupported: honest 501, never fake data
+            assert r.status_code == 501 and r.json()["supported"] is False and "full pack" in r.json()["detail"]
+            assert r.json()["use"] == "/v1/packs/manifest" and "upserts" not in r.json()
         o = c.get("/v1/status/overrides").json()
         assert {"asp", "school", "weather", "stadium"} <= set(o)
+        assert isinstance(o["serial"], int) and o["valid_until"] > o["generated_at"]
+        assert "signature" not in o                      # no key configured -> unsigned, as before
         assert c.post("/v1/pulse/departures", json={"segment_id": "abc123def456"}).status_code == 202
         assert c.post("/v1/pulse/departures", json={"segment_id": "bad id!"}).status_code == 422
         assert c.get("/v1/pulse/departures", params={"segment_id": "abc123def456"}).json()["departures"] == 1

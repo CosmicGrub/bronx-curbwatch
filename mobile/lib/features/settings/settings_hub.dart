@@ -8,19 +8,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/settings/storage_usage.dart';
 import 'settings_registry.dart';
 import 'settings_widgets.dart';
-
-const Map<SettingsSection, String> kSectionBlurbs = {
-  SettingsSection.parking: 'Lead times, arrival and walking speed',
-  SettingsSection.vehicle: 'Profile, length for curb fit, nickname',
-  SettingsSection.map: 'Layers, units, time format, density',
-  SettingsSection.accessibility: 'Theme, contrast, text size, voice, motion',
-  SettingsSection.notifications: 'Permissions, reminders, quiet hours',
-  SettingsSection.automation: 'Motion parking detection, plate watch',
-  SettingsSection.data: 'Map data pack, storage, settings backup',
-  SettingsSection.privacy: 'Plate consent, export or delete my data',
-  SettingsSection.diagnostics: 'Local error log',
-  SettingsSection.about: 'Version, credits, licences, limitations',
-};
+import '../../core/l10n/curb_l10n.dart';
 
 /// Sections whose "Reset section" does something (the others hold no settings, only actions).
 const Set<SettingsSection> kResettableSections = {
@@ -92,7 +80,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
       context,
       title: 'Reset ${s.title}?',
       body: 'Every setting in "${s.title}" goes back to its default.${s == SettingsSection.privacy ? ' This turns plate lookup consent off.' : ''} Your vehicle profile, tickets, photos and other sections are not touched.',
-      action: 'Reset section',
+      action: CurbL10n.t.settingsResetSection,
     );
     if (!ok) return;
     await c.settings.resetSection(s);
@@ -103,10 +91,10 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   Future<void> _resetAll() async {
     final ok = await confirmDialog(
       context,
-      title: 'Reset all settings?',
+      title: CurbL10n.t.settingsResetAllTitle,
       body: 'Every setting in every section goes back to its default, including automation switches, voice readout and plate lookup consent (all off). '
           'Your vehicle profile, plate, tickets and photos are NOT deleted: use "Delete all my data" in Privacy for that.',
-      action: 'Reset all',
+      action: CurbL10n.t.settingsResetAllButton,
     );
     if (!ok) return;
     await c.settings.resetAll();
@@ -120,14 +108,14 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: Text(CurbL10n.t.settingsTitle),
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'More settings actions',
+            tooltip: CurbL10n.t.settingsMoreActions,
             onSelected: (v) {
               if (v == 'reset') _resetAll();
             },
-            itemBuilder: (_) => const [PopupMenuItem(value: 'reset', child: Text('Reset all settings'))],
+            itemBuilder: (_) => [PopupMenuItem(value: 'reset', child: Text(CurbL10n.t.settingsResetAllItem))],
           ),
         ],
       ),
@@ -138,15 +126,15 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
           return ListView(padding: const EdgeInsets.all(16), children: [
             Semantics(
               textField: true,
-              label: 'Search settings',
+              label: CurbL10n.t.settingsSearch,
               child: TextField(
                 key: const ValueKey('settings-search'),
                 controller: _search,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  hintText: 'Search settings',
-                  suffixIcon: searching ? IconButton(tooltip: 'Clear search', icon: const Icon(Icons.close), onPressed: () => setState(() {
+                  hintText: CurbL10n.t.settingsSearch,
+                  suffixIcon: searching ? IconButton(tooltip: CurbL10n.t.settingsSearchClear, icon: const Icon(Icons.close), onPressed: () => setState(() {
                         _search.clear();
                         _query = '';
                       })) : null,
@@ -190,7 +178,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
               onExpansionChanged: (x) => setState(() => x ? _open.add(s) : _open.remove(s)),
               leading: Icon(kSectionIcons[s]),
               title: Semantics(header: true, child: Text(s.title)),
-              subtitle: Text(kSectionBlurbs[s]!),
+              subtitle: Text(s.blurb),
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: _open.contains(s)
@@ -202,7 +190,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
                             key: ValueKey('reset-section-${s.name}'),
                             onPressed: () => _resetSection(s),
                             icon: const Icon(Icons.restart_alt),
-                            label: const Text('Reset section'),
+                            label: Text(CurbL10n.t.settingsResetSection),
                             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                           ),
                         ),

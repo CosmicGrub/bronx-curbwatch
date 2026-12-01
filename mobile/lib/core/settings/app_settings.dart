@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../l10n/curb_l10n.dart';
 
 /// Typed, versioned user settings. Everything here changes only INPUTS (lead times, walking speed, vehicle length) or
 /// PRESENTATION (theme, units, text). The rule engine never reads this file: settings cannot change a legal outcome.
@@ -16,19 +17,43 @@ const String kSettingsKeyPrefix = 's1.';
 const List<String> kLangTags = ['en-XS', 'es', 'zh-Hans', 'zh-Hant', 'fr', 'ru', 'ko', 'ar', 'pl', 'it', 'ur', 'bn', 'ht', 'yi'];
 
 enum SettingsSection {
-  parking('Parking and alerts'),
-  vehicle('Vehicle'),
-  map('Map and display'),
-  accessibility('Accessibility'),
-  notifications('Notifications'),
-  automation('Automation'),
-  data('Data and storage'),
-  privacy('Privacy'),
-  diagnostics('Diagnostics'),
-  about('About');
+  parking,
+  vehicle,
+  map,
+  accessibility,
+  notifications,
+  automation,
+  data,
+  privacy,
+  diagnostics,
+  about;
 
-  const SettingsSection(this.title);
-  final String title;
+  String get title => switch (this) {
+        parking => CurbL10n.t.settingsSectionParking,
+        vehicle => CurbL10n.t.settingsSectionVehicle,
+        map => CurbL10n.t.settingsSectionMap,
+        accessibility => CurbL10n.t.settingsSectionAccessibility,
+        notifications => CurbL10n.t.settingsSectionNotifications,
+        automation => CurbL10n.t.settingsSectionAutomation,
+        data => CurbL10n.t.settingsSectionData,
+        privacy => CurbL10n.t.settingsSectionPrivacy,
+        diagnostics => CurbL10n.t.settingsSectionDiagnostics,
+        about => CurbL10n.t.settingsSectionAbout,
+      };
+
+  /// One-line summary under the section name in the settings hub.
+  String get blurb => switch (this) {
+        parking => CurbL10n.t.settingsBlurbParking,
+        vehicle => CurbL10n.t.settingsBlurbVehicle,
+        map => CurbL10n.t.settingsBlurbMap,
+        accessibility => CurbL10n.t.settingsBlurbAccessibility,
+        notifications => CurbL10n.t.settingsBlurbNotifications,
+        automation => CurbL10n.t.settingsBlurbAutomation,
+        data => CurbL10n.t.settingsBlurbData,
+        privacy => CurbL10n.t.settingsBlurbPrivacy,
+        diagnostics => CurbL10n.t.settingsBlurbDiagnostics,
+        about => CurbL10n.t.settingsBlurbAbout,
+      };
 }
 
 enum WalkSpeed {
@@ -114,6 +139,7 @@ class AppSettings {
     this.quietStartMin = 22 * 60,
     this.quietEndMin = 7 * 60,
     this.quietAppliesToCritical = false,
+    this.quietAppliesToPrompts = false,
     this.defaultArrivalMin = 0,
     this.walkSpeed = WalkSpeed.normal,
     this.vehicleLengthOverrideFt,
@@ -151,6 +177,9 @@ class AppSettings {
 
   /// Off by default: critical move-by and meter alerts always ring. Turning this on is an explicit opt-out.
   final bool quietAppliesToCritical;
+
+  /// Off by default (prompts behave as before). When on, "Park here?" prompts are not shown while quiet hours are active.
+  final bool quietAppliesToPrompts;
   final int defaultArrivalMin;
   final WalkSpeed walkSpeed;
 
@@ -206,7 +235,7 @@ class AppSettings {
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
     SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
     SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
-    SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical'],
+    SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
   };
 
   static List<String> get allFields => [for (final l in fieldsBySection.values) ...l];
@@ -219,6 +248,7 @@ class AppSettings {
     int? quietStartMin,
     int? quietEndMin,
     bool? quietAppliesToCritical,
+    bool? quietAppliesToPrompts,
     int? defaultArrivalMin,
     WalkSpeed? walkSpeed,
     double? vehicleLengthOverrideFt,
@@ -252,6 +282,7 @@ class AppSettings {
         quietStartMin: quietStartMin ?? this.quietStartMin,
         quietEndMin: quietEndMin ?? this.quietEndMin,
         quietAppliesToCritical: quietAppliesToCritical ?? this.quietAppliesToCritical,
+        quietAppliesToPrompts: quietAppliesToPrompts ?? this.quietAppliesToPrompts,
         defaultArrivalMin: defaultArrivalMin ?? this.defaultArrivalMin,
         walkSpeed: walkSpeed ?? this.walkSpeed,
         vehicleLengthOverrideFt: clearVehicleLength ? null : (vehicleLengthOverrideFt ?? this.vehicleLengthOverrideFt),
@@ -285,6 +316,7 @@ class AppSettings {
         quietStartMin: quietStartMin.clamp(0, 1439),
         quietEndMin: quietEndMin.clamp(0, 1439),
         quietAppliesToCritical: quietAppliesToCritical,
+        quietAppliesToPrompts: quietAppliesToPrompts,
         defaultArrivalMin: arrivalChoices.contains(defaultArrivalMin) ? defaultArrivalMin : 0,
         walkSpeed: walkSpeed,
         vehicleLengthOverrideFt: _clampOrNull(vehicleLengthOverrideFt, minVehicleFt, maxVehicleFt),
@@ -353,6 +385,7 @@ class AppSettings {
         'quietStartMin': quietStartMin,
         'quietEndMin': quietEndMin,
         'quietAppliesToCritical': quietAppliesToCritical,
+        'quietAppliesToPrompts': quietAppliesToPrompts,
       };
 
   /// Lenient reader: unknown keys are ignored, missing keys take [base]'s value (default: the app defaults), values of
@@ -415,6 +448,7 @@ class AppSettings {
       quietStartMin: i('quietStartMin', base.quietStartMin),
       quietEndMin: i('quietEndMin', base.quietEndMin),
       quietAppliesToCritical: b('quietAppliesToCritical', base.quietAppliesToCritical),
+      quietAppliesToPrompts: b('quietAppliesToPrompts', base.quietAppliesToPrompts),
       defaultArrivalMin: i('defaultArrivalMin', base.defaultArrivalMin),
       walkSpeed: e('walkSpeed', WalkSpeed.values, base.walkSpeed),
       vehicleLengthOverrideFt: dOrNull('vehicleLengthOverrideFt', base.vehicleLengthOverrideFt),

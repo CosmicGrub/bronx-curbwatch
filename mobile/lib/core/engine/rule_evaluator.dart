@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/curb_models.dart';
 import '../models/override_state.dart';
 import '../models/vehicle_profile.dart';
+import '../l10n/curb_l10n.dart';
 
 /// Deterministic NYC Title 34 curb rule engine.
 ///
@@ -16,15 +17,16 @@ enum Verdict { allowed, restricted, forbidden }
 
 enum FindingSeverity { info, soft, hard }
 
+/// Legal references shown beside findings. The "34 RCNY § 4-08" part is never translated; the words in brackets follow the language.
 class Citations {
-  static const grace = '34 RCNY § 4-08 (5-minute grace)';
-  static const hydrant = '34 RCNY § 4-08 (15 ft hydrant clearance)';
-  static const truckBan = '34 RCNY § 4-08 (overnight truck ban, residential streets)';
-  static const commercialCap = '34 RCNY § 4-08 (3-hour commercial parking limit)';
-  static const abandoned7Day = '34 RCNY § 4-08(m)(9) (7-day vehicle guard)';
-  static const meterDrift = '34 RCNY § 4-08(h)(4) (meter receipt valid only in paid zone)';
-  static const tempSign = '34 RCNY § 4-08(a)(6) (temporary signs)';
-  static const sweeperMyth = 'Posted ASP rules apply for the full window, even if the sweeper already passed.';
+  static String get grace => CurbL10n.t.citeGrace;
+  static String get hydrant => CurbL10n.t.citeHydrant;
+  static String get truckBan => CurbL10n.t.citeTruckBan;
+  static String get commercialCap => CurbL10n.t.citeCommercialCap;
+  static String get abandoned7Day => CurbL10n.t.citeAbandoned7Day;
+  static String get meterDrift => CurbL10n.t.citeMeterDrift;
+  static String get tempSign => CurbL10n.t.citeTempSign;
+  static String get sweeperMyth => CurbL10n.t.citeSweeperMyth;
 }
 
 class TimeWindow {
@@ -271,9 +273,8 @@ class RuleEvaluator {
     final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
     final tomorrow = DateTime.utc(now.year, now.month, now.day).add(const Duration(days: 1));
     final isTomorrow = t.year == tomorrow.year && t.month == tomorrow.month && t.day == tomorrow.day;
-    const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final when = sameDay ? '' : (isTomorrow ? 'tomorrow ' : '${wd[t.weekday - 1]} ');
-    return '$when${_hm(t)}';
+    if (sameDay) return _hm(t);
+    return isTomorrow ? CurbL10n.t.whenTomorrowTime(_hm(t)) : CurbL10n.t.whenWeekdayTime(CurbL10n.weekdayShort(t.weekday), _hm(t));
   }
 
   // ------------------------------------------------------------------------------------------
@@ -300,17 +301,16 @@ class RuleEvaluator {
     if (_unattended(i.mission) && !fits) {
       add(Finding(
         severity: FindingSeverity.hard,
-        title: "Doesn't fit",
-        detail: 'Usable curb is ${seg.usableCurbLengthFt.toStringAsFixed(0)} ft after hydrant clearance; '
-            'you need ${required.toStringAsFixed(0)} ft (${p.lengthFeet.toStringAsFixed(0)} ft + 3 ft).',
+        title: CurbL10n.t.ruleDoesntFitTitle,
+        detail: CurbL10n.t.ruleDoesntFitDetail(seg.usableCurbLengthFt.toStringAsFixed(0), required.toStringAsFixed(0), p.lengthFeet.toStringAsFixed(0)),
       ));
     }
     if (i.hydrantDistanceFt != null && i.hydrantDistanceFt! <= hydrantClearanceFt && i.mission != Mission.quickDropOff) {
       add(Finding(
         severity: FindingSeverity.hard,
         category: RuleCategory.noStanding,
-        title: 'Hydrant within 15 ft',
-        detail: 'Nearest hydrant is ${i.hydrantDistanceFt!.toStringAsFixed(0)} ft away. Move at least 15 ft clear.',
+        title: CurbL10n.t.ruleHydrantTitle,
+        detail: CurbL10n.t.ruleHydrantDetail(i.hydrantDistanceFt!.toStringAsFixed(0)),
         citation: Citations.hydrant,
       ));
     }
@@ -322,16 +322,16 @@ class RuleEvaluator {
       add(Finding(
         severity: FindingSeverity.hard,
         category: RuleCategory.noStopping,
-        title: 'Commercial vehicles barred on parkways',
-        detail: '${seg.street} is a parkway. ${p.vehicleClass.label} may not stop or park here.',
+        title: CurbL10n.t.ruleParkwayTitle,
+        detail: CurbL10n.t.ruleParkwayDetail(CurbL10n.isolate(seg.street), p.vehicleClass.label),
       ));
     }
     if (p.vehicleClass == VehicleClass.tractorTrailer && seg.isResidential && unattended) {
-      add(const Finding(
+      add(Finding(
         severity: FindingSeverity.hard,
         category: RuleCategory.noParking,
-        title: 'Tractor-trailers barred from residential curbs',
-        detail: 'Tractor-trailers may not park on residential streets at any hour.',
+        title: CurbL10n.t.ruleTractorTitle,
+        detail: CurbL10n.t.ruleTractorDetail,
         citation: Citations.truckBan,
       ));
     }
@@ -340,8 +340,8 @@ class RuleEvaluator {
         add(Finding(
           severity: FindingSeverity.hard,
           category: RuleCategory.noParking,
-          title: 'Overnight truck ban in effect',
-          detail: 'Trucks may not park on residential streets 9 PM – 5 AM. Ban ends ${_dayHm(_banEnd(now), now)}.',
+          title: CurbL10n.t.ruleTruckBanNowTitle,
+          detail: CurbL10n.t.ruleTruckBanNowDetail(_dayHm(_banEnd(now), now)),
           citation: Citations.truckBan,
           endsAt: _banEnd(now),
         ));
@@ -351,8 +351,8 @@ class RuleEvaluator {
           add(Finding(
             severity: FindingSeverity.soft,
             category: RuleCategory.noParking,
-            title: 'Truck ban starts ${_hm(start)}',
-            detail: 'Move this truck off residential streets before 9 PM.',
+            title: CurbL10n.t.ruleTruckBanSoonTitle(_hm(start)),
+            detail: CurbL10n.t.ruleTruckBanSoonDetail,
             citation: Citations.truckBan,
             startsAt: start,
           ));
@@ -366,16 +366,16 @@ class RuleEvaluator {
         add(Finding(
           severity: FindingSeverity.hard,
           category: RuleCategory.noParking,
-          title: '3-hour commercial limit exceeded',
-          detail: 'Parked since ${_dayHm(since, now)}. Commercial vehicles may park 3 hours maximum.',
+          title: CurbL10n.t.ruleCommercialOverTitle,
+          detail: CurbL10n.t.ruleCommercialOverDetail(_dayHm(since, now)),
           citation: Citations.commercialCap,
         ));
       } else {
         add(Finding(
           severity: FindingSeverity.soft,
           category: RuleCategory.noParking,
-          title: '3-hour commercial limit',
-          detail: 'Move by ${_dayHm(capEnd, now)}.',
+          title: CurbL10n.t.ruleCommercialCapTitle,
+          detail: CurbL10n.t.ruleMoveByDetail(_dayHm(capEnd, now)),
           citation: Citations.commercialCap,
           startsAt: capEnd,
         ));
@@ -387,17 +387,17 @@ class RuleEvaluator {
       final days = now.difference(i.parkedSince!);
       final deadline = i.parkedSince!.add(const Duration(days: 7));
       if (days >= const Duration(days: 7)) {
-        add(const Finding(
+        add(Finding(
           severity: FindingSeverity.hard,
-          title: 'Parked 7+ days',
-          detail: 'Vehicles left in one spot 7 days or more can be treated as abandoned. Move it now.',
+          title: CurbL10n.t.rule7DayOverTitle,
+          detail: CurbL10n.t.rule7DayOverDetail,
           citation: Citations.abandoned7Day,
         ));
       } else if (days >= const Duration(days: 6)) {
         add(Finding(
           severity: FindingSeverity.soft,
-          title: '7-day limit approaching',
-          detail: 'Move the vehicle by ${_dayHm(deadline, now)}.',
+          title: CurbL10n.t.rule7DaySoonTitle,
+          detail: CurbL10n.t.rule7DaySoonDetail(_dayHm(deadline, now)),
           citation: Citations.abandoned7Day,
           startsAt: deadline,
         ));
@@ -428,8 +428,8 @@ class RuleEvaluator {
           add(Finding(
             severity: FindingSeverity.soft,
             category: r.category,
-            title: '${r.category.label} just started',
-            detail: 'Grace period until ${_hm(until)}. Move before then. "${r.rawText}"',
+            title: CurbL10n.t.ruleGraceTitle(r.category.label),
+            detail: CurbL10n.t.ruleGraceDetail(_hm(until), r.rawText),
             citation: Citations.grace,
             startsAt: until,
             endsAt: active.end,
@@ -444,9 +444,10 @@ class RuleEvaluator {
             add(Finding(
               severity: FindingSeverity.soft,
               category: r.category,
-              title: r.isPaid ? 'Pay to park (meter in effect)' : '${_stay(r.maxStayMin)} limit in effect',
-              detail: '${r.isPaid ? 'Metered until ${_hm(active.end)}. ' : 'Until ${_hm(active.end)}. '}'
-                  'Maximum stay ${plan.maxStayMin} min. "${r.rawText}"',
+              title: r.isPaid ? CurbL10n.t.rulePayToParkTitle : CurbL10n.t.ruleStayLimitTitle(_stay(r.maxStayMin)),
+              detail: r.isPaid
+                  ? CurbL10n.t.ruleMeteredDetailPaid(_hm(active.end), plan.maxStayMin.toString(), r.rawText)
+                  : CurbL10n.t.ruleMeteredDetailFree(_hm(active.end), plan.maxStayMin.toString(), r.rawText),
               startsAt: active.start,
               endsAt: active.end,
               rule: r,
@@ -455,8 +456,8 @@ class RuleEvaluator {
             add(Finding(
               severity: FindingSeverity.hard,
               category: r.category,
-              title: p.vehicleClass.mayUseCommercialZones ? 'Loading/unloading only: no parking' : 'Commercial vehicles only',
-              detail: 'Until ${_hm(active.end)}. "${r.rawText}"',
+              title: p.vehicleClass.mayUseCommercialZones ? CurbL10n.t.ruleLoadingOnlyTitle : CurbL10n.t.ruleCommercialOnlyTitle,
+              detail: CurbL10n.t.ruleUntilDetail(_hm(active.end), r.rawText),
               endsAt: active.end,
               rule: r,
             ));
@@ -464,8 +465,8 @@ class RuleEvaluator {
             add(Finding(
               severity: FindingSeverity.hard,
               category: r.category,
-              title: 'Street cleaning in effect',
-              detail: 'No parking until ${_hm(active.end)}. ${Citations.sweeperMyth} "${r.rawText}"',
+              title: CurbL10n.t.ruleStreetCleaningTitle,
+              detail: CurbL10n.t.ruleStreetCleaningDetail(_hm(active.end), Citations.sweeperMyth, r.rawText),
               endsAt: active.end,
               rule: r,
             ));
@@ -476,8 +477,8 @@ class RuleEvaluator {
             add(Finding(
               severity: FindingSeverity.hard,
               category: r.category,
-              title: '${r.category.label} in effect',
-              detail: 'Until ${_dayHm(active.end, now)}. "${r.rawText}"',
+              title: CurbL10n.t.ruleCategoryInEffectTitle(r.category.label),
+              detail: CurbL10n.t.ruleUntilDetail(_dayHm(active.end, now), r.rawText),
               endsAt: active.end,
               rule: r,
             ));
@@ -489,10 +490,8 @@ class RuleEvaluator {
           add(Finding(
             severity: FindingSeverity.soft,
             category: r.category,
-            title: r.isPaid ? 'Meter starts ${_dayHm(next.start, now)}' : '${_stay(r.maxStayMin)} limit starts ${_dayHm(next.start, now)}',
-            detail: r.isPaid
-                ? 'You may pay ahead now: purchased time counts from ${_hm(next.start)}. "${r.rawText}"'
-                : '"${r.rawText}"',
+            title: r.isPaid ? CurbL10n.t.ruleMeterStartsTitle(_dayHm(next.start, now)) : CurbL10n.t.ruleStayStartsTitle(_stay(r.maxStayMin), _dayHm(next.start, now)),
+            detail: r.isPaid ? CurbL10n.t.ruleMeterPayAheadDetail(_hm(next.start), r.rawText) : '"${r.rawText}"',
             startsAt: next.start,
             endsAt: next.end,
             rule: r,
@@ -501,8 +500,8 @@ class RuleEvaluator {
           add(Finding(
             severity: FindingSeverity.soft,
             category: r.category,
-            title: '${r.category.label} starts ${_dayHm(next.start, now)}',
-            detail: 'Move before ${_hm(next.start)}${_noGrace(r.category) ? '' : ' (+5 min grace)'}. '
+            title: CurbL10n.t.ruleCategoryStartsTitle(r.category.label, _dayHm(next.start, now)),
+            detail: '${_noGrace(r.category) ? CurbL10n.t.ruleMoveBeforeNoGrace(_hm(next.start)) : CurbL10n.t.ruleMoveBeforeGrace(_hm(next.start))} '
                 '${r.category == RuleCategory.aspStreetCleaning ? '${Citations.sweeperMyth} ' : ''}"${r.rawText}"',
             citation: _noGrace(r.category) ? null : Citations.grace,
             startsAt: next.start,
@@ -521,16 +520,16 @@ class RuleEvaluator {
           add(Finding(
             severity: FindingSeverity.hard,
             category: RuleCategory.noStopping,
-            title: 'Construction permit in effect',
-            detail: '${pm.purpose ?? 'DOT street work'} until ${_dayHm(pm.end, now)}. Vehicles may be towed.',
+            title: CurbL10n.t.ruleConstructionNowTitle,
+            detail: CurbL10n.t.ruleConstructionNowDetail(pm.purpose ?? CurbL10n.t.ruleStreetWorkDefault, _dayHm(pm.end, now)),
             endsAt: pm.end,
           ));
         } else if (pm.start.difference(now) <= horizon) {
           add(Finding(
             severity: FindingSeverity.soft,
             category: RuleCategory.noStopping,
-            title: 'Construction starts ${_dayHm(pm.start, now)}',
-            detail: '${pm.purpose ?? 'DOT street work'}. Move before ${_hm(pm.start)}.',
+            title: CurbL10n.t.ruleConstructionSoonTitle(_dayHm(pm.start, now)),
+            detail: CurbL10n.t.ruleConstructionSoonDetail(pm.purpose ?? CurbL10n.t.ruleStreetWorkDefault, _hm(pm.start)),
             startsAt: pm.start,
             endsAt: pm.end,
           ));
@@ -545,47 +544,47 @@ class RuleEvaluator {
         add(Finding(
           severity: FindingSeverity.hard,
           category: RuleCategory.noStopping,
-          title: 'Yankee Stadium event lockout',
-          detail: 'Curb is closed around the stadium until ${_dayHm(ov.stadiumLockoutEnd!, now)}.',
+          title: CurbL10n.t.ruleStadiumNowTitle,
+          detail: CurbL10n.t.ruleStadiumNowDetail(_dayHm(ov.stadiumLockoutEnd!, now)),
           endsAt: ov.stadiumLockoutEnd,
         ));
       } else if (ov.nextStadiumLockoutStart != null && ov.nextStadiumLockoutStart!.isAfter(now) && ov.nextStadiumLockoutStart!.difference(now) <= horizon) {
         add(Finding(
           severity: FindingSeverity.soft,
           category: RuleCategory.noStopping,
-          title: 'Stadium lockout starts ${_dayHm(ov.nextStadiumLockoutStart!, now)}',
-          detail: 'Move out of the stadium perimeter before the event lockout.',
+          title: CurbL10n.t.ruleStadiumSoonTitle(_dayHm(ov.nextStadiumLockoutStart!, now)),
+          detail: CurbL10n.t.ruleStadiumSoonDetail,
           startsAt: ov.nextStadiumLockoutStart,
         ));
       }
     }
     if (ov.snowAlert) {
-      add(const Finding(
+      add(Finding(
         severity: FindingSeverity.soft,
-        title: 'Winter-weather alert',
-        detail: 'Snow emergency routes can be declared; ASP suspensions do not protect cars on posted snow routes.',
+        title: CurbL10n.t.ruleSnowTitle,
+        detail: CurbL10n.t.ruleSnowDetail,
       ));
     }
     if (ov.floodWarning && seg.floodProne) {
-      add(const Finding(
+      add(Finding(
         severity: FindingSeverity.soft,
-        title: 'Flood warning: low-lying curb',
-        detail: 'NWS flood alert is active. Avoid underpasses and low curbs.',
+        title: CurbL10n.t.ruleFloodTitle,
+        detail: CurbL10n.t.ruleFloodDetail,
       ));
     }
     if (seg.aceRoutes.isNotEmpty) {
       add(Finding(
         severity: FindingSeverity.info,
-        title: 'ACE bus-camera corridor (${seg.aceRoutes.join(', ')})',
-        detail: 'Cameras ticket vehicles stopped in bus lanes or at bus stops, including brief stops.',
+        title: CurbL10n.t.ruleAceTitle(seg.aceRoutes.join(', ')),
+        detail: CurbL10n.t.ruleAceDetail,
       ));
     }
     final today = ov.entryOn(now);
     if (today != null && today.type != HolidayType.none) {
       add(Finding(
         severity: FindingSeverity.info,
-        title: '${today.name}: ${today.type == HolidayType.major ? 'ASP and meters suspended' : 'ASP suspended, meters in effect'}',
-        detail: 'Other posted rules (No Standing, No Stopping, hydrants) still apply.',
+        title: today.type == HolidayType.major ? CurbL10n.t.ruleHolidayMajorTitle(today.name) : CurbL10n.t.ruleHolidayMinorTitle(today.name),
+        detail: CurbL10n.t.ruleHolidayDetail,
       ));
     }
 
@@ -606,7 +605,7 @@ class RuleEvaluator {
     final headline = switch (verdict) {
       Verdict.forbidden => governing!.title,
       Verdict.restricted => governing!.title,
-      Verdict.allowed => 'OK to park: no restriction in the next ${horizon.inHours >= 1 ? '${horizon.inHours} h' : '${horizon.inMinutes} min'}',
+      Verdict.allowed => CurbL10n.t.ruleOkHeadline(horizon.inHours >= 1 ? CurbL10n.t.ruleSpanHours(horizon.inHours.toString()) : CurbL10n.t.ruleSpanMinutes(horizon.inMinutes.toString())),
     };
 
     return CurbVerdict(
@@ -625,9 +624,9 @@ class RuleEvaluator {
   }
 
   static String _stay(int? min) {
-    if (min == null) return 'Time';
-    if (min % 60 == 0) return '${min ~/ 60} hr';
-    return '$min min';
+    if (min == null) return CurbL10n.t.ruleStayTime;
+    if (min % 60 == 0) return CurbL10n.t.ruleStayHours((min ~/ 60).toString());
+    return CurbL10n.t.ruleStayMinutes(min.toString());
   }
 
   static MeterPlan _meterPlan(SignRule r, TimeWindow w, MeterZone? zone, DateTime now) => MeterPlan(

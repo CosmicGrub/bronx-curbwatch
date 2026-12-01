@@ -42,7 +42,8 @@
 
     <application
         android:name="${applicationName}"
-        android:label="Bronx CurbWatch"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:icon="@drawable/ic_launcher_vector"
         android:allowBackup="false"
         android:fullBackupContent="false"

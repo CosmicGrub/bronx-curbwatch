@@ -90,6 +90,11 @@ def main(argv: list[str] | None = None) -> int:
                     "// (date, holiday name, isMajorLegalHoliday)\n"
                     f"const List<(String, String, bool)> officialAspCalendar = [\n{rows},\n];\n")
     print(f"wrote {len(entries)} entries for years {sorted(tables)}")
+    left = (date.fromisoformat(entries[-1]["date"]) - date.today()).days
+    if left < 90:
+        print(f"WARNING: the calendar just written has only {left} day(s) left (< 90). DOT may not have published next "
+              "year's table yet; re-run after it appears. After the last date only the statutory holiday table applies.",
+              file=sys.stderr)
     return 0
 
 

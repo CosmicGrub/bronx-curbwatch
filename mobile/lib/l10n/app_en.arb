@@ -429,5 +429,1090 @@
       }
     },
     "x-safety": true
-  }
+  },
+  "verdictLabelAllowed": "Legal",
+  "@verdictLabelAllowed": {
+    "x-safety": true
+  },
+  "verdictLabelRestricted": "Restricted soon",
+  "@verdictLabelRestricted": {
+    "x-safety": true
+  },
+  "verdictLabelForbidden": "No parking",
+  "@verdictLabelForbidden": {
+    "x-safety": true
+  },
+  "verdictAnswerNo": "No",
+  "@verdictAnswerNo": {
+    "x-safety": true
+  },
+  "verdictAnswerYes": "Yes",
+  "@verdictAnswerYes": {
+    "x-safety": true
+  },
+  "verdictAnswerUntil": "Until {time}",
+  "@verdictAnswerUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "verdictAnswerYesLimits": "Yes, with limits",
+  "@verdictAnswerYesLimits": {
+    "x-safety": true
+  },
+  "verdictQuestion": "Can I park here?",
+  "@verdictQuestion": {
+    "x-safety": true
+  },
+  "verdictHeroHeading": "Can I park here?  ·  {label}",
+  "@verdictHeroHeading": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "verdictWhyLabel": "Why:",
+  "@verdictWhyLabel": {
+    "x-safety": true
+  },
+  "ruleCategoryNoStopping": "No Stopping",
+  "@ruleCategoryNoStopping": {
+    "x-safety": true
+  },
+  "ruleCategoryNoStanding": "No Standing",
+  "@ruleCategoryNoStanding": {
+    "x-safety": true
+  },
+  "ruleCategoryNoParking": "No Parking",
+  "@ruleCategoryNoParking": {
+    "x-safety": true
+  },
+  "ruleCategoryCommercialLoadingOnly": "Commercial Loading Only",
+  "@ruleCategoryCommercialLoadingOnly": {
+    "x-safety": true
+  },
+  "ruleCategoryMetered": "Metered / Time-Limited",
+  "@ruleCategoryMetered": {
+    "x-safety": true
+  },
+  "ruleCategoryAsp": "Alternate Side Parking",
+  "@ruleCategoryAsp": {
+    "x-safety": true
+  },
+  "ruleCategoryUnrestricted": "Unrestricted",
+  "@ruleCategoryUnrestricted": {
+    "x-safety": true
+  },
+  "weekdayMon": "Mon",
+  "weekdayTue": "Tue",
+  "weekdayWed": "Wed",
+  "weekdayThu": "Thu",
+  "weekdayFri": "Fri",
+  "weekdaySat": "Sat",
+  "weekdaySun": "Sun",
+  "whenTomorrowTime": "tomorrow {time}",
+  "@whenTomorrowTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "whenWeekdayTime": "{weekday} {time}",
+  "@whenWeekdayTime": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "sideSouth": "South",
+  "@sideSouth": {
+    "x-safety": true
+  },
+  "sideNorth": "North",
+  "@sideNorth": {
+    "x-safety": true
+  },
+  "sideWest": "West",
+  "@sideWest": {
+    "x-safety": true
+  },
+  "sideEast": "East",
+  "@sideEast": {
+    "x-safety": true
+  },
+  "sideOpposite": "Opposite",
+  "@sideOpposite": {
+    "x-safety": true
+  },
+  "missionPark": "Park",
+  "missionLoad": "Load",
+  "missionDropOff": "Drop-off",
+  "missionSpotSniper": "Spot sniper",
+  "citeGrace": "34 RCNY § 4-08 (5-minute grace)",
+  "@citeGrace": {
+    "x-safety": true
+  },
+  "citeHydrant": "34 RCNY § 4-08 (15 ft hydrant clearance)",
+  "@citeHydrant": {
+    "x-safety": true
+  },
+  "citeTruckBan": "34 RCNY § 4-08 (overnight truck ban, residential streets)",
+  "@citeTruckBan": {
+    "x-safety": true
+  },
+  "citeCommercialCap": "34 RCNY § 4-08 (3-hour commercial parking limit)",
+  "@citeCommercialCap": {
+    "x-safety": true
+  },
+  "citeAbandoned7Day": "34 RCNY § 4-08(m)(9) (7-day vehicle guard)",
+  "@citeAbandoned7Day": {
+    "x-safety": true
+  },
+  "citeMeterDrift": "34 RCNY § 4-08(h)(4) (meter receipt valid only in paid zone)",
+  "@citeMeterDrift": {
+    "x-safety": true
+  },
+  "citeTempSign": "34 RCNY § 4-08(a)(6) (temporary signs)",
+  "@citeTempSign": {
+    "x-safety": true
+  },
+  "citeSweeperMyth": "Posted ASP rules apply for the full window, even if the sweeper already passed.",
+  "@citeSweeperMyth": {
+    "x-safety": true
+  },
+  "ruleDoesntFitTitle": "Doesn't fit",
+  "@ruleDoesntFitTitle": {
+    "x-safety": true
+  },
+  "ruleDoesntFitDetail": "Usable curb is {usable} ft after hydrant clearance; you need {needed} ft ({length} ft + 3 ft).",
+  "@ruleDoesntFitDetail": {
+    "placeholders": {
+      "usable": {
+        "type": "String"
+      },
+      "needed": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleHydrantTitle": "Hydrant within 15 ft",
+  "@ruleHydrantTitle": {
+    "x-safety": true
+  },
+  "ruleHydrantDetail": "Nearest hydrant is {distance} ft away. Move at least 15 ft clear.",
+  "@ruleHydrantDetail": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleParkwayTitle": "Commercial vehicles barred on parkways",
+  "@ruleParkwayTitle": {
+    "x-safety": true
+  },
+  "ruleParkwayDetail": "{street} is a parkway. {vehicle} may not stop or park here.",
+  "@ruleParkwayDetail": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      },
+      "vehicle": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleTractorTitle": "Tractor-trailers barred from residential curbs",
+  "@ruleTractorTitle": {
+    "x-safety": true
+  },
+  "ruleTractorDetail": "Tractor-trailers may not park on residential streets at any hour.",
+  "@ruleTractorDetail": {
+    "x-safety": true
+  },
+  "ruleTruckBanNowTitle": "Overnight truck ban in effect",
+  "@ruleTruckBanNowTitle": {
+    "x-safety": true
+  },
+  "ruleTruckBanNowDetail": "Trucks may not park on residential streets 9 PM – 5 AM. Ban ends {time}.",
+  "@ruleTruckBanNowDetail": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleTruckBanSoonTitle": "Truck ban starts {time}",
+  "@ruleTruckBanSoonTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleTruckBanSoonDetail": "Move this truck off residential streets before 9 PM.",
+  "@ruleTruckBanSoonDetail": {
+    "x-safety": true
+  },
+  "ruleCommercialOverTitle": "3-hour commercial limit exceeded",
+  "@ruleCommercialOverTitle": {
+    "x-safety": true
+  },
+  "ruleCommercialOverDetail": "Parked since {time}. Commercial vehicles may park 3 hours maximum.",
+  "@ruleCommercialOverDetail": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleCommercialCapTitle": "3-hour commercial limit",
+  "@ruleCommercialCapTitle": {
+    "x-safety": true
+  },
+  "ruleMoveByDetail": "Move by {time}.",
+  "@ruleMoveByDetail": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "rule7DayOverTitle": "Parked 7+ days",
+  "@rule7DayOverTitle": {
+    "x-safety": true
+  },
+  "rule7DayOverDetail": "Vehicles left in one spot 7 days or more can be treated as abandoned. Move it now.",
+  "@rule7DayOverDetail": {
+    "x-safety": true
+  },
+  "rule7DaySoonTitle": "7-day limit approaching",
+  "@rule7DaySoonTitle": {
+    "x-safety": true
+  },
+  "rule7DaySoonDetail": "Move the vehicle by {time}.",
+  "@rule7DaySoonDetail": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleGraceTitle": "{category} just started",
+  "@ruleGraceTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleGraceDetail": "Grace period until {time}. Move before then. \"{raw}\"",
+  "@ruleGraceDetail": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "rulePayToParkTitle": "Pay to park (meter in effect)",
+  "@rulePayToParkTitle": {
+    "x-safety": true
+  },
+  "ruleStayLimitTitle": "{stay} limit in effect",
+  "@ruleStayLimitTitle": {
+    "placeholders": {
+      "stay": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleMeteredDetailPaid": "Metered until {end}. Maximum stay {minutes} min. \"{raw}\"",
+  "@ruleMeteredDetailPaid": {
+    "placeholders": {
+      "end": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleMeteredDetailFree": "Until {end}. Maximum stay {minutes} min. \"{raw}\"",
+  "@ruleMeteredDetailFree": {
+    "placeholders": {
+      "end": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleLoadingOnlyTitle": "Loading/unloading only: no parking",
+  "@ruleLoadingOnlyTitle": {
+    "x-safety": true
+  },
+  "ruleCommercialOnlyTitle": "Commercial vehicles only",
+  "@ruleCommercialOnlyTitle": {
+    "x-safety": true
+  },
+  "ruleUntilDetail": "Until {end}. \"{raw}\"",
+  "@ruleUntilDetail": {
+    "placeholders": {
+      "end": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleStreetCleaningTitle": "Street cleaning in effect",
+  "@ruleStreetCleaningTitle": {
+    "x-safety": true
+  },
+  "ruleStreetCleaningDetail": "No parking until {end}. {myth} \"{raw}\"",
+  "@ruleStreetCleaningDetail": {
+    "placeholders": {
+      "end": {
+        "type": "String"
+      },
+      "myth": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleCategoryInEffectTitle": "{category} in effect",
+  "@ruleCategoryInEffectTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleMeterStartsTitle": "Meter starts {time}",
+  "@ruleMeterStartsTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleStayStartsTitle": "{stay} limit starts {time}",
+  "@ruleStayStartsTitle": {
+    "placeholders": {
+      "stay": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleMeterPayAheadDetail": "You may pay ahead now: purchased time counts from {time}. \"{raw}\"",
+  "@ruleMeterPayAheadDetail": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleCategoryStartsTitle": "{category} starts {time}",
+  "@ruleCategoryStartsTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleMoveBeforeGrace": "Move before {time} (+5 min grace).",
+  "@ruleMoveBeforeGrace": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleMoveBeforeNoGrace": "Move before {time}.",
+  "@ruleMoveBeforeNoGrace": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleStreetWorkDefault": "DOT street work",
+  "ruleConstructionNowTitle": "Construction permit in effect",
+  "@ruleConstructionNowTitle": {
+    "x-safety": true
+  },
+  "ruleConstructionNowDetail": "{purpose} until {end}. Vehicles may be towed.",
+  "@ruleConstructionNowDetail": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleConstructionSoonTitle": "Construction starts {time}",
+  "@ruleConstructionSoonTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleConstructionSoonDetail": "{purpose}. Move before {time}.",
+  "@ruleConstructionSoonDetail": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleStadiumNowTitle": "Yankee Stadium event lockout",
+  "@ruleStadiumNowTitle": {
+    "x-safety": true
+  },
+  "ruleStadiumNowDetail": "Curb is closed around the stadium until {end}.",
+  "@ruleStadiumNowDetail": {
+    "placeholders": {
+      "end": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleStadiumSoonTitle": "Stadium lockout starts {time}",
+  "@ruleStadiumSoonTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleStadiumSoonDetail": "Move out of the stadium perimeter before the event lockout.",
+  "@ruleStadiumSoonDetail": {
+    "x-safety": true
+  },
+  "ruleSnowTitle": "Winter-weather alert",
+  "@ruleSnowTitle": {
+    "x-safety": true
+  },
+  "ruleSnowDetail": "Snow emergency routes can be declared; ASP suspensions do not protect cars on posted snow routes.",
+  "@ruleSnowDetail": {
+    "x-safety": true
+  },
+  "ruleFloodTitle": "Flood warning: low-lying curb",
+  "@ruleFloodTitle": {
+    "x-safety": true
+  },
+  "ruleFloodDetail": "NWS flood alert is active. Avoid underpasses and low curbs.",
+  "@ruleFloodDetail": {
+    "x-safety": true
+  },
+  "ruleAceTitle": "ACE bus-camera corridor ({routes})",
+  "@ruleAceTitle": {
+    "placeholders": {
+      "routes": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleAceDetail": "Cameras ticket vehicles stopped in bus lanes or at bus stops, including brief stops.",
+  "@ruleAceDetail": {
+    "x-safety": true
+  },
+  "ruleHolidayMajorTitle": "{name}: ASP and meters suspended",
+  "@ruleHolidayMajorTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleHolidayMinorTitle": "{name}: ASP suspended, meters in effect",
+  "@ruleHolidayMinorTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleHolidayDetail": "Other posted rules (No Standing, No Stopping, hydrants) still apply.",
+  "@ruleHolidayDetail": {
+    "x-safety": true
+  },
+  "ruleOkHeadline": "OK to park: no restriction in the next {span}",
+  "@ruleOkHeadline": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "ruleSpanHours": "{n} h",
+  "@ruleSpanHours": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleSpanMinutes": "{n} min",
+  "@ruleSpanMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleStayHours": "{n} hr",
+  "@ruleStayHours": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleStayMinutes": "{n} min",
+  "@ruleStayMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleStayTime": "Time",
+  "hudParked": "Parked",
+  "hudILeft": "I left",
+  "hudIParkedHere": "I parked here",
+  "hudRePark": "Re-park",
+  "hudTooltipZones": "ACE / zones",
+  "hudTooltipTransit": "Within 800 m of transit",
+  "hudTooltipLocate": "Locate me",
+  "hudTooltipNearbyList": "List nearby curbs",
+  "hudTooltipVault": "Receipt vault",
+  "hudTooltipSettings": "Settings",
+  "hudProfileSemantics": "Vehicle profile, {locked, select, yes{locked} other{not locked}}: {plate}, {vehicleClass}, {length}. Double tap to change.",
+  "@hudProfileSemantics": {
+    "placeholders": {
+      "locked": {
+        "type": "String"
+      },
+      "plate": {
+        "type": "String"
+      },
+      "vehicleClass": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "hudHolidayTodayMajor": "Today: {name}. ASP and meters suspended.",
+  "@hudHolidayTodayMajor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "hudHolidayTodayMinor": "Today: {name}. ASP suspended; meters still in effect.",
+  "@hudHolidayTodayMinor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "hudHolidayTomorrowMajor": "Tomorrow: {name}. ASP and meters suspended.",
+  "@hudHolidayTomorrowMajor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "hudHolidayTomorrowMinor": "Tomorrow: {name}. ASP suspended.",
+  "@hudHolidayTomorrowMinor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "hudWinterBanner": "Winter weather alert. ASP may be suspended; check 311. Snow emergency routes: no parking.",
+  "@hudWinterBanner": {
+    "x-safety": true
+  },
+  "hudFloodBanner": "Flood warning: avoid flood-prone curbs.",
+  "@hudFloodBanner": {
+    "x-safety": true
+  },
+  "hudDemoBanner": "Demo data: verdicts are not from real signs. Tap for details.",
+  "@hudDemoBanner": {
+    "x-safety": true
+  },
+  "hudMoveNow": "Move now",
+  "@hudMoveNow": {
+    "x-safety": true
+  },
+  "hudMoveIn": "Move in {time}",
+  "@hudMoveIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "hudCountdownNow": "now",
+  "hudDaysHours": "{days}d {hours}h",
+  "@hudDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      },
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "hudHoursMinutes": "{hours}h {minutes}m",
+  "@hudHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "hudMinutesOnly": "{minutes}m",
+  "@hudMinutesOnly": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "hudPaidUntil": "Paid until {time}",
+  "@hudPaidUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "hudFlipSide": "Wrong side? Flip to {side}",
+  "@hudFlipSide": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
+  "hudVerdictLine": "{label}: {headline}",
+  "@hudVerdictLine": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "headline": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "hudStreetCleaningSoon": "Street cleaning soon",
+  "@hudStreetCleaningSoon": {
+    "x-safety": true
+  },
+  "hudNoLegalCurb": "No legal curb found within 300 m. Pan the map to search further.",
+  "hudNearestLegal": "Nearest legal spots:",
+  "inspectorReportHydrant": "Hydrant blocked",
+  "inspectorReportSignMissing": "Sign missing",
+  "inspectorReportSignDamaged": "Sign damaged",
+  "inspectorReportCurbBlocked": "Curb blocked",
+  "inspectorReportRuleWrong": "Rule is wrong here",
+  "inspectorReportTitle": "Report a problem on this block",
+  "inspectorReportThanks": "Thanks. Reports show to others once 3 drivers agree.",
+  "inspectorReportDaily": "Daily limit reached.",
+  "inspectorReportSlow": "Slow down, try again in a minute.",
+  "inspectorReportFailed": "Could not send. Check your connection.",
+  "inspectorClosureRoadway": "Street work may block this curb",
+  "@inspectorClosureRoadway": {
+    "x-safety": true
+  },
+  "inspectorClosureSidewalk": "Street work nearby (sidewalk)",
+  "@inspectorClosureSidewalk": {
+    "x-safety": true
+  },
+  "inspectorClosurePurposeDefault": "Permitted work",
+  "inspectorClosureLine": "{purpose} · until {date}",
+  "@inspectorClosureLine": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorClosureNote": "City permit data. Always follow posted signs and cones.",
+  "@inspectorClosureNote": {
+    "x-safety": true
+  },
+  "inspectorDemoData": "Demo data",
+  "@inspectorDemoData": {
+    "x-safety": true
+  },
+  "inspectorLowConfidence": "Low confidence: no posted rules on file",
+  "@inspectorLowConfidence": {
+    "x-safety": true
+  },
+  "inspectorOpenData": "NYC Open Data",
+  "inspectorConfidence": "Confidence: {count, plural, =1{1 posted rule} other{{count} posted rules}}",
+  "@inspectorConfidence": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "x-safety": true
+  },
+  "inspectorCurbDistance": "{side} curb · {distance} away",
+  "@inspectorCurbDistance": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorMoveBy": "Move by {time}",
+  "@inspectorMoveBy": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "inspectorGraceUntil": "Grace until {time} (5 min)",
+  "@inspectorGraceUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "inspectorFit": "{usable} usable / {needed} needed",
+  "@inspectorFit": {
+    "placeholders": {
+      "usable": {
+        "type": "String"
+      },
+      "needed": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "inspectorSweeperMyth": "Sweeper myth: sign governs",
+  "@inspectorSweeperMyth": {
+    "x-safety": true
+  },
+  "inspectorReporters": "{label} ({count} drivers)",
+  "@inspectorReporters": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorReport": "Report",
+  "inspectorReport311": "Report to 311",
+  "inspectorGarageReason": "Curb parking is restricted here.",
+  "inspectorDetails": "Details",
+  "inspectorGaragesNearby": "Garages nearby",
+  "inspectorClearance": "clearance {height} ft",
+  "@inspectorClearance": {
+    "placeholders": {
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorTooTall": "too tall",
+  "inspectorSuvSurcharge": "SUV surcharge likely",
+  "inspectorOtherSide": "Other side ({side})",
+  "@inspectorOtherSide": {
+    "placeholders": {
+      "side": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorParkHere": "Park here",
+  "findingWordHard": "Not allowed",
+  "@findingWordHard": {
+    "x-safety": true
+  },
+  "findingWordSoft": "Limit",
+  "@findingWordSoft": {
+    "x-safety": true
+  },
+  "findingWordInfo": "Note",
+  "@findingWordInfo": {
+    "x-safety": true
+  },
+  "inspectorMeter": "Meter",
+  "inspectorMeterMaxStay": "Max stay {minutes} min",
+  "@inspectorMeterMaxStay": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorMeterMaxStayRate": "Max stay {minutes} min · ${rate}/hr",
+  "@inspectorMeterMaxStayRate": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      },
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "inspectorMeterRegulated": "Regulated {start} to {end}",
+  "@inspectorMeterRegulated": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "inspectorMeterPayAhead": "You can pay ahead before the meter starts.",
+  "inspectorMeterPayByPlate": "Pay by plate: {plate}",
+  "@inspectorMeterPayByPlate": {
+    "placeholders": {
+      "plate": {
+        "type": "String"
+      }
+    }
+  },
+  "disputeStageNotStarted": "Not started",
+  "@disputeStageNotStarted": {
+    "x-safety": true
+  },
+  "disputeStageFiled": "Dispute filed",
+  "@disputeStageFiled": {
+    "x-safety": true
+  },
+  "disputeStageHearing": "Hearing scheduled",
+  "@disputeStageHearing": {
+    "x-safety": true
+  },
+  "disputeStageWon": "Won / dismissed",
+  "@disputeStageWon": {
+    "x-safety": true
+  },
+  "disputeStageLost": "Lost / upheld",
+  "@disputeStageLost": {
+    "x-safety": true
+  },
+  "disputeStagePaid": "Paid",
+  "@disputeStagePaid": {
+    "x-safety": true
+  },
+  "vaultTitle": "Vault",
+  "vaultTabReceipts": "Receipts",
+  "vaultTabSigns": "Signs",
+  "vaultTabTickets": "Tickets",
+  "@vaultTabTickets": {
+    "x-safety": true
+  },
+  "vaultScan": "Scan",
+  "vaultReading": "Reading…",
+  "vaultTakePhoto": "Take photo",
+  "vaultChooseGallery": "Choose from gallery",
+  "vaultTooltipRequests311": "311 requests",
+  "vaultTooltipCheckPlate": "Check my plate for open tickets",
+  "@vaultTooltipCheckPlate": {
+    "x-safety": true
+  },
+  "vaultTooltipExportCsv": "Export CSV",
+  "vaultEmptyTickets": "Scan a summons to run the 7-point checklist and build a dispute packet.",
+  "@vaultEmptyTickets": {
+    "x-safety": true
+  },
+  "vaultCheckTitle": "Check for open tickets?",
+  "@vaultCheckTitle": {
+    "x-safety": true
+  },
+  "vaultCancel": "Cancel",
+  "vaultLookUp": "Look up",
+  "vaultBootShield": "Boot / tow shield",
+  "@vaultBootShield": {
+    "x-safety": true
+  },
+  "vaultOverThreshold": "Over the threshold: your plate may be eligible for boot or tow. Resolve these tickets now.",
+  "@vaultOverThreshold": {
+    "x-safety": true
+  },
+  "vaultNoThreshold": "No tickets are on track to reach the threshold.",
+  "@vaultNoThreshold": {
+    "x-safety": true
+  },
+  "vaultThresholdNote": "Clock and threshold values are configurable defaults. Confirm amounts on your DOF notice.",
+  "@vaultThresholdNote": {
+    "x-safety": true
+  },
+  "vaultDisputeStatus": "Dispute status",
+  "@vaultDisputeStatus": {
+    "x-safety": true
+  },
+  "vaultStage": "Stage",
+  "vaultPickHearing": "Pick hearing date",
+  "@vaultPickHearing": {
+    "x-safety": true
+  },
+  "vaultHearingDate": "Hearing: {date}",
+  "@vaultHearingDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "vaultSave": "Save",
+  "vaultChecklistTitle": "7-point checklist",
+  "vaultFlagged": "Flagged",
+  "vaultNoIssue": "No issue",
+  "vaultUnknown": "Unknown",
+  "vaultExportPacket": "Export dispute packet (PDF)",
+  "@vaultExportPacket": {
+    "x-safety": true
+  },
+  "vaultMarkResolved": "Mark resolved (paid / dismissed)",
+  "vaultReopen": "Reopen",
+  "settingsTitle": "Settings",
+  "settingsSearch": "Search settings",
+  "settingsSearchClear": "Clear search",
+  "settingsMoreActions": "More settings actions",
+  "settingsResetSection": "Reset section",
+  "settingsResetAllItem": "Reset all settings",
+  "settingsResetAllTitle": "Reset all settings?",
+  "settingsResetAllButton": "Reset all",
+  "settingsSectionParking": "Parking and alerts",
+  "settingsSectionVehicle": "Vehicle",
+  "settingsSectionMap": "Map and display",
+  "settingsSectionAccessibility": "Accessibility",
+  "settingsSectionNotifications": "Notifications",
+  "settingsSectionAutomation": "Automation",
+  "settingsSectionData": "Data and storage",
+  "settingsSectionPrivacy": "Privacy",
+  "settingsSectionDiagnostics": "Diagnostics",
+  "settingsSectionAbout": "About",
+  "settingsBlurbParking": "Lead times, arrival and walking speed",
+  "settingsBlurbVehicle": "Profile, length for curb fit, nickname",
+  "settingsBlurbMap": "Layers, units, time format, density",
+  "settingsBlurbAccessibility": "Theme, contrast, text size, voice, motion",
+  "settingsBlurbNotifications": "Permissions, reminders, quiet hours",
+  "settingsBlurbAutomation": "Motion parking detection, plate watch",
+  "settingsBlurbData": "Map data pack, storage, settings backup",
+  "settingsBlurbPrivacy": "Plate consent, export or delete my data",
+  "settingsBlurbDiagnostics": "Local error log",
+  "settingsBlurbAbout": "Version, credits, licences, limitations"
 }

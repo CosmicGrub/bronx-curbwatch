@@ -25,6 +25,7 @@ import 'discovery_panel.dart';
 import 'likelihood_widgets.dart';
 import 'map_overlay_layout.dart';
 import 'nearby_list_sheet.dart';
+import '../../core/l10n/curb_l10n.dart';
 
 /// Main screen: live curb-verdict map, HUD (Pay-by-Plate + mission), 1-tap flip, ASP shuffle assistant.
 class BronxMapScreen extends StatefulWidget {
@@ -214,7 +215,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     if (!mounted) return;
     if (fix != null) AppHaptics.confirm();
     if (fix != null) await _cam(fix.lat, fix.lng, 17.5);
-    _snack(c.statusMessage.isEmpty ? 'Parked' : c.statusMessage);
+    _snack(c.statusMessage.isEmpty ? CurbL10n.t.hudParked : c.statusMessage);
   }
 
   void _snack(String s) {
@@ -257,20 +258,20 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
           ]),
           panel: DiscoveryPanel(controller: c, discovery: _disc, onRecentre: _recentre),
           actions: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _MiniFab(icon: Icons.layers, tooltip: 'ACE / zones', active: c.showAce, onTap: () => c.setShowAce(!c.showAce)),
+            _MiniFab(icon: Icons.layers, tooltip: CurbL10n.t.hudTooltipZones, active: c.showAce, onTap: () => c.setShowAce(!c.showAce)),
             const SizedBox(height: 8),
-            _MiniFab(icon: Icons.directions_subway, tooltip: 'Within 800 m of transit', active: c.transitOnly, onTap: () => c.setTransitOnly(!c.transitOnly)),
+            _MiniFab(icon: Icons.directions_subway, tooltip: CurbL10n.t.hudTooltipTransit, active: c.transitOnly, onTap: () => c.setTransitOnly(!c.transitOnly)),
             const SizedBox(height: 8),
-            _MiniFab(icon: Icons.my_location, tooltip: 'Locate me', onTap: _locate),
+            _MiniFab(icon: Icons.my_location, tooltip: CurbL10n.t.hudTooltipLocate, onTap: _locate),
             const SizedBox(height: 8),
             // Curb dots on the map are not reachable with TalkBack; this list is the accessible way to pick a curb.
-            _MiniFab(icon: Icons.list_alt, tooltip: 'List nearby curbs', onTap: () => showNearbyCurbsSheet(context, c)),
+            _MiniFab(icon: Icons.list_alt, tooltip: CurbL10n.t.hudTooltipNearbyList, onTap: () => showNearbyCurbsSheet(context, c)),
             const SizedBox(height: 12),
             // Narrow phones: icon-only so the action column stays 56 dp wide and the search panel keeps its width.
             if (MediaQuery.sizeOf(context).width < 400)
               FloatingActionButton(
                 heroTag: 'park-now',
-                tooltip: c.session == null ? 'I parked here' : 'Re-park',
+                tooltip: c.session == null ? CurbL10n.t.hudIParkedHere : CurbL10n.t.hudRePark,
                 onPressed: _parkNow,
                 child: const Icon(Icons.local_parking),
               )
@@ -279,7 +280,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                 heroTag: 'park-now',
                 onPressed: _parkNow,
                 icon: const Icon(Icons.local_parking),
-                label: Text(c.session == null ? 'I parked here' : 'Re-park'),
+                label: Text(c.session == null ? CurbL10n.t.hudIParkedHere : CurbL10n.t.hudRePark),
               ),
           ]),
         ),
@@ -310,7 +311,7 @@ class _Hud extends StatelessWidget {
             child: Semantics(
               button: true,
               onTap: onProfile, // excludeSemantics drops the InkWell's tap action: TalkBack needs it on this node
-              label: 'Vehicle profile, ${controller.profileLocked ? 'locked' : 'not locked'}: ${p.payByPlate}, ${p.vehicleClass.label}, ${DisplayFormat.length(controller.effectiveProfile.lengthFeet)}. Double tap to change.',
+              label: CurbL10n.t.hudProfileSemantics(controller.profileLocked ? 'yes' : 'no', p.payByPlate, p.vehicleClass.label, DisplayFormat.length(controller.effectiveProfile.lengthFeet)),
               excludeSemantics: true,
               child: InkWell(
                 onTap: onProfile,
@@ -327,8 +328,8 @@ class _Hud extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(tooltip: 'Receipt vault', onPressed: onVault, icon: const Icon(Icons.receipt_long)),
-          IconButton(tooltip: 'Settings', onPressed: onSettings, icon: const Icon(Icons.settings_outlined)),
+          IconButton(tooltip: CurbL10n.t.hudTooltipVault, onPressed: onVault, icon: const Icon(Icons.receipt_long)),
+          IconButton(tooltip: CurbL10n.t.hudTooltipSettings, onPressed: onSettings, icon: const Icon(Icons.settings_outlined)),
         ]),
       ),
     );
@@ -367,12 +368,12 @@ class _OverrideBanner extends StatelessWidget {
     final lines = <(IconData, String)>[];
     final t = o.calendar[today];
     if (t != null && t.type != HolidayType.none) {
-      lines.add((Icons.event_available, 'Today: ${t.name}. ${t.type == HolidayType.major ? 'ASP and meters suspended.' : 'ASP suspended; meters still in effect.'}'));
+      lines.add((Icons.event_available, t.type == HolidayType.major ? CurbL10n.t.hudHolidayTodayMajor(t.name) : CurbL10n.t.hudHolidayTodayMinor(t.name)));
     }
     final n = o.calendar[tomorrow];
-    if (n != null && n.type != HolidayType.none) lines.add((Icons.event, 'Tomorrow: ${n.name}. ${n.type == HolidayType.major ? 'ASP and meters suspended.' : 'ASP suspended.'}'));
-    if (o.snowAlert) lines.add((Icons.ac_unit, 'Winter weather alert. ASP may be suspended; check 311. Snow emergency routes: no parking.'));
-    if (o.floodWarning) lines.add((Icons.water_drop_outlined, 'Flood warning: avoid flood-prone curbs.'));
+    if (n != null && n.type != HolidayType.none) lines.add((Icons.event, n.type == HolidayType.major ? CurbL10n.t.hudHolidayTomorrowMajor(n.name) : CurbL10n.t.hudHolidayTomorrowMinor(n.name)));
+    if (o.snowAlert) lines.add((Icons.ac_unit, CurbL10n.t.hudWinterBanner));
+    if (o.floodWarning) lines.add((Icons.water_drop_outlined, CurbL10n.t.hudFloodBanner));
     if (lines.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -416,7 +417,7 @@ class _DemoBanner extends StatelessWidget {
               child: Row(children: [
                 Icon(Icons.science_outlined, size: 18, color: CurbColors.restricted),
                 const SizedBox(width: 8),
-                const Expanded(child: Text('Demo data: verdicts are not from real signs. Tap for details.', style: TextStyle(fontSize: 12.5))),
+                Expanded(child: Text(CurbL10n.t.hudDemoBanner, style: const TextStyle(fontSize: 12.5))),
               ]),
             ),
           ),
@@ -451,11 +452,11 @@ class _CountdownState extends State<_Countdown> {
   }
 
   static String fmt(Duration d) {
-    if (d.isNegative) return 'now';
+    if (d.isNegative) return CurbL10n.t.hudCountdownNow;
     final days = d.inDays, h = d.inHours % 24, m = d.inMinutes % 60;
-    if (days > 0) return '${days}d ${h}h';
-    if (d.inHours > 0) return '${d.inHours}h ${m}m';
-    return '${m}m';
+    if (days > 0) return CurbL10n.t.hudDaysHours(days.toString(), h.toString());
+    if (d.inHours > 0) return CurbL10n.t.hudHoursMinutes(d.inHours.toString(), m.toString());
+    return CurbL10n.t.hudMinutesOnly(m.toString());
   }
 
   @override
@@ -468,7 +469,7 @@ class _CountdownState extends State<_Countdown> {
       child: Row(children: [
         Icon(Icons.timer_outlined, size: widget.big ? 28 : 20, color: color),
         const SizedBox(width: 6),
-        Text(left.isNegative ? 'Move now' : 'Move in ${fmt(left)}',
+        Text(left.isNegative ? CurbL10n.t.hudMoveNow : CurbL10n.t.hudMoveIn(fmt(left)),
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: widget.big ? 26 : 17, color: color)),
       ]),
     );
@@ -495,21 +496,21 @@ class _SessionCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               // Verdict shown by icon shape + word, not colour alone.
-              Icon(v == null ? Icons.local_parking : CurbColors.iconForVerdict(v.verdict), color: color, semanticLabel: v == null ? 'Parked' : CurbColors.labelForVerdict(v.verdict)),
+              Icon(v == null ? Icons.local_parking : CurbColors.iconForVerdict(v.verdict), color: color, semanticLabel: v == null ? CurbL10n.t.hudParked : CurbColors.labelForVerdict(v.verdict)),
               const SizedBox(width: 8),
-              Expanded(child: Text(seg == null ? 'Parked' : '${seg.displayName} · ${seg.sideName}', style: const TextStyle(fontWeight: FontWeight.w700))),
-              TextButton(onPressed: onEnd, child: const Text('I left')),
+              Expanded(child: Text(seg == null ? CurbL10n.t.hudParked : '${seg.displayName} · ${seg.sideName}', style: const TextStyle(fontWeight: FontWeight.w700))),
+              TextButton(onPressed: onEnd, child: Text(CurbL10n.t.hudILeft)),
             ]),
-            if (v != null) Text('${CurbColors.labelForVerdict(v.verdict)}: ${v.headline}', style: TextStyle(fontSize: controller.drivingMode ? 20 : null, fontWeight: controller.drivingMode ? FontWeight.w700 : null)),
+            if (v != null) Text(CurbL10n.t.hudVerdictLine(CurbColors.labelForVerdict(v.verdict), v.headline), style: TextStyle(fontSize: controller.drivingMode ? 20 : null, fontWeight: controller.drivingMode ? FontWeight.w700 : null)),
             if (v?.moveBy != null) _Countdown(target: v!.moveBy!, color: color, big: controller.drivingMode),
             if (controller.session?.paidUntil != null)
-              Text('Paid until ${_t(NycClock.toWall(controller.session!.paidUntil!))}', style: Theme.of(context).textTheme.bodySmall),
+              Text(CurbL10n.t.hudPaidUntil(_t(NycClock.toWall(controller.session!.paidUntil!))), style: Theme.of(context).textTheme.bodySmall),
             if (seg?.oppositeSegmentId != null) ...[
               const SizedBox(height: 6),
               // 1-tap curb flip: GPS can put you on the wrong side of the street
               ActionChip(
                 avatar: const Icon(Icons.swap_horiz, size: 18),
-                label: Text('Wrong side? Flip to ${seg!.oppositeSideName}'),
+                label: Text(CurbL10n.t.hudFlipSide(seg!.oppositeSideName)),
                 onPressed: () {
                   AppHaptics.tap();
                   controller.flipSessionSide();
@@ -548,10 +549,10 @@ class _ShuffleAssistant extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Icon(Icons.cleaning_services, size: 18, color: CurbColors.restricted), const SizedBox(width: 8), Text('Street cleaning soon', style: TextStyle(fontWeight: FontWeight.w700))]),
+            Row(children: [Icon(Icons.cleaning_services, size: 18, color: CurbColors.restricted), const SizedBox(width: 8), Text(CurbL10n.t.hudStreetCleaningSoon, style: const TextStyle(fontWeight: FontWeight.w700))]),
             const SizedBox(height: 4),
-            if (options.isEmpty) const Text('No legal curb found within 300 m. Pan the map to search further.') else ...[
-              const Text('Nearest legal spots:'),
+            if (options.isEmpty) Text(CurbL10n.t.hudNoLegalCurb) else ...[
+              Text(CurbL10n.t.hudNearestLegal),
               for (final o in options)
                 InkWell(
                   onTap: () => showCurbInspector(context, controller, o),

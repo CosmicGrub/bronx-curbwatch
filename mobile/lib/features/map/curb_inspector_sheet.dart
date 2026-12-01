@@ -14,6 +14,7 @@ import 'likelihood_widgets.dart';
 import 'pay_for_parking.dart';
 import 'report_311_sheet.dart';
 import 'verdict_hero.dart';
+import '../../core/l10n/curb_l10n.dart';
 
 Future<void> showCurbInspector(BuildContext context, SessionController c, CurbEval e) {
   return showModalBottomSheet<void>(
@@ -58,18 +59,18 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
   }
 
   Future<void> _report() async {
-    final kinds = const {
-      'hydrant_blocked': 'Hydrant blocked',
-      'sign_missing': 'Sign missing',
-      'sign_damaged': 'Sign damaged',
-      'curb_blocked': 'Curb blocked',
-      'rule_wrong': 'Rule is wrong here',
+    final kinds = {
+      'hydrant_blocked': CurbL10n.t.inspectorReportHydrant,
+      'sign_missing': CurbL10n.t.inspectorReportSignMissing,
+      'sign_damaged': CurbL10n.t.inspectorReportSignDamaged,
+      'curb_blocked': CurbL10n.t.inspectorReportCurbBlocked,
+      'rule_wrong': CurbL10n.t.inspectorReportRuleWrong,
     };
     final pick = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const ListTile(title: Text('Report a problem on this block')),
+          ListTile(title: Text(CurbL10n.t.inspectorReportTitle)),
           for (final e in kinds.entries) ListTile(title: Text(e.value), onTap: () => Navigator.pop(ctx, e.key)),
         ]),
       ),
@@ -78,7 +79,7 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     final res = await widget.controller.reportCurb(_e.segment.segmentId, pick);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(res == 'accepted' ? 'Thanks. Reports show to others once 3 drivers agree.' : res == 'limited' ? 'Daily limit reached.' : res == 'slow_down' ? 'Slow down, try again in a minute.' : 'Could not send. Check your connection.')));
+        content: Text(res == 'accepted' ? CurbL10n.t.inspectorReportThanks : res == 'limited' ? CurbL10n.t.inspectorReportDaily : res == 'slow_down' ? CurbL10n.t.inspectorReportSlow : CurbL10n.t.inspectorReportFailed)));
   }
 
   Future<void> _loadGarages() async {
@@ -128,8 +129,8 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
       margin: const EdgeInsets.only(top: 10),
       child: ListTile(
         leading: Icon(roadway ? Icons.construction : Icons.engineering, color: roadway ? CurbColors.restricted : null),
-        title: Text(roadway ? 'Street work may block this curb' : 'Street work nearby (sidewalk)'),
-        subtitle: Text('${cl.purpose.isEmpty ? 'Permitted work' : cl.purpose} · until $until\nCity permit data. Always follow posted signs and cones.'),
+        title: Text(roadway ? CurbL10n.t.inspectorClosureRoadway : CurbL10n.t.inspectorClosureSidewalk),
+        subtitle: Text('${CurbL10n.t.inspectorClosureLine(cl.purpose.isEmpty ? CurbL10n.t.inspectorClosurePurposeDefault : cl.purpose, until)}\n${CurbL10n.t.inspectorClosureNote}'),
         isThreeLine: true,
       ),
     );
@@ -138,10 +139,10 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
   Widget _confidenceChip() {
     final c = widget.controller;
     final (icon, text, color) = c.packIsSynthetic
-        ? (Icons.science_outlined, 'Demo data', CurbColors.restricted)
+        ? (Icons.science_outlined, CurbL10n.t.inspectorDemoData, CurbColors.restricted)
         : _e.ruleCount == 0
-            ? (Icons.help_outline, 'Low confidence: no posted rules on file', CurbColors.restricted)
-            : (Icons.verified_outlined, _e.ruleCount < 0 ? 'NYC Open Data' : 'Confidence: ${_e.ruleCount} posted rule${_e.ruleCount == 1 ? '' : 's'}', CurbColors.allowed);
+            ? (Icons.help_outline, CurbL10n.t.inspectorLowConfidence, CurbColors.restricted)
+            : (Icons.verified_outlined, _e.ruleCount < 0 ? CurbL10n.t.inspectorOpenData : CurbL10n.t.inspectorConfidence(_e.ruleCount), CurbColors.allowed);
     return Chip(avatar: Icon(icon, size: 16, color: color), label: Text(text));
   }
 
@@ -161,7 +162,7 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(seg.displayName, style: theme.textTheme.titleLarge),
-              Text('${seg.sideName} curb · ${DisplayFormat.distance(_e.distanceM)} away', style: theme.textTheme.bodySmall),
+              Text(CurbL10n.t.inspectorCurbDistance(seg.sideName, DisplayFormat.distance(_e.distanceM)), style: theme.textTheme.bodySmall),
             ]),
           ),
         ]),
@@ -169,28 +170,28 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
         VerdictHero(
           verdict: v,
           notes: [
-            if (v.moveBy != null) 'Move by ${_fmt(v.moveBy!)}',
-            if (v.graceUntil != null) 'Grace until ${_fmt(v.graceUntil!)} (5 min)',
+            if (v.moveBy != null) CurbL10n.t.inspectorMoveBy(_fmt(v.moveBy!)),
+            if (v.graceUntil != null) CurbL10n.t.inspectorGraceUntil(_fmt(v.graceUntil!)),
           ],
         ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           Chip(
             avatar: Icon(v.fits ? Icons.straighten : Icons.warning_amber, size: 16, color: v.fits ? CurbColors.allowed : CurbColors.forbidden),
-            label: Text('${DisplayFormat.length(v.usableFeet)} usable / ${DisplayFormat.length(v.requiredFeet)} needed'),
+            label: Text(CurbL10n.t.inspectorFit(DisplayFormat.length(v.usableFeet), DisplayFormat.length(v.requiredFeet))),
           ),
-          if (v.sweeperMythLocked) const Chip(avatar: Icon(Icons.cleaning_services, size: 16), label: Text('Sweeper myth: sign governs')),
+          if (v.sweeperMythLocked) Chip(avatar: const Icon(Icons.cleaning_services, size: 16), label: Text(CurbL10n.t.inspectorSweeperMyth)),
           Chip(label: Text(widget.controller.mission.label)),
           _confidenceChip(),
           for (final r in _reports)
-            Chip(avatar: Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text('${r.label} (${r.count} drivers)')),
-          ActionChip(avatar: const Icon(Icons.flag_outlined, size: 16), label: const Text('Report'), onPressed: _report),
-          ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 16), label: const Text('Report to 311'), onPressed: () => showReport311Sheet(context, seg)),
+            Chip(avatar: Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text(CurbL10n.t.inspectorReporters(r.label, r.count.toString()))),
+          ActionChip(avatar: const Icon(Icons.flag_outlined, size: 16), label: Text(CurbL10n.t.inspectorReport), onPressed: _report),
+          ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 16), label: Text(CurbL10n.t.inspectorReport311), onPressed: () => showReport311Sheet(context, seg)),
         ]),
         for (final cl in _e.closures) _closureCard(context, cl),
         if (_risk != null) _riskCard(context, _risk!),
         LikelihoodCard(controller: widget.controller, eval: _e),
-        if (v.verdict != Verdict.allowed) GarageFallbackCard(garages: _garages, lat: seg.lat, lng: seg.lng, reason: 'Curb parking is restricted here.'),
+        if (v.verdict != Verdict.allowed) GarageFallbackCard(garages: _garages, lat: seg.lat, lng: seg.lng, reason: CurbL10n.t.inspectorGarageReason),
         if (v.meterPlan != null) ...[
           const SizedBox(height: 12),
           _meterCard(context, v.meterPlan!),
@@ -198,12 +199,12 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
           PayForParkingSection(loadZone: widget.controller.db.meterForSegment, segmentId: seg.segmentId),
         ],
         const SizedBox(height: 16),
-        Semantics(header: true, child: Text('Details', style: theme.textTheme.titleSmall)),
+        Semantics(header: true, child: Text(CurbL10n.t.inspectorDetails, style: theme.textTheme.titleSmall)),
         const SizedBox(height: 6),
         for (final f in [...v.hard, ...v.soft, ...v.findings.where((f) => f.severity == FindingSeverity.info)]) _finding(context, f),
         if (_garages.isNotEmpty && v.verdict == Verdict.allowed) ...[
           const SizedBox(height: 16),
-          Text('Garages nearby', style: theme.textTheme.titleSmall),
+          Text(CurbL10n.t.inspectorGaragesNearby, style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           for (final g in _garages.take(3))
             ListTile(
@@ -213,22 +214,22 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
               title: Text(g.garage.name),
               subtitle: Text([
                 DisplayFormat.distance(g.distanceM),
-                if (g.garage.maxHeightFt != null) 'clearance ${g.garage.maxHeightFt!.toStringAsFixed(1)} ft',
-                if (g.heightOk == false) 'too tall',
-                if (g.suvSurchargeLikely) 'SUV surcharge likely',
+                if (g.garage.maxHeightFt != null) CurbL10n.t.inspectorClearance(g.garage.maxHeightFt!.toStringAsFixed(1)),
+                if (g.heightOk == false) CurbL10n.t.inspectorTooTall,
+                if (g.suvSurchargeLikely) CurbL10n.t.inspectorSuvSurcharge,
               ].join(' · ')),
             ),
         ],
         const SizedBox(height: 18),
         Row(children: [
           if (seg.oppositeSegmentId != null)
-            Expanded(child: OutlinedButton.icon(onPressed: _flip, icon: const Icon(Icons.swap_horiz), label: Text('Other side (${seg.oppositeSideName})'))),
+            Expanded(child: OutlinedButton.icon(onPressed: _flip, icon: const Icon(Icons.swap_horiz), label: Text(CurbL10n.t.inspectorOtherSide(seg.oppositeSideName)))),
           if (seg.oppositeSegmentId != null) const SizedBox(width: 10),
           Expanded(
             child: FilledButton.icon(
               onPressed: v.verdict == Verdict.forbidden ? null : _park,
               icon: const Icon(Icons.local_parking),
-              label: const Text('Park here'),
+              label: Text(CurbL10n.t.inspectorParkHere),
             ),
           ),
         ]),
@@ -238,9 +239,9 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
 
   Widget _finding(BuildContext context, Finding f) {
     final (color, icon, word) = switch (f.severity) {
-      FindingSeverity.hard => (CurbColors.forbidden, Icons.block, 'Not allowed'),
-      FindingSeverity.soft => (CurbColors.restricted, Icons.schedule, 'Limit'),
-      FindingSeverity.info => (CurbColors.accent, Icons.info_outline, 'Note'),
+      FindingSeverity.hard => (CurbColors.forbidden, Icons.block, CurbL10n.t.findingWordHard),
+      FindingSeverity.soft => (CurbColors.restricted, Icons.schedule, CurbL10n.t.findingWordSoft),
+      FindingSeverity.info => (CurbColors.accent, Icons.info_outline, CurbL10n.t.findingWordInfo),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -271,18 +272,20 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
             Row(children: [
               const Icon(Icons.payments_outlined, size: 18),
               const SizedBox(width: 8),
-              Text('Meter', style: Theme.of(context).textTheme.titleSmall),
+              Text(CurbL10n.t.inspectorMeter, style: Theme.of(context).textTheme.titleSmall),
             ]),
             const SizedBox(height: 6),
-            Text('Max stay ${m.maxStayMin} min${m.rateCentsPerHour != null ? ' · \$${(m.rateCentsPerHour! / 100).toStringAsFixed(2)}/hr' : ''}'),
-            Text('Regulated ${_fmt(m.windowStart)} to ${_fmt(m.windowEnd)}'),
-            if (m.canPayAhead) const Text('You can pay ahead before the meter starts.'),
-            Text('Pay by plate: ${widget.controller.profile.payByPlate}', style: Theme.of(context).textTheme.bodySmall),
+            Text(m.rateCentsPerHour != null
+                ? CurbL10n.t.inspectorMeterMaxStayRate(m.maxStayMin.toString(), (m.rateCentsPerHour! / 100).toStringAsFixed(2))
+                : CurbL10n.t.inspectorMeterMaxStay(m.maxStayMin.toString())),
+            Text(CurbL10n.t.inspectorMeterRegulated(_fmt(m.windowStart), _fmt(m.windowEnd))),
+            if (m.canPayAhead) Text(CurbL10n.t.inspectorMeterPayAhead),
+            Text(CurbL10n.t.inspectorMeterPayByPlate(CurbL10n.isolate(widget.controller.profile.payByPlate)), style: Theme.of(context).textTheme.bodySmall),
           ]),
         ),
       );
 
   static String _fmt(DateTime t) {
-    return '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1]} ${DisplayFormat.clock(t)}';
+    return CurbL10n.t.whenWeekdayTime(CurbL10n.weekdayShort(t.weekday), DisplayFormat.clock(t));
   }
 }

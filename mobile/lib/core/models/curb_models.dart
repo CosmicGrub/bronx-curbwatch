@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../l10n/curb_l10n.dart';
 
 /// Rule precedence (34 RCNY Chapter 4 ordering used by the engine). Lower [priority] wins.
 enum RuleCategory {
@@ -18,13 +19,13 @@ enum RuleCategory {
       RuleCategory.values.firstWhere((c) => c.dbName == s, orElse: () => RuleCategory.unrestricted7Day);
 
   String get label => switch (this) {
-        noStopping => 'No Stopping',
-        noStanding => 'No Standing',
-        noParking => 'No Parking',
-        commercialLoadingOnly => 'Commercial Loading Only',
-        metered => 'Metered / Time-Limited',
-        aspStreetCleaning => 'Alternate Side Parking',
-        unrestricted7Day => 'Unrestricted',
+        noStopping => CurbL10n.t.ruleCategoryNoStopping,
+        noStanding => CurbL10n.t.ruleCategoryNoStanding,
+        noParking => CurbL10n.t.ruleCategoryNoParking,
+        commercialLoadingOnly => CurbL10n.t.ruleCategoryCommercialLoadingOnly,
+        metered => CurbL10n.t.ruleCategoryMetered,
+        aspStreetCleaning => CurbL10n.t.ruleCategoryAsp,
+        unrestricted7Day => CurbL10n.t.ruleCategoryUnrestricted,
       };
 }
 
@@ -85,11 +86,11 @@ class CurbSegment {
   bool get isIndustrialBusinessZone => zoneType == 'M';
 
   String get oppositeSideName => switch (sideLabel) {
-        'N' => 'South',
-        'S' => 'North',
-        'E' => 'West',
-        'W' => 'East',
-        _ => 'Opposite',
+        'N' => CurbL10n.t.sideSouth,
+        'S' => CurbL10n.t.sideNorth,
+        'E' => CurbL10n.t.sideWest,
+        'W' => CurbL10n.t.sideEast,
+        _ => CurbL10n.t.sideOpposite,
       };
 
   String get displayName {

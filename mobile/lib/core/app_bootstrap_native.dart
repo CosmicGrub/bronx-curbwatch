@@ -29,7 +29,7 @@ Future<SessionController> bootSessionController() async {
     fusion: PositioningFusionEngine(db: db),
     alarms: alarms,
     bridge: AutomotiveBridge(),
-    api: CurbWatchApi(),
+    api: CurbWatchApi(capStore: PrefsDailyCapStore()),
     bluetooth: BluetoothAutoPinService(),
     drift: GeoFencedMeterDriftGuard(notifier: alarms),
   );

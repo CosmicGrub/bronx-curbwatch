@@ -55,4 +55,21 @@ class CurbL10n {
 
   /// Wraps user data (a street name, a plate, a number) so it keeps its own direction inside right-to-left text.
   static String isolate(String text) => _current.rtl ? '\u2066$text\u2069' : text;
+
+  /// Short weekday name for DateTime.weekday (1 = Monday). Used inside rule text and times.
+  static String weekdayShort(int weekday) {
+    final l = _t;
+    return switch (weekday) {
+      1 => l.weekdayMon,
+      2 => l.weekdayTue,
+      3 => l.weekdayWed,
+      4 => l.weekdayThu,
+      5 => l.weekdayFri,
+      6 => l.weekdaySat,
+      _ => l.weekdaySun,
+    };
+  }
+
+  /// True when the app is showing a machine translation (the "English governs" note belongs next to safety text then).
+  static bool get isTranslated => !_current.isEnglish;
 }

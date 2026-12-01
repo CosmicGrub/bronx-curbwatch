@@ -10,6 +10,7 @@ import '../models/curb_models.dart';
 import '../models/street_risk.dart';
 import '../models/override_state.dart';
 import 'device_profile_repository.dart';
+import 'pack_installer.dart';
 import '../diagnostics/crash_log.dart';
 
 /// Offline curb store.
@@ -94,13 +95,60 @@ class LocalCurbDb {
     return {for (final row in r) row['key'] as String: row['value'] as String};
   }
 
-  /// Replace the seed pack with a verified download.
+  /// Replace the seed pack with a verified download. Validates first (integrity_check, schema version, required tables,
+  /// non-trivial row count), swaps through a temp file + rename, keeps the old pack as `<seed>.bak` and restores it if the
+  /// new one will not open. Throws [PackInstallException]; the app always keeps a working seed database.
   Future<void> installPack(File downloaded) async {
-    await _seed.close();
-    final tmp = File('$_seedPath.new');
-    await downloaded.copy(tmp.path);
-    await tmp.rename(_seedPath);
-    _seed = await openDatabase(_seedPath, singleInstance: false);
+    int? current;
+    try {
+      current = Sqflite.firstIntValue(await _seed.rawQuery('SELECT COUNT(*) FROM curb_segments'));
+    } catch (e, st) {
+      CrashLog.recordError('pack current count', e, st); // unknown current size: only the absolute floor applies
+    }
+    final installer = PackInstaller(
+      livePath: _seedPath,
+      expectedSchemaVersion: expectedSchemaVersion,
+      inspect: inspectPack,
+      closeLive: () => _seed.close(),
+      openLive: () async {
+        final db = await openDatabase(_seedPath, singleInstance: false);
+        try {
+          await db.rawQuery('SELECT 1 FROM curb_segments LIMIT 1');
+          await db.rawQuery('SELECT 1 FROM sign_rules LIMIT 1');
+        } catch (_) {
+          await db.close();
+          rethrow;
+        }
+        _seed = db;
+      },
+      restoreBundled: () async {
+        final data = await rootBundle.load(seedAsset);
+        await File(_seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+        _seed = await openDatabase(_seedPath, singleInstance: false);
+      },
+    );
+    await installer.install(downloaded, currentSegments: current); // PackInstallException is logged by PackSyncService
+  }
+
+  /// Opens [path] read-only and reads what [PackInstaller] needs. Throws for a file that is not SQLite.
+  static Future<PackReport> inspectPack(String path) async {
+    final db = await openDatabase(path, readOnly: true, singleInstance: false);
+    try {
+      final ic = await db.rawQuery('PRAGMA integrity_check');
+      final ok = ic.length == 1 && '${ic.first.values.first}'.toLowerCase() == 'ok';
+      if (!ok) return const PackReport(integrityOk: false, schemaVersion: 0, tables: {}, segmentCount: 0);
+      final tables = {for (final r in await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'")) r['name'] as String};
+      var version = 0;
+      var segments = 0;
+      if (tables.contains('meta')) {
+        final r = await db.rawQuery("SELECT value FROM meta WHERE key='schema_version'");
+        version = r.isEmpty ? 0 : int.tryParse('${r.first['value']}') ?? 0;
+      }
+      if (tables.contains('curb_segments')) segments = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM curb_segments')) ?? 0;
+      return PackReport(integrityOk: true, schemaVersion: version, tables: tables, segmentCount: segments);
+    } finally {
+      await db.close();
+    }
   }
 
   static const _deltaKeys = {

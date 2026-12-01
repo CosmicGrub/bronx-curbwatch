@@ -133,9 +133,9 @@ class CurbLocales {
   /// The choices shown in the picker (everything but English, the pseudo-locale).
   static List<CurbLocale> get pickable => [for (final l in all) if (!l.hidden && l.tag != 'en' && isShipped(l)) l];
 
-  /// Languages whose translation file is actually bundled. v0.6.0 ships English only; the registry above keeps the planned
+  /// Languages whose translation file is actually bundled. v0.7.0 ships English plus the machine translations listed here; the registry keeps the planned
   /// languages so the work resumes in v0.7.0 without rewrites. Add a tag here only together with its ARB file and review status.
-  static const Set<String> shippedTags = {'en'};
+  static const Set<String> shippedTags = {'en', 'es', 'zh-Hans', 'zh-Hant', 'fr', 'ru', 'ko'};
   static bool isShipped(CurbLocale l) => shippedTags.contains(l.tag);
 
   static List<Locale> get supportedLocales => [for (final l in all) if (isShipped(l)) l.locale];

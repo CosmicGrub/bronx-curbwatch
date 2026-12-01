@@ -199,6 +199,21 @@ def check_r8(z, abi, comps, mapping_dir):
     if mp and os.path.isfile(mp) and os.path.getsize(mp) > 0:
         mapping = parse_mapping(mp)
         out("PASS", f"[{abi}] R8 mapping.txt present ({os.path.getsize(mp)} bytes, {len(mapping)} classes) at {mp}")
+        # the mapping must belong to THIS APK, not a stale earlier R8 run: R8 writes pg_map_id into both files
+        mid = None
+        with open(mp, errors="replace") as f:
+            for line in f:
+                if not line.startswith("#"):
+                    break
+                m = re.match(r"# pg_map_id: ([0-9a-f]+)", line)
+                if m:
+                    mid = m.group(1); break
+        if not mid:
+            out("WARN", f"[{abi}] mapping.txt has no pg_map_id header: cannot prove it matches this APK")
+        elif any(('"pg-map-id":"%s"' % mid).encode() in d for d in dex):
+            out("PASS", f"[{abi}] mapping.txt pg_map_id {mid[:12]}... equals the id embedded in this APK's dex (mapping belongs to this build)")
+        else:
+            out("FAIL", f"[{abi}] mapping.txt pg_map_id {mid[:12]}... NOT found in this APK's dex: stale/other-build mapping, crash traces would deobfuscate wrongly")
     else:
         out("FAIL", f"[{abi}] R8 mapping.txt missing/empty in {mapping_dir} (minifyEnabled must be on; crashes cannot be deobfuscated)")
     for cls in MUST_KEEP:

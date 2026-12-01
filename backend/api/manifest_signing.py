@@ -12,6 +12,16 @@ backend/tests/gen_manifest_vectors.py). Serve the API over HTTPS regardless.
 Known limit: a signature proves authenticity, not freshness. A network attacker can replay an OLDER signed manifest (with
 the older pack hashes); the client must refuse a pack whose built_at is older than the installed one.
 
+The same signer also covers GET /v1/status/overrides (it drives the ASP / meter-suspension verdicts). That document carries
+freshness fields so a replayed copy can be rejected:
+    "serial"       int, monotonic (seconds since the Unix epoch at generation; survives restarts without any state)
+    "valid_until"  UTC "YYYY-MM-DDTHH:MM:SSZ"; never later than the end of the NYC calendar day it describes
+A verifier must (1) check the signature, (2) reject now > valid_until (+ small clock-skew allowance), (3) reject
+serial < the highest serial it has already accepted. `verify_document` / the `verify` CLI below do all three.
+When CURBWATCH_MANIFEST_SIGNING_KEY is NOT set the API serves both documents UNSIGNED (no "signature" field) exactly as
+before, with serial/valid_until still present as plain informational fields. Unsigned means unprotected: nothing can be
+verified, so clients must treat such data as unauthenticated.
+
 Configuration
     CURBWATCH_MANIFEST_SIGNING_KEY   base64 of the raw 32-byte Ed25519 private seed, or a PEM private key.
                                      Unset/empty -> manifests are served unsigned (no "signature" field).
@@ -28,6 +38,11 @@ CLI
     python -m api.manifest_signing keygen
     python -m api.manifest_signing sign   manifest.json            (key from env; rewrites the file in place)
     python -m api.manifest_signing verify manifest.json <public-key-base64>
+        [--require-fresh]        also require serial + valid_until, and reject an expired document
+        [--min-serial N]         reject serial < N (rollback guard)
+        [--state FILE]           remember the highest accepted serial per key_id in FILE and reject lower ones
+        [--now ISO8601]          override the clock (testing)
+    exit codes: 0 OK, 1 bad/missing signature, 3 expired or missing freshness fields, 4 stale (rolled back) serial
 """
 from __future__ import annotations
 
@@ -37,6 +52,7 @@ import hashlib
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
@@ -115,6 +131,94 @@ def verify_manifest(manifest: dict[str, Any], public_key_b64: str) -> bool:
         return False
 
 
+# Same signer, clearer name for non-manifest documents (the overrides payload).
+sign_document = sign_manifest
+
+CLOCK_SKEW = timedelta(minutes=10)    # tolerated device clock error when checking valid_until
+UTC_FMT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def stamp_freshness(doc: dict[str, Any], now_utc: datetime, validity_s: int, not_after: Optional[datetime] = None) -> dict[str, Any]:
+    """Return a copy of `doc` with `serial` (epoch seconds) and `valid_until` (now + validity, capped at `not_after`)."""
+    until = now_utc + timedelta(seconds=validity_s)
+    if not_after is not None and not_after < until:
+        until = not_after
+    out = dict(doc)
+    out["serial"] = int(now_utc.timestamp())
+    out["valid_until"] = until.astimezone(timezone.utc).strftime(UTC_FMT)
+    return out
+
+
+def _parse_utc(value: Any) -> Optional[datetime]:
+    try:
+        return datetime.strptime(value, UTC_FMT).replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def verify_document(doc: dict[str, Any], public_key_b64: str, *, now: Optional[datetime] = None,
+                    min_serial: Optional[int] = None, require_fresh: bool = False) -> tuple[bool, str]:
+    """Full check: signature, then (optionally) freshness. Returns (ok, reason) with reason in
+    ok | bad_signature | missing_freshness | expired | stale_serial."""
+    if not verify_manifest(doc, public_key_b64):
+        return False, "bad_signature"
+    serial, until = doc.get("serial"), doc.get("valid_until")
+    has_fresh = isinstance(serial, int) and not isinstance(serial, bool) and _parse_utc(until) is not None
+    if require_fresh and not has_fresh:
+        return False, "missing_freshness"
+    if has_fresh:
+        now = now or datetime.now(timezone.utc)
+        if now > _parse_utc(until) + CLOCK_SKEW:
+            return False, "expired"
+        if min_serial is not None and serial < min_serial:
+            return False, "stale_serial"
+    elif min_serial is not None:
+        return False, "missing_freshness"
+    return True, "ok"
+
+
+def _load_state(path: str) -> dict[str, int]:
+    try:
+        with open(path) as f:
+            raw = json.load(f)
+        return {str(k): int(v) for k, v in raw.items()}
+    except (FileNotFoundError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _verify_cli(args: list[str]) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="manifest_signing verify")
+    ap.add_argument("file")
+    ap.add_argument("public_key")
+    ap.add_argument("--require-fresh", action="store_true")
+    ap.add_argument("--min-serial", type=int)
+    ap.add_argument("--state")
+    ap.add_argument("--now")
+    a = ap.parse_args(args)
+    with open(a.file) as f:
+        doc = json.load(f)
+    now = None
+    if a.now:
+        now = datetime.fromisoformat(a.now.replace("Z", "+00:00"))
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+    min_serial = a.min_serial
+    kid = (doc.get("signature") or {}).get("key_id", "") if isinstance(doc.get("signature"), dict) else ""
+    state = _load_state(a.state) if a.state else {}
+    if a.state and kid in state:
+        min_serial = max(state[kid], min_serial or 0)
+    ok, why = verify_document(doc, a.public_key, now=now, min_serial=min_serial,
+                              require_fresh=a.require_fresh or bool(a.state) or min_serial is not None)
+    if ok and a.state and isinstance(doc.get("serial"), int):
+        state[kid] = max(state.get(kid, 0), doc["serial"])
+        with open(a.state, "w") as f:
+            json.dump(state, f)
+    print("OK" if ok else {"bad_signature": "INVALID", "missing_freshness": "MISSING_FRESHNESS",
+                           "expired": "EXPIRED", "stale_serial": "STALE_SERIAL"}[why])
+    return {"ok": 0, "bad_signature": 1, "missing_freshness": 3, "expired": 3, "stale_serial": 4}[why]
+
+
 def _main(argv: list[str]) -> int:
     if len(argv) == 1 and argv[0] == "keygen":
         k = Ed25519PrivateKey.generate()
@@ -135,11 +239,8 @@ def _main(argv: list[str]) -> int:
             json.dump(signed, f, indent=2)
         print(f"signed {argv[1]} key_id={signed['signature']['key_id']}")
         return 0
-    if len(argv) == 3 and argv[0] == "verify":
-        with open(argv[1]) as f:
-            ok = verify_manifest(json.load(f), argv[2])
-        print("OK" if ok else "INVALID")
-        return 0 if ok else 1
+    if len(argv) >= 3 and argv[0] == "verify":
+        return _verify_cli(argv[1:])
     print(__doc__, file=sys.stderr)
     return 64
 

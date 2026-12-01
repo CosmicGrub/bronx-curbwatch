@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" font-family="Helvetica,Arial,sans-serif" font-size="13">
 <title>Bronx CurbWatch architecture v0.6.0</title>
 <rect width="1200" height="900" fill="#10151C"/>
-<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.6.0 (working tree, uncommitted)</text>
+<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.6.0 (tag db0446a local only; CI red; post-tag work uncommitted)</text>
 <text x="24" y="54" fill="#9fb3c8" font-size="12">Solid box = built and unit-tested, not device-tested. Dashed box = pending or planned. Amber = never run or never built here.</text>
 
 <!-- ============ left column: backend and external ============ -->
@@ -99,8 +99,8 @@
 <rect x="300" y="610" width="430" height="64" rx="10"/><rect x="746" y="610" width="430" height="64" rx="10"/>
 </g>
 <g fill="#fff">
-<text x="316" y="634">Android Auto + widget</text><text x="316" y="652" fill="#9fb3c8" font-size="11">[ANDROID] Car App Library PARKING; 0.5.0 compiled and built,</text><text x="316" y="666" fill="#f5c04a" font-size="11">0.6.0 tree not Gradle-built; R8 keep rules unverified</text>
-<text x="762" y="634">CarPlay</text><text x="762" y="652" fill="#9fb3c8" font-size="11">[IOS] POI + info templates (Swift never compiled)</text><text x="762" y="666" fill="#f5c04a" font-size="11">ios-build CI job never run; Apple entitlement needed</text>
+<text x="316" y="634">Android Auto + widget</text><text x="316" y="652" fill="#9fb3c8" font-size="11">[ANDROID] Car App Library PARKING; 0.5.0 compiled and built,</text><text x="316" y="666" fill="#f5c04a" font-size="11">0.6.0 pre-flight built locally, never green on GitHub CI</text>
+<text x="762" y="634">CarPlay</text><text x="762" y="652" fill="#9fb3c8" font-size="11">[IOS] POI + info templates (Swift never compiled)</text><text x="762" y="666" fill="#f5c04a" font-size="11">ios-build CI red twice (pod install; fix pending); Apple entitlement needed</text>
 </g>
 
 <!-- process strip -->
@@ -109,8 +109,8 @@
 <text x="40" y="714" font-weight="bold">Process and custody</text>
 <text x="40" y="734" fill="#9fb3c8" font-size="11">Teams A Discovery · B Automation · C Tickets · D Quality · E Backend · G Hardening · S Settings (pending) · L Localisation (pending) · F/X-F Docs and git</text>
 <text x="40" y="752" fill="#9fb3c8" font-size="11">Team H audits independently: tools/verify_all.sh gates + "H-SIGNED team date evidence" countersign; authors never sign their own work; Team X = one audit-and-fix expert per team.</text>
-<text x="40" y="770" fill="#9fb3c8" font-size="11">Canonical docs: MASTERFILE.md, CHANGELOG.md, this diagram (amended in place, PDFs regenerated). tools/release_git.sh groups all files by path, dry run by default, never pushes.</text>
-<text x="40" y="786" fill="#f5c04a" font-size="11">No GitHub repository exists yet (owner creates CosmicGrub/bronx-curbwatch); all 0.6.0 work is uncommitted.</text>
+<text x="40" y="770" fill="#9fb3c8" font-size="11">Canonical docs: MASTERFILE.md, CHANGELOG.md, this diagram (amended in place, PDFs content-checked). tools/verify_all.sh --ci runs in the CI gates job; tools/release_git.sh commits by area, never pushes.</text>
+<text x="40" y="786" fill="#f5c04a" font-size="11">GitHub repo CosmicGrub/bronx-curbwatch exists, main pushed to 5601ced; tag v0.6.0 push rejected (local only); every CI run so far is red.</text>
 </g>
 
 <!-- connectors -->

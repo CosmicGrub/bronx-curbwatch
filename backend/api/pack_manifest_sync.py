@@ -111,7 +111,11 @@ def write_manifest(packs_dir: Path) -> Path:
 
 
 def compute_delta(pack_path: Path, since_iso: Optional[str], max_rows: int = 20_000) -> dict[str, Any]:
-    """Rows changed after `since_iso` (ISO-8601 UTC) plus tombstoned ids."""
+    """Rows changed after `since_iso` (ISO-8601 UTC) plus tombstoned ids.
+
+    NOT SERVED: GET /v1/curbs/delta answers 501 because this cannot give a useful result on real packs (the ETL stamps every
+    row with the same build time and writes no tombstones, so the answer is "everything" or "nothing"). Kept only because
+    the pack schema still has `updated_at` / `tombstones`; wire it up again only after the ETL records real per-row changes."""
     since = since_iso or "1970-01-01T00:00:00Z"
     con = sqlite3.connect(f"file:{pack_path}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row

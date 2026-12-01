@@ -4,13 +4,13 @@ Offline-first curb-rule engine for the Bronx. It answers one question: **can I l
 
 ## Status: read this first
 
-Version in `mobile/pubspec.yaml` is 0.5.0; the working tree is the unreleased 0.6.0 (see `docs/CHANGELOG.md`). The full ledger of what is verified and what is not is `docs/MASTERFILE.md` (sections 6 and 16).
+Version in `mobile/pubspec.yaml` is 0.6.0+6 (git tag `v0.6.0`, local only: the push of the tag was rejected by the proxy; CI on `main` is red, see `docs/CHANGELOG.md` 0.6.0 post-ship notes). Work after the tag is uncommitted and targets 0.7.0. The full ledger of what is verified and what is not is `docs/MASTERFILE.md` (sections 6 and 16).
 
 | Area | State |
 |---|---|
-| Backend (FastAPI, ETL, pack manifest) | 53 pytest tests pass (as of 2026-12-01). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
-| Flutter app (`mobile/lib`) | `flutter analyze` is clean and 254 tests pass (rule engine, parsers, auditor, discovery, automation, widget layout tests). **Nothing has been run on a device or emulator.** |
-| Android native (Kotlin, Android Auto, activity receivers) | Release APKs were built for 0.5.0. The 0.6.0 native code (activity recognition, WorkManager plate watch) has not been compiled with Gradle yet. |
+| Backend (FastAPI, ETL, pack manifest) | <!--count:pytest-->135<!--/count--> pytest tests pass in the working tree on 2026-12-01 (70 at tag v0.6.0; other teams were adding tests concurrently; generated: `tools/audit/counts.sh`; `tools/verify_all.sh` fails if this drifts). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
+| Flutter app (`mobile/lib`) | `flutter analyze` is clean and <!--count:dart-->655<!--/count--> Dart tests pass at tag v0.6.0 (the working tree has 613, of which 2 localisation tests were red mid-edit on 2026-12-01; update this number from `tools/audit/counts.sh` when the tree is green) (rule engine, parsers, auditor, discovery, automation, widget layout tests). **Nothing has been run on a device or emulator.** |
+| Android native (Kotlin, Android Auto, activity receivers) | A signed 0.6.0+6 release APK built locally (pre-flight, 458 s); the same build has never gone green on GitHub CI. Nothing has run on a device. |
 | iOS and CarPlay (Swift) | Never compiled. CarPlay needs Apple's parking entitlement (`com.apple.developer.carplay-parking`). |
 | `mobile/assets/db/bronx_curbs_seed.db` | **Real Bronx pack** (schema v3, built 2026-12-01 from NYC Open Data): 12,104 curb segments, 49,752 parsed sign rules, plus meters, hydrants, permits, LinkNYC anchors, garages and per-street ticket statistics. About 17% of usable signs are not understood by the parser (the verdict can miss a rule). |
 | Networking default | `CURBWATCH_API` is empty by default: the app is offline-first and makes no server calls unless you build with `--dart-define=CURBWATCH_API=https://...`. Closures and plate lookup go directly to NYC Open Data. |

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../automotive/automotive_bridge.dart';
+import '../automotive/session_deadline.dart';
 import '../diagnostics/crash_log.dart';
 import '../engine/rule_evaluator.dart';
 import '../location/bluetooth_auto_pin_service.dart';
@@ -15,6 +16,7 @@ import '../models/curb_models.dart';
 import '../models/override_state.dart';
 import '../models/vehicle_profile.dart';
 import '../notifications/alarm_scheduler.dart';
+import '../notifications/quiet_prompt_notifier.dart';
 import '../settings/app_settings.dart';
 import '../settings/appearance.dart';
 import '../settings/display_format.dart';
@@ -71,7 +73,9 @@ class SessionController extends ChangeNotifier {
   final GeoFencedMeterDriftGuard drift;
 
   /// Opt-in automation (motion parking detection, "Park here?" prompts, plate watch).
-  late final AutomationService automation = AutomationService(this);
+  /// "Park here?" prompts honour quiet hours only when the user switched that on (default off = unchanged behaviour).
+  late final AutomationService automation = AutomationService(this,
+      notifier: QuietAwarePromptNotifier(quiet: () => quietHours, applies: () => settings.value.quietAppliesToPrompts));
 
   static const _uuid = Uuid();
   static const bronxCenter = GeoPoint(40.8448, -73.8648);
@@ -736,7 +740,7 @@ class SessionController extends ChangeNotifier {
         statusLine: v?.headline ?? '',
         lat: s.lat,
         lng: s.lng,
-        expiresAtMs: (s.paidUntil ?? (v?.moveBy == null ? null : NycClock.toInstant(v!.moveBy!)))?.millisecondsSinceEpoch,
+        expiresAtMs: sessionDeadline(paidUntil: s.paidUntil, moveByInstant: v?.moveBy == null ? null : NycClock.toInstant(v!.moveBy!))?.millisecondsSinceEpoch,
       ));
     }
   }

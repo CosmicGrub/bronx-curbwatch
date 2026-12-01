@@ -22,7 +22,7 @@ Owner: Team R (release engineering). Files here: `build_release.sh`, `verify_bui
 | `verify_build.sh` | Read-only verification of built APKs (calls `apk_inspect.py` and `tools/signing/verify_apk.sh`); exit 1 on any FAIL |
 | `apk_inspect.py` | Manifest, R8, Dart-entry-point, seed-DB, resource, ELF 16 KB, size checks (no network, never writes to the repo) |
 | `negative_signing_test.sh` | Proves the signing guard fails closed, in a scratch copy; `--full` adds a real debug-signed build |
-| `package.sh` | Project zip (secret-scanned), git bundle, SHA256SUMS, BUILD_REPORT md+pdf |
+| `package.sh` | One-command packaging of a version (read from pubspec): 3 renamed APKs, R8 mapping, `git archive` source zip (secret-scanned), git bundle, README, MASTERFILE/CHANGELOG PDFs, BUILD_REPORT md+pdf, SHA256SUMS (self-checked) into `<out>/v<ver>/` |
 
 ### Preconditions (`build_release.sh`; fatal for a release, warnings for `--preflight`)
 - pubspec version+build equal the request; CHANGELOG top `## ` entry names the version
@@ -30,7 +30,7 @@ Owner: Team R (release engineering). Files here: `build_release.sh`, `verify_bui
 - `tools/verify_all.sh` full is green (preflight: `--quick` only; analyze/test run as build steps)
 - always: `mobile/android/key.properties` complete, keystore exists, **keystore certificate SHA-256 equals `tools/signing/release-cert.sha256`**
   (read with keytool via `-storepass:env`, so the password is never on a command line)
-- a real release refuses to overwrite an existing `BronxCurbWatch-<version>-*.apk`
+- a real release refuses to overwrite an existing `<out>/v<version>/` release (APKs or SHA256SUMS) or a legacy flat `BronxCurbWatch-<version>-*.apk`
 - warnings: dirty tree, empty `CURBWATCH_API`, empty `CURBWATCH_MANIFEST_PUBKEY` (manifest signature verification disabled)
 
 ### Verification (`verify_build.sh` + `apk_inspect.py`), per APK
@@ -54,10 +54,20 @@ Real release (after pubspec bump, CHANGELOG finalised, H countersigns, key.prope
 `CURBWATCH_API=https://<host> CURBWATCH_MANIFEST_PUBKEY=<base64 pubkey> tools/release/build_release.sh --clean --version X.Y.Z --build N [--universal]`
 
 Verify an existing APK: `tools/release/verify_build.sh --version X.Y.Z --build N path/to.apk`
-Signing guard proof: `tools/release/negative_signing_test.sh` (about 1 min) or `--full` (about 6 min more).
-Outputs go to `/home/claude/out/`: `BronxCurbWatch-<ver>-<abi>.apk`, `-mapping.txt` (keep it: needed to de-obfuscate crash traces),
-`bronx-curbwatch-project.zip`, `bronx-curbwatch.bundle`, `SHA256SUMS.txt`, `BUILD_REPORT-<ver>.md/.pdf`, logs in `logs/<ver>/`.
-Plain-named files from an older release are moved to `out/previous/`, never deleted.
+Signing guard proof: `tools/release/negative_signing_test.sh` (about 1 min, stubbed tasks) or `--full` (two REAL Gradle runs of a key-less scratch copy:
+no credentials must abort; `-PallowDebugSigning=true` must give a `-debugsigned` APK that `verify_apk.sh` and `verify_build.sh` reject; 10+ min, run it with `nohup` in the background; `--full-only` skips the fast probes; Gradle lintVital tasks are disabled in the copy because the sandbox cgroup OOM-killed the JVM in them).
+Outputs go to `/home/claude/out/v<ver>/` (preflight: `v<ver>-PREFLIGHT/`), logs in `/home/claude/out/logs/<label>/`:
+`bronx-curbwatch-<ver>-{arm64-v8a,armeabi-v7a,x86_64}.apk`, `bronx-curbwatch-<ver>-mapping.txt` (keep it: de-obfuscates crash traces of exactly these APKs),
+`bronx-curbwatch-<ver>-source.zip` (`git archive` of committed HEAD + the public gradle-wrapper.jar), `bronx-curbwatch-<ver>.bundle`, `MASTERFILE.pdf`, `CHANGELOG.pdf`,
+`BUILD_REPORT-<ver>.md/.pdf`, `README.txt`, `SHA256SUMS.txt`.
+
+**v0.7.0 is one command** after the pubspec bump, CHANGELOG, H countersigns and `key.properties` are in place:
+`tools/release/build_release.sh --clean` (version/build default to `mobile/pubspec.yaml`; builds, verifies, packages).
+To package already-built APKs without rebuilding: `tools/release/package.sh` (version from pubspec; verifies the APKs itself, refuses stale or
+debug-signed ones, exits 1 on any problem). The source zip contains the COMMITTED tree only: commit first (`tools/release_git.sh`), or the report
+and README say how many uncommitted paths are missing from it.
+Older releases: v0.6.0 was packaged by hand before this layout existed (same file names except the bundle is `bronx-curbwatch.bundle`); its mapping
+was added afterwards. A previous release is found for the permission/size diff in `<out>/BronxCurbWatch-*.apk` (legacy) or `<out>/v*/bronx-curbwatch-*.apk`.
 Sandbox only: Gradle uses `~/.gradle/init.d/mirror.gradle` (Maven mirror). It is not part of the repo; never commit it.
 
 ## 4. Troubleshooting (known issues)
@@ -80,3 +90,29 @@ Sandbox only: Gradle uses `~/.gradle/init.d/mirror.gradle` (Maven mirror). It is
 - **Stale outputs:** the build step deletes old `app-*-release.apk` and the mapping directory before building, so an old APK can never be mistaken for the new one.
 - **Tree mid-edit by other teams:** wait about 3 minutes and re-run once; if it still fails, post `[R -> owner]` with the excerpt.
 - **Not verifiable here:** device install, runtime behaviour, Android Auto, any backend; the report states this every time.
+
+## 5. What the pipeline verifies, and what it cannot
+**Verified mechanically (a FAIL line stops the release; WARN lines are listed in BUILD_REPORT):**
+- Signature: `apksigner verify` (v2/v3, single signer) and equality of the signer certificate with `tools/signing/release-cert.sha256`; the keystore fingerprint
+  is checked against the same pin BEFORE building. Debug-signed or tampered APKs are rejected (`negative_signing_test.sh`, `tools/signing/selftest.sh`).
+- Identity: package id, versionCode (= build + ABI offset), exact versionName, minSdk/targetSdk, single native ABI per split.
+- Manifest hygiene: debuggable/testOnly/allowBackup/cleartext, exported components without intent-filter, every manifest component present in dex,
+  permission list and a diff against the previous release (new permissions are WARN; ACTIVITY_RECOGNITION, FOREGROUND_SERVICE*, background location etc. are tagged).
+- R8: `mapping.txt` exists, its `pg_map_id` equals the id embedded in the APK's dex (so the saved mapping really belongs to these APKs, not an older R8 run),
+  the reflective classes are kept unrenamed, test-only classes are absent. Dart entry point `plateWatchCallbackDispatcher` is present in `libapp.so`.
+- Content: seed DB byte-identical to the repo asset with tables, row counts, schema_version and `integrity_check`; kept resources; launcher icons.
+- 16 KB pages: `zipalign -c -P 16` (stored `.so` files zip-aligned) AND ELF `PT_LOAD p_align >= 16 KB` for the 64-bit libs. Both are structural checks.
+- Size: delta per ABI against the previous release (WARN above +15%).
+- Packaging: source zip and bundle exist and are verified; the zip is scanned for key files, JKS magic, private keys and the actual keystore password values;
+  SHA256SUMS passes `sha256sum -c`.
+- Preconditions of `build_release.sh`: pubspec/CHANGELOG match the version, no open BLOCKED on the board, `verify_all.sh` green, analyze, Flutter and backend tests.
+
+**Not verifiable by this pipeline (the report prints this every time):**
+- Installing or launching on any device or emulator; runtime behaviour (motion detection, WorkManager plate-watch, notifications, Android Auto, TalkBack, TTS, haptics).
+  `PT_LOAD`/zipalign prove layout, not that the app runs on a 16 KB-page device.
+- Whether R8 broke something reached only by reflection beyond the four classes listed; missing `-keep` rules for other plugins show up only at runtime.
+- Whether the release key is safe: the keystore is sandbox-generated, has no backup/escrow check, and a lost key means installed users cannot update.
+- Reproducibility: two builds are not guaranteed to be byte-identical (APK timestamps, signing, toolchain drift); only the recorded commands and tool versions are reproducible.
+- Play Console requirements (AAB, Play App Signing, data-safety form, permission declarations); iOS (never built); any backend (none deployed); `CURBWATCH_*` defines are reported as set/unset only.
+- A dirty tree: the build uses the working tree, the source zip/bundle only the committed state; the report prints the fingerprint and dirty-path count.
+- Fail-closed signing is proven for the Gradle guard in a COPY of the project; the real project is not rebuilt without credentials.

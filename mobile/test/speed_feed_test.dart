@@ -5,9 +5,13 @@ import 'package:bronx_curbwatch/core/location/parking_detector.dart';
 import 'package:bronx_curbwatch/core/location/speed_feed.dart';
 import 'package:bronx_curbwatch/core/notifications/prompt_notifier.dart';
 import 'package:bronx_curbwatch/core/session/automation_service.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_session.dart';
+
+/// Fixed instant for scripted activity transitions (never the wall clock).
+final DateTime _t0 = DateTime.utc(2026, 12, 1, 12);
 
 /// A controllable speed stream that records whether anyone is listening.
 class FakeSpeed {
@@ -92,14 +96,23 @@ void main() {
       await feed.dispose();
     });
 
-    test('auto-stops after maxRun even if nobody stops it', () async {
-      final f = FakeSpeed();
-      final feed = SpeedFeed(streamFactory: f.make, maxRun: const Duration(milliseconds: 30));
-      feed.start();
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      expect(feed.running, isFalse);
-      expect(f.listening, isFalse);
-      await feed.dispose();
+    test('auto-stops after maxRun even if nobody stops it (fake clock, no real waiting)', () {
+      fakeAsync((async) {
+        final f = FakeSpeed();
+        final feed = SpeedFeed(streamFactory: f.make, maxRun: const Duration(minutes: 10));
+        feed.start();
+        async.flushMicrotasks();
+        expect(feed.running, isTrue);
+        async.elapse(const Duration(minutes: 9, seconds: 59));
+        expect(feed.running, isTrue, reason: 'still inside the cap');
+        expect(f.listening, isTrue);
+        async.elapse(const Duration(seconds: 2));
+        async.flushMicrotasks();
+        expect(feed.running, isFalse);
+        expect(f.listening, isFalse);
+        feed.dispose();
+        async.flushMicrotasks();
+      });
     });
 
     test('a stream error stops the feed instead of crashing', () async {
@@ -146,7 +159,7 @@ void main() {
     });
 
     Future<void> drive({required int mins}) async {
-      final now = DateTime.now().toUtc();
+      final now = _t0;
       act.ctl.add(ActivityTransition(activity: MotionActivity.inVehicle, kind: TransitionKind.enter, at: now.subtract(Duration(minutes: mins))));
       act.ctl.add(ActivityTransition(activity: MotionActivity.inVehicle, kind: TransitionKind.exit, at: now));
       await pumpEventQueue();

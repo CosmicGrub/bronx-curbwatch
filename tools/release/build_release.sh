@@ -122,10 +122,11 @@ meta DEFINE_API_SET "$API_SET"; meta DEFINE_PUBKEY_SET "$PUB_SET"
 [ "$PUB_SET" = yes ] || note "WARN  CURBWATCH_MANIFEST_PUBKEY is empty: manifest signature verification is DISABLED in this APK"
 if [ "$PRE_FAIL" -gt 0 ]; then echo "=== ABORT: $PRE_FAIL precondition(s) failed (see above). Use --preflight for a non-release run."; meta RESULT "ABORTED_PRECONDITIONS"; exit 1; fi
 
-# real releases never overwrite an existing artifact
+# real releases never overwrite an existing release folder / legacy flat artifact
+DEST="$OUT/v$LABEL"
 if [ "$PREFLIGHT" = 0 ]; then
-  shopt -s nullglob; EX=("$OUT"/BronxCurbWatch-"$VERSION"-*.apk); shopt -u nullglob
-  [ ${#EX[@]} -eq 0 ] || { echo "ABORT: $OUT already holds ${EX[0]##*/}; refusing to overwrite a released version (bump the version or move the files)"; exit 1; }
+  shopt -s nullglob; EX=("$OUT"/BronxCurbWatch-"$VERSION"-*.apk "$DEST"/*.apk "$DEST"/SHA256S*.txt); shopt -u nullglob
+  [ ${#EX[@]} -eq 0 ] || { echo "ABORT: ${EX[0]} already exists; refusing to overwrite a released version (bump the version or move the files)"; exit 1; }
 fi
 
 # ------------------------------------------------------------------ build steps
@@ -144,7 +145,7 @@ step() { # name soft|hard "display command" cmd...
 }
 finish_fail() { meta RESULT "FAILED:${FAILED[*]}"; meta DURATION_S "$((SECONDS-T_START))"
   "$ROOT/tools/release/package.sh" --label "$LABEL" --version "$VERSION" --build "$BUILD" --out "$OUT" --report-only $( [ "$PREFLIGHT" = 1 ] && echo --preflight ) || true
-  echo "=== FAILED steps: ${FAILED[*]}   report: $OUT/BUILD_REPORT-$LABEL.md"; exit 1; }
+  echo "=== FAILED steps: ${FAILED[*]}   report: $DEST/BUILD_REPORT-$LABEL.md"; exit 1; }
 
 # tool versions for the report
 { meta FLUTTER "$(flutter --version 2>/dev/null | head -1)"; meta DART "$(flutter --version 2>/dev/null | sed -n 's/.*Dart \([0-9.]*\).*/\1/p' | head -1)"; } || true
@@ -177,17 +178,17 @@ if [ "$UNIVERSAL" = 1 ]; then
 fi
 
 # ------------------------------------------------------------------ collect artifacts
-FD="$MOBILE/build/app/outputs/flutter-apk"; APKS=(); : >"$LOGDIR/apks.txt"
+FD="$MOBILE/build/app/outputs/flutter-apk"; APKS=(); : >"$LOGDIR/apks.txt"; mkdir -p "$DEST"
 for abi in arm64-v8a armeabi-v7a x86_64; do
   src="$FD/app-$abi-release.apk"
   if [ ! -f "$src" ]; then echo "FAIL: expected split APK missing: $src"; FAILED+=("missing-$abi"); continue; fi
-  dst="$OUT/BronxCurbWatch-$LABEL-$abi.apk"
+  dst="$DEST/bronx-curbwatch-$LABEL-$abi.apk"
   cp -f "$src" "$dst"; APKS+=("$dst"); echo "$dst" >>"$LOGDIR/apks.txt"
 done
-if [ "$UNIVERSAL" = 1 ] && [ -f "$FD/app-release.apk" ]; then dst="$OUT/BronxCurbWatch-$LABEL-universal.apk"; cp -f "$FD/app-release.apk" "$dst"; echo "$dst" >>"$LOGDIR/apks.txt"; APKS+=("$dst"); fi
+if [ "$UNIVERSAL" = 1 ] && [ -f "$FD/app-release.apk" ]; then dst="$DEST/bronx-curbwatch-$LABEL-universal.apk"; cp -f "$FD/app-release.apk" "$dst"; echo "$dst" >>"$LOGDIR/apks.txt"; APKS+=("$dst"); fi
 [ ${#APKS[@]} -gt 0 ] || finish_fail
 MAPDIR="$MOBILE/build/app/outputs/mapping/release"
-[ -f "$MAPDIR/mapping.txt" ] && cp -f "$MAPDIR/mapping.txt" "$OUT/BronxCurbWatch-$LABEL-mapping.txt"
+[ -f "$MAPDIR/mapping.txt" ] && cp -f "$MAPDIR/mapping.txt" "$DEST/bronx-curbwatch-$LABEL-mapping.txt"
 
 # ------------------------------------------------------------------ verification
 echo "--- verification"
@@ -202,5 +203,5 @@ meta DURATION_S "$((SECONDS-T_START))"
 meta RESULT "$([ ${#FAILED[@]} -eq 0 ] && echo PASS || echo "FAILED:${FAILED[*]}")"
 "$ROOT/tools/release/package.sh" --label "$LABEL" --version "$VERSION" --build "$BUILD" --out "$OUT" $( [ "$PREFLIGHT" = 1 ] && echo --preflight ) $( [ "$UNIVERSAL" = 1 ] && echo --universal ) || FAILED+=("package")
 meta DURATION_S "$((SECONDS-T_START))"
-echo "=== DONE in $((SECONDS-T_START))s: $([ ${#FAILED[@]} -eq 0 ] && echo PASS || echo "FAILED (${FAILED[*]})")   report: $OUT/BUILD_REPORT-$LABEL.md"
+echo "=== DONE in $((SECONDS-T_START))s: $([ ${#FAILED[@]} -eq 0 ] && echo PASS || echo "FAILED (${FAILED[*]})")   report: $DEST/BUILD_REPORT-$LABEL.md"
 [ ${#FAILED[@]} -eq 0 ]

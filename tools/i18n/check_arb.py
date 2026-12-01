@@ -266,12 +266,42 @@ def readability():
     for g, k, m in over[:25]: print(f"  grade {g:4.1f}  {k}: {m[:90]}")
 
 
+def check_shipping():
+    """v0.7.0: shipped languages == ARB files, every shipped file is a flagged machine translation, nothing claims review."""
+    import csv
+    src = (ROOT / "mobile" / "lib" / "core" / "l10n" / "curb_locales.dart").read_text(encoding="utf-8")
+    m = re.search(r"shippedTags\s*=\s*\{([^}]*)\}", src)
+    if not m:
+        err("curb_locales.dart: shippedTags not found"); return
+    tags = set(re.findall(r"'([^']+)'", m.group(1)))
+    stem = {"zh-Hans": "app_zh", "zh-Hant": "app_zh_Hant"}
+    want = {"app_en"} | {stem.get(t, "app_" + t.replace("-", "_")) for t in tags if t != "en"}
+    have = {p.stem for p in ARB_DIR.glob("app_*.arb")} - {"app_en_XA"}
+    if want != have:
+        err(f"shippedTags {sorted(tags)} and ARB files {sorted(have)} disagree (only: {sorted(want ^ have)})")
+    rows = list(csv.DictReader(open(ROOT / "tools" / "i18n" / "REVIEW_STATUS.csv", encoding="utf-8")))
+    for w in want - {"app_en"}:
+        r = [x for x in rows if x["file"].endswith(f"lib/l10n/{w}.arb")]
+        if not r: err(f"REVIEW_STATUS.csv has no row for {w}.arb"); continue
+        for x in r:
+            if x["status"] == "certified": err(f"{w}.arb is marked certified; no certifying body is recorded")
+            elif x["status"] == "reviewed" and not (x["reviewer"] and x["review_date"]): err(f"{w}.arb marked reviewed without reviewer and date")
+            elif x["status"] not in ("machine", "reviewed"): err(f"{w}.arb ships but REVIEW_STATUS says '{x['status']}' (expected machine)")
+    # no shipped text may claim to be official, certified or verified
+    for w in want - {"app_en"}:
+        f = ARB_DIR / f"{w}.arb"
+        if not f.exists(): continue
+        a = json.loads(f.read_text(encoding="utf-8"))
+        if not a.get("englishGovernsNote"): err(f"{w}.arb lacks englishGovernsNote")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--readability", action="store_true")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
     info = check_arbs()
+    check_shipping()
     na = check_android()
     if a.readability: readability()
     for w in warnings[: (5 if a.quiet else 40)]: print("WARN ", w)

@@ -45,7 +45,7 @@ android {
     }
 
     defaultConfig {
-        resourceConfigurations += ["en"]
+        resourceConfigurations += ["en", "es", "zh-rCN", "zh-rTW", "fr", "ru", "ko"]
         applicationId "com.bronxcurbwatch"
         minSdk 26                        // Car App Library 1.7 needs 23+; Wi-Fi RTT is runtime-gated (API 28)
         targetSdk 36

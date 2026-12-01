@@ -11,7 +11,8 @@ What `install()` adds (all dependency-free):
     * security headers on every response
     * trusted-proxy aware client IP (X-Forwarded-For is ignored unless CURBWATCH_TRUST_PROXY=1); IPv6 clients are
       keyed by their /64 so one host cannot mint 2^64 rate-limit identities
-    * GET /readyz   readiness: DB writable + required packs present  (503 when not ready)
+    * GET /readyz   readiness: DB readable+writable-by-permission (no write lock) + required packs present (503 when not ready);
+                    answers from a 5 s cache and is rate limited (bucket "ready", 60/min per client)
     * GET /metrics  Prometheus text: request counts, rate-limit hits. No per-user data. Bearer-token protected
                     when CURBWATCH_METRICS_TOKEN is set.
 
@@ -33,6 +34,9 @@ Environment (all optional)
     CURBWATCH_RATE_POST_BURST                                   default 20
     CURBWATCH_RATE_DOWNLOAD_PER_MIN   GET /v1/packs/download/*  default 10  (a pack is ~34 MB: bandwidth, not CPU)
     CURBWATCH_RATE_DOWNLOAD_BURST                               default 10
+    CURBWATCH_RATE_READY_PER_MIN      GET /readyz               default 60
+    CURBWATCH_RATE_READY_BURST                                  default 60
+    CURBWATCH_READYZ_CACHE_SECONDS    /readyz result cache       default 5   (0 = recompute every call)
     CURBWATCH_REPORTS_PER_IP_DAILY    POST /v1/reports per client IP per UTC day, in memory only  default 100 (0 = off)
     CURBWATCH_MAX_BODY_BYTES          request body cap          default 8192
     CURBWATCH_CORS_ORIGINS            comma separated exact origins; default = localhost/127.0.0.1 any port only
@@ -100,7 +104,9 @@ class Settings:
     rate_limit_enabled: bool = True
     # bucket name -> (refill per minute, burst).  per_min == 0 means unlimited.
     limits: dict = field(default_factory=lambda: {
-        "get": (120, 120), "pulse": (6, 6), "reports": (6, 8), "post": (20, 20), "download": (10, 10)})
+        "get": (120, 120), "pulse": (6, 6), "reports": (6, 8), "post": (20, 20), "download": (10, 10),
+        "ready": (60, 60)})
+    readyz_cache_seconds: float = 5.0   # /readyz answers from a cache this long (0 = always recompute)
     reports_per_ip_daily: int = 100   # 0 = off
     max_body_bytes: int = 8192
     cors_origins: tuple = ()          # empty -> localhost regex only
@@ -120,7 +126,8 @@ class Settings:
             rate_limit_enabled=_env_flag("CURBWATCH_RATE_LIMIT_ENABLED", True),
             limits={"get": pair("GET", 120, 120), "pulse": pair("PULSE", 6, 6),
                     "reports": pair("REPORTS", 6, 8), "post": pair("POST", 20, 20),
-                    "download": pair("DOWNLOAD", 10, 10)},
+                    "download": pair("DOWNLOAD", 10, 10), "ready": pair("READY", 60, 60)},
+            readyz_cache_seconds=float(_env_int("CURBWATCH_READYZ_CACHE_SECONDS", 5)),
             reports_per_ip_daily=_env_int("CURBWATCH_REPORTS_PER_IP_DAILY", 100),
             max_body_bytes=_env_int("CURBWATCH_MAX_BODY_BYTES", 8192),
             cors_origins=origins,
@@ -206,6 +213,8 @@ class DailyCounter:
 
 def classify(method: str, path: str) -> str:
     if method in ("GET", "HEAD"):
+        if path.rstrip("/") == "/readyz":
+            return "ready"
         return "download" if path.startswith("/v1/packs/download/") else "get"
     if method == "POST" and path.rstrip("/") == "/v1/pulse/departures":
         return "pulse"
@@ -320,7 +329,7 @@ class LimitsMiddleware:
             print("[hardening] WARNING: X-Forwarded-For seen but CURBWATCH_TRUST_PROXY=0. Behind a proxy every client "
                   "shares one rate-limit bucket. Set CURBWATCH_TRUST_PROXY=1 (and CURBWATCH_TRUSTED_PROXY_HOPS).")
 
-        if self.s.rate_limit_enabled and method != "OPTIONS" and path not in ("/healthz", "/readyz"):
+        if self.s.rate_limit_enabled and method != "OPTIONS" and path != "/healthz":
             bucket = classify(method, path)
             ok, retry = self.limiter.check(client_ip(scope, self.s), bucket)
             if not ok:
@@ -435,11 +444,17 @@ class OuterMiddleware:
 # --------------------------------------------------------------------------------------
 
 def check_db_writable(db_path: Path) -> tuple[bool, str]:
+    """Lock-free readiness probe. Never takes a SQLite write lock (the old BEGIN IMMEDIATE probe contended with the real
+    writers: pulse and report inserts).  Proves: the file opens read-only through SQLite and answers a query, and the file
+    and its directory are writable by permission bits (WAL needs both).  It does NOT prove a write would succeed (a full
+    disk or a read-only mount that still reports write bits passes); the first real write surfaces that."""
     try:
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(db_path, timeout=2)) as con:
-            con.execute("BEGIN IMMEDIATE")      # takes the write lock without changing data
-            con.execute("ROLLBACK")
+        if not db_path.is_file():
+            return False, "missing"
+        with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1)) as con:
+            con.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+        if not (os.access(db_path, os.W_OK) and os.access(db_path.parent, os.W_OK)):
+            return False, "not_writable"
         return True, "ok"
     except (sqlite3.Error, OSError) as e:
         return False, type(e).__name__
@@ -455,18 +470,27 @@ def check_packs(packs_dir: Path, required: tuple) -> tuple[bool, str]:
     return (not missing), ("ok" if not missing else "missing: " + ",".join(missing))
 
 
-def build_router(settings: Settings, metrics: Metrics, packs_dir: Callable[[], Path], db_path: Callable[[], Path]) -> APIRouter:
+def build_router(settings: Settings, metrics: Metrics, packs_dir: Callable[[], Path], db_path: Callable[[], Path],
+                 clock: Optional[Callable[[], float]] = None) -> APIRouter:
     router = APIRouter()
+    now = clock or time.monotonic
+    cached: list = []      # [(expires_at, status_code, body)]; one slot per process, so a flood costs one check per TTL
 
     @router.get("/readyz", include_in_schema=False)
     def readyz() -> JSONResponse:    # sync handler: sqlite/file checks run in the threadpool
+        t = now()
+        if cached and cached[0][0] > t:
+            return JSONResponse(cached[0][2], status_code=cached[0][1], headers={"Cache-Control": "no-store"})
         db_ok, db_msg = check_db_writable(Path(db_path()))
         pk_ok, pk_msg = check_packs(Path(packs_dir()), settings.required_packs)
         ready = db_ok and pk_ok
-        return JSONResponse({"status": "ready" if ready else "not_ready",
-                             "checks": {"db_writable": {"ok": db_ok, "detail": db_msg},
-                                        "packs_present": {"ok": pk_ok, "detail": pk_msg}}},
-                            status_code=200 if ready else 503, headers={"Cache-Control": "no-store"})
+        body = {"status": "ready" if ready else "not_ready",
+                "checks": {"db_writable": {"ok": db_ok, "detail": db_msg},
+                           "packs_present": {"ok": pk_ok, "detail": pk_msg}}}
+        code = 200 if ready else 503
+        if settings.readyz_cache_seconds > 0:
+            cached[:] = [(t + settings.readyz_cache_seconds, code, body)]
+        return JSONResponse(body, status_code=code, headers={"Cache-Control": "no-store"})
 
     @router.get("/metrics", include_in_schema=False)
     async def prometheus(request: Request) -> PlainTextResponse:
@@ -501,7 +525,7 @@ def install(app: FastAPI, *, packs_dir: Callable[[], Path], db_path: Callable[[]
     daily_reports = DailyCounter(s.reports_per_ip_daily)
     app.state.hardening = {"settings": s, "metrics": metrics, "limiter": limiter, "daily_reports": daily_reports}
 
-    app.include_router(build_router(s, metrics, packs_dir, db_path))
+    app.include_router(build_router(s, metrics, packs_dir, db_path, clock))
     app.add_middleware(LimitsMiddleware, settings=s, limiter=limiter, metrics=metrics)
     cors_kwargs: dict = dict(allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
                              allow_headers=["Content-Type", "Authorization", "Range", "If-None-Match"],

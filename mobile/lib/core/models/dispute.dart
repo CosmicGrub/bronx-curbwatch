@@ -1,14 +1,22 @@
+import '../l10n/curb_l10n.dart';
+
 /// Where a parking-ticket dispute stands. Stored in the vault entry's `dispute` JSON.
 enum DisputeStage {
-  notStarted('Not started'),
-  filed('Dispute filed'),
-  hearingScheduled('Hearing scheduled'),
-  won('Won / dismissed'),
-  lost('Lost / upheld'),
-  paid('Paid');
+  notStarted,
+  filed,
+  hearingScheduled,
+  won,
+  lost,
+  paid;
 
-  const DisputeStage(this.label);
-  final String label;
+  String get label => switch (this) {
+        notStarted => CurbL10n.t.disputeStageNotStarted,
+        filed => CurbL10n.t.disputeStageFiled,
+        hearingScheduled => CurbL10n.t.disputeStageHearing,
+        won => CurbL10n.t.disputeStageWon,
+        lost => CurbL10n.t.disputeStageLost,
+        paid => CurbL10n.t.disputeStagePaid,
+      };
 
   /// Nothing left to do (so the ticket stops counting as open).
   bool get closed => this == won || this == lost || this == paid;

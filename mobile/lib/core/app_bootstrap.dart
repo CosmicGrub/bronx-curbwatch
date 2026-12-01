@@ -69,7 +69,7 @@ class _CurbWatchMaterialAppState extends State<CurbWatchMaterialApp> with Widget
     final palette = paletteFor(s, WidgetsBinding.instance.platformDispatcher.platformBrightness);
     CurbColors.palette = palette;
     applyGlobalSettings(s);
-    final sig = '${palette.signature}|${s.listDensity.name}|${s.units.name}|${s.timeFormat.name}';
+    final sig = '${palette.signature}|${s.listDensity.name}|${s.units.name}|${s.timeFormat.name}|${CurbL10n.current.tag}';
     if (sig != _sig) {
       final first = _sig.isEmpty;
       _sig = sig;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:bronx_curbwatch/core/sync/curbwatch_api.dart';
 import 'package:bronx_curbwatch/core/sync/geosearch.dart';
@@ -19,7 +20,7 @@ class Clock {
 http.Response _r(int s, {String body = '{}', Map<String, String> h = const {}}) => http.Response(body, s, headers: h);
 
 CurbWatchApi _api(Clock c, Future<http.Response> Function(http.Request) h, {Duration cap = const Duration(minutes: 10)}) =>
-    CurbWatchApi(baseUrl: 'https://api.example', client: MockClient(h), now: c.call, verifier: ManifestVerifier(const []), downloadCap: cap);
+    CurbWatchApi(baseUrl: 'https://api.example', client: MockClient(h), now: c.call, verifier: ManifestVerifier(const []), downloadCap: cap, retryJitter: 0);
 
 void main() {
   group('Retry-After parsing', () {
@@ -114,7 +115,10 @@ void main() {
       expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
       expect(calls, 1);
       expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
+      expect(calls, 1, reason: 'daily cap blocks locally until the next UTC day');
       daily = false;
+      expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
+      c.t = DateTime.utc(2026, 12, 2, 0, 0, 1);
       expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'slow_down');
       final n = calls;
       expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'slow_down');
@@ -139,6 +143,113 @@ void main() {
     });
   });
 
+  group('unified 429 handling (pulse and reports go through _check)', () {
+    test('every pulse/report endpoint honours 429 + Retry-After once, then stays blocked locally', () async {
+      final c = Clock();
+      var calls = 0;
+      final api = _api(c, (req) async {
+        calls++;
+        return _r(429, h: {'retry-after': '30'});
+      });
+      expect(await api.recentDepartures('S1'), isNull);
+      expect(calls, 1);
+      await api.postDeparture('S1');
+      expect(await api.recentDepartures('S1'), isNull);
+      expect(calls, 1, reason: 'pulse group blocked by the first 429');
+      expect(await api.reportsFor('S1'), isEmpty);
+      expect(calls, 2);
+      expect(await api.reportsFor('S1'), isEmpty);
+      expect(calls, 2);
+      expect(api.blockedFor('pulse').inSeconds, inInclusiveRange(29, 30));
+      c.advance(31);
+      await api.postDeparture('S1');
+      expect(calls, 3);
+    });
+
+    test('status table: success parses, other 4xx/5xx give the documented fallback and never block', () async {
+      final c = Clock();
+      var status = 200;
+      var calls = 0;
+      final api = _api(c, (req) async {
+        calls++;
+        if (status == 200) return _r(200, body: req.url.path.contains('pulse') ? '{"departures":3}' : '{"confirmed":[{"kind":"sign_missing","count":2}]}');
+        return _r(status);
+      });
+      expect(await api.recentDepartures('S1'), 3);
+      expect((await api.reportsFor('S1')).single.count, 2);
+      for (final s in [400, 404, 413, 500, 503]) {
+        status = s;
+        expect(await api.recentDepartures('S1'), isNull, reason: '$s');
+        expect(await api.reportsFor('S1'), isEmpty, reason: '$s');
+        expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), isNull, reason: '$s');
+        await api.postDeparture('S1');
+      }
+      expect(api.blockedFor('pulse'), Duration.zero);
+      expect(api.blockedFor('reports'), Duration.zero);
+      expect(calls, 2 + 5 * 4);
+      status = 204;
+      await api.postDeparture('S1');
+    });
+
+    test('jitter stretches the wait by at most 20% and is applied to the block window', () async {
+      final c = Clock();
+      final api = CurbWatchApi(
+          baseUrl: 'https://api.example',
+          client: MockClient((r) async => _r(429, h: {'retry-after': '100'})),
+          now: c.call,
+          verifier: ManifestVerifier(const []),
+          random: _FixedRandom(0.5));
+      await api.postDeparture('S1');
+      expect(api.blockedFor('pulse').inSeconds, inInclusiveRange(109, 110)); // 100 s + 50% of 20%
+      final max = CurbWatchApi(
+          baseUrl: 'https://api.example',
+          client: MockClient((r) async => _r(429, h: {'retry-after': '100'})),
+          now: c.call,
+          verifier: ManifestVerifier(const []),
+          random: _FixedRandom(0.999999));
+      await max.postDeparture('S1');
+      expect(max.blockedFor('pulse').inSeconds, lessThanOrEqualTo(120));
+    });
+
+    test('daily report cap is persisted across a restart and clears at the next UTC midnight', () async {
+      final c = Clock();
+      final store = _MemCapStore();
+      var calls = 0;
+      CurbWatchApi make() => CurbWatchApi(
+          baseUrl: 'https://api.example',
+          client: MockClient((r) async {
+            calls++;
+            return _r(429, body: '{"detail":"daily report limit reached"}');
+          }),
+          now: c.call,
+          verifier: ManifestVerifier(const []),
+          capStore: store,
+          retryJitter: 0);
+      expect(await make().postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
+      await Future<void>.delayed(Duration.zero);
+      expect(store.data['reports'], DateTime.utc(2026, 12, 2).millisecondsSinceEpoch);
+      expect(calls, 1);
+      final relaunched = make(); // new process, same store
+      expect(await relaunched.postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
+      expect(await relaunched.reportsFor('S1'), isEmpty);
+      expect(calls, 1, reason: 'no request after restart while the daily cap holds');
+      c.t = DateTime.utc(2026, 12, 2, 0, 0, 5);
+      expect(await make().postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
+      expect(calls, 2, reason: 'a new day sends one request again');
+    });
+
+    test('a broken cap store never breaks reporting', () async {
+      final c = Clock();
+      final api = CurbWatchApi(
+          baseUrl: 'https://api.example',
+          client: MockClient((r) async => _r(202)),
+          now: c.call,
+          verifier: ManifestVerifier(const []),
+          capStore: _MemCapStore(fail: true));
+      expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'accepted');
+    });
+  });
+
   group('downloadPack', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('dl'));
@@ -154,6 +265,7 @@ void main() {
         now: c.call,
         verifier: ManifestVerifier(const []),
         downloadCap: cap,
+        retryJitter: 0,
       );
     }
 
@@ -238,6 +350,32 @@ void main() {
       expect(calls, 2);
     });
   });
+}
+
+class _FixedRandom implements Random {
+  _FixedRandom(this.v);
+  final double v;
+  @override
+  double nextDouble() => v;
+  @override
+  bool nextBool() => v > 0.5;
+  @override
+  int nextInt(int max) => (v * max).floor();
+}
+
+class _MemCapStore implements DailyCapStore {
+  _MemCapStore({this.fail = false});
+  final bool fail;
+  final Map<String, int> data = {};
+  @override
+  Future<Map<String, int>> load() async => fail ? throw StateError('load') : Map.of(data);
+  @override
+  Future<void> save(Map<String, int> m) async {
+    if (fail) throw StateError('save');
+    data
+      ..clear()
+      ..addAll(m);
+  }
 }
 
 class _Streaming extends http.BaseClient {

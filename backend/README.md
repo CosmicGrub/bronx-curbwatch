@@ -10,9 +10,17 @@ uvicorn api.main:app --reload                       # local dev, packs from ./ou
 
 ## Endpoints
 
-`GET /healthz` (liveness) - `GET /readyz` (DB writable + required packs present, 503 otherwise) - `GET /metrics`
-(Prometheus text; aggregate counters only) - `GET /v1/status/overrides` - `GET /v1/packs/manifest` -
-`GET /v1/packs/download/{boro}` - `GET /v1/curbs/delta` - `POST|GET /v1/pulse/departures` - `POST|GET /v1/reports`.
+| Endpoint | Behaviour |
+|---|---|
+| `GET /healthz` | liveness, always 200, exempt from rate limits (Fly/Render/Docker health checks use it) |
+| `GET /readyz` | readiness, 200 or 503. Checks that the pulse DB opens **read-only** and its file + directory are writable by permission bits, and that the packs named in `CURBWATCH_REQUIRED_PACKS` exist and are non-empty. It takes **no SQLite write lock**, so it cannot contend with `post_departure` / `post_report`. It does not prove a write would succeed (a full disk still passes). The result is cached for 5 s per process and the endpoint is rate limited (60/min per client, bucket `ready`) |
+| `GET /metrics` | Prometheus text, aggregate counters only. Open unless `CURBWATCH_METRICS_TOKEN` is set |
+| `GET /v1/status/overrides` | ASP/holiday + meter suspensions, school-day flag, NWS snow/flood alerts, Yankee Stadium lockout. Carries `serial`, `valid_until` and `calendar_days_remaining`, and an Ed25519 `signature` when a signing key is configured (see below). Cached `OVERRIDES_TTL_SECONDS` |
+| `GET /v1/packs/manifest` | packs present with size, SHA-256, `schema_version`, `built_at`; signed when a key is configured |
+| `GET /v1/packs/download/{boro}` | the pack file (`B` Bronx ... `R` Staten Island), 404 if absent; own rate bucket (10/min) |
+| `GET /v1/curbs/delta` | **not supported: always `501`** with `{"supported": false, "detail": "delta sync is not supported; download the full pack", "use": "/v1/packs/manifest"}`. Packs stamp every row with the build time and hold no tombstones, so a delta could only be "everything"; the full pack is the only update path |
+| `POST` / `GET /v1/pulse/departures` | anonymous (segment, 5-minute bucket) counters |
+| `POST` / `GET /v1/reports`, `GET /v1/reports/flagged` | crowd reports (kinds in `REPORT_KINDS`); a report is shown to others after 3 distinct reporters; `flagged` lists segments where `rule_wrong`, `sign_missing` or `sign_damaged` reached that threshold |
 
 ## Environment variables
 
@@ -23,7 +31,8 @@ uvicorn api.main:app --reload                       # local dev, packs from ./ou
 | `CURBWATCH_ASP_CALENDAR_JSON` | `data/asp_calendar.json` | operator ASP/holiday calendar |
 | `NYC_ASP_FEED_URL` | unset | optional JSON feed `[{date,type,name}]` merged into the calendar |
 | `NWS_USER_AGENT` | generic | api.weather.gov requires a contact in the User-Agent |
-| `OVERRIDES_TTL_SECONDS` | `300` | cache TTL for `/v1/status/overrides` |
+| `OVERRIDES_TTL_SECONDS` | `300` | server cache TTL for `/v1/status/overrides` |
+| `OVERRIDES_VALID_SECONDS` | `2 x TTL` | how long a client may trust one overrides document (`valid_until`); always capped at the next NYC midnight |
 | `UVICORN_WORKERS` | `2` (Fly config: `1`) | worker processes; rate limits are per process |
 | `PORT` | `8000` | listen port (Render sets it) |
 | `CURBWATCH_RATE_LIMIT_ENABLED` | `1` | `0` disables rate limiting |
@@ -31,39 +40,65 @@ uvicorn api.main:app --reload                       # local dev, packs from ./ou
 | `CURBWATCH_RATE_PULSE_PER_MIN` / `_BURST` | `6` / `6` | `POST /v1/pulse/departures` |
 | `CURBWATCH_RATE_REPORTS_PER_MIN` / `_BURST` | `6` / `8` | `POST /v1/reports` |
 | `CURBWATCH_RATE_POST_PER_MIN` / `_BURST` | `20` / `20` | any other write method |
+| `CURBWATCH_RATE_DOWNLOAD_PER_MIN` / `_BURST` | `10` / `10` | `GET /v1/packs/download/*` |
+| `CURBWATCH_RATE_READY_PER_MIN` / `_BURST` | `60` / `60` | `GET /readyz` |
+| `CURBWATCH_READYZ_CACHE_SECONDS` | `5` | `/readyz` result cache (`0` = recompute every call) |
+| `CURBWATCH_REPORTS_PER_IP_DAILY` | `100` | `POST /v1/reports` per client IP per UTC day, in memory (`0` = off) |
+| `CURBWATCH_REPORTS_MAX_ROWS` / `CURBWATCH_DEPARTURES_MAX_ROWS` | `200000` / `500000` | hard row ceilings on the two anonymous-input tables (reports expire after 14 days) |
+| `CURBWATCH_CLEANUP_INTERVAL_SECONDS` | `3600` | TTL cleanup loop |
 | `CURBWATCH_MAX_BODY_BYTES` | `8192` | request body cap, 413 above it (`0` disables) |
 | `CURBWATCH_CORS_ORIGINS` | unset | comma-separated exact origins. Unset = only `localhost`/`127.0.0.1` (dev). The native app is not affected by CORS |
 | `CURBWATCH_TRUST_PROXY` | `0` | `1` = take the client IP from `X-Forwarded-For` (and HSTS from `X-Forwarded-Proto`). Leave `0` unless behind a proxy that overwrites/appends the header, or clients can spoof it |
 | `CURBWATCH_TRUSTED_PROXY_HOPS` | `1` | proxies in front of the app; client IP = Nth entry from the right |
 | `CURBWATCH_METRICS_TOKEN` | unset | if set, `/metrics` requires `Authorization: Bearer <token>`; if unset it is open (no per-user data) |
 | `CURBWATCH_REQUIRED_PACKS` | `B` | borough codes `/readyz` requires |
-| `CURBWATCH_MANIFEST_SIGNING_KEY` | unset | Ed25519 private key (base64 32-byte seed or PEM); unset = unsigned manifest |
+| `CURBWATCH_MANIFEST_SIGNING_KEY` | unset | Ed25519 private key (base64 32-byte seed or PEM). Signs **both** the manifest and the overrides payload. Unset = both served unsigned. A set but unusable key stops the server at startup |
 | `SOCRATA_APP_TOKEN` | unset | ETL only; raises NYC Open Data rate limits |
 
 Privacy: client IPs exist only in the in-memory limiter, the access log is disabled in Docker (`--no-access-log`), request
 bodies and install tokens are never logged, and report tokens are SHA-256 hashed before storage.
 Known gap: the limiter slows a single IP but cannot stop one person with many IPs/install ids from faking the 3-reporter
-confirmation threshold on `/v1/reports`; that needs a trust model (follow-up).
+confirmation threshold on `/v1/reports` (reporter ids are chosen by the client); that needs a trust model (follow-up). Nothing
+in the app reads `/v1/reports/flagged` yet.
 
-## Pack integrity and manifest signing
+## Signing, freshness and what the app actually verifies
 
-The app downloads a pack and checks size and SHA-256 against `/v1/packs/manifest` (`PackIntegrityException`). That
-protects against corruption, not against an attacker who controls the manifest (e.g. plain HTTP). Serve over HTTPS, and
-optionally sign the manifest:
+Two documents are signed with the same Ed25519 key (`api/manifest_signing.py`, canonical JSON, `signature: {alg, key_id, value}`):
+the pack manifest and `GET /v1/status/overrides`. The overrides document drives the ASP / meter-suspension verdicts, so it is
+the one that matters most.
 
 ```
-python -m api.manifest_signing keygen          # prints private (secret) + public key
+python -m api.manifest_signing keygen          # prints private (secret) + public key + key_id
 fly secrets set CURBWATCH_MANIFEST_SIGNING_KEY=<private>
 python -m api.manifest_signing verify manifest.json <public>
+python -m api.manifest_signing verify overrides.json <public> --require-fresh --state seen.json
 ```
 
-The manifest then carries `signature: {alg, key_id, value}` over the canonical JSON (see the module docstring).
-**The app does not verify signatures yet.** That is a Dart follow-up: pin the public key in the app, re-serialize the parsed
-manifest with sorted keys and compact separators, verify Ed25519 before trusting any `sha256`. Until then signing adds
-nothing for installed apps.
+**Without a key the API behaves exactly as before: both documents are served unsigned.** `serial` and `valid_until` are still
+present in the overrides but are only informational then; unsigned data cannot be authenticated by anyone.
 
-Note: `/v1/packs/manifest` re-hashes every pack on each request (about 34 MB for the Bronx pack). It is fine at current
-traffic, and the GET rate limit bounds abuse; cache by (mtime, size) if it ever shows up in the metrics.
+Freshness fields on the overrides (inside the signature): `serial` (integer seconds since the epoch at generation, so it
+increases across restarts with no stored state) and `valid_until` (generation time + `OVERRIDES_VALID_SECONDS`, never past the
+next NYC midnight). A verifier must reject a bad signature, `now > valid_until` (the tooling allows 10 minutes of clock skew),
+and a `serial` lower than the highest one already accepted. `verify --require-fresh` checks the first two; `--min-serial N` or
+`--state FILE` (keeps the highest accepted serial per `key_id`) adds the rollback check. Exit codes: 0 ok, 1 bad signature,
+3 expired / missing freshness fields, 4 stale serial. The manifest has no `valid_until` / `serial` (it relies on the app
+comparing `built_at`).
+
+What the **app** does today (`mobile/lib/core/sync/manifest_signature.dart`, `curbwatch_api.dart`):
+- It verifies the **manifest** signature **only if it was built with** `--dart-define=CURBWATCH_MANIFEST_PUBKEY=<public>`;
+  with no key baked in, verification is off and signing protects nothing for installed apps.
+- It then checks the downloaded pack's size and SHA-256 against the manifest (corruption, and with a pinned key also tampering).
+- It does **not** yet verify the overrides signature, `valid_until` or `serial` (`fetchOverridesJson` parses the body as is).
+  The server side and tooling are ready; the Dart side is a follow-up, as is the cross-language test vector (regenerate
+  `mobile/test/fixtures/manifest_vectors.json` with `tests/gen_manifest_vectors.py`, which now includes an overrides sample).
+- It does not call `/v1/curbs/delta` (and the server answers 501 anyway).
+
+Serve over HTTPS regardless: a signature does not hide anything, and without a pinned key it proves nothing.
+
+**Manifest hashing is cached.** The SHA-256 of each pack is kept in memory keyed on (resolved path, mtime, size, inode) and
+recomputed only when one of those changes, so a replaced pack is picked up on the next request without a restart and a
+34 MB pack is not re-read on every call. The cache holds at most 32 entries, per process.
 
 ## Deploy on Fly.io (nothing here has been run; there was no Fly account in the build environment)
 
@@ -81,7 +116,7 @@ curl https://<app>.fly.dev/readyz         # 200 once the pack is present
 curl https://<app>.fly.dev/v1/packs/manifest
 ```
 Then build the app with `--dart-define=CURBWATCH_API=https://<app>.fly.dev` (or set the repo variable `CURBWATCH_API`).
-Rotate packs by uploading a new file (the server hashes it on request, no restart needed). Volume snapshots are on by
+Rotate packs by uploading a new file (it is re-hashed on the first manifest request after the file changes; no restart needed). Volume snapshots are on by
 default in Fly (daily, 5 days): this DB holds only counters, so that is sufficient.
 
 ## Deploy on Render
@@ -97,9 +132,38 @@ docker compose --profile etl run --rm etl             # builds the Bronx pack in
 ```
 The container starts as root only to fix volume ownership, then runs as uid 10001.
 
+## Pack tooling
+
+`python etl/verify_pack.py <pack> [--manifest manifest.json] [--expect-boro B] [--min-built-at <installed built_at>] [--json]`
+is the one validation entry point (the app team can port the same list or call it from tests). It checks: `PRAGMA
+integrity_check` (`--quick` for `quick_check`), required tables and columns, `meta.schema_version` inside
+`SUPPORTED_SCHEMA_MIN..MAX` (currently 3..3; a pack with a newer schema is refused), `built_at` valid, not in the future and not
+older than `--min-built-at`, borough code, row-count floors, `rows_<table>` in `meta.stats` equal to the real counts (catches
+a truncated copy that still opens), no orphan `sign_rules`, and with `--manifest` the file's size / SHA-256 / schema /
+`built_at` against the manifest entry. It also **warns** (never fails) when `data/asp_calendar.json` has under 90 days left.
+Exit 0 ok, 1 failed. In Python: `verify_pack.verify(path, ...)` returns the list of problems (empty = valid) and
+`verify_pack.inspect_pack(path)` returns the facts.
+
+**ETL guards.** `etl/add_ticket_risk.py` no longer hard-codes a fiscal year: the dataset id and window come from today's date
+(`etl/ticket_sources.json`, then a catalog lookup; fiscal year N = July 1 of N-1 to June 30 of N; the window is the fiscal year to
+date but at least 150 days, so early July reaches into the previous year's dataset). It exits non-zero and leaves the pack
+untouched when the dataset id is unknown, the newest ticket is more than 45 days old, no rows come back, there are fewer than
+50,000 tickets or 5,000 cells, or under 50% of tickets match a pack street. Add each new fiscal year's id to
+`ticket_sources.json` every July (or rely on the catalog lookup). `etl/ingest_and_parse.py` raises `TruncatedFetchError`
+instead of returning the first 600,000 rows when a dataset is larger than `max_rows`. The ASP calendar
+(`data/asp_calendar.json`, currently through 2027-12-31) is checked three ways: a startup warning in the API log,
+`calendar_days_remaining` in the overrides payload, and a warning from `verify_pack.py` and `sync_asp_calendar.py`.
+Re-run `etl/sync_asp_calendar.py` each autumn when DOT publishes next year's table.
+
+**Pack compression (information only; the app asset is stored raw and must stay raw).** Measured on the shipped
+`bronx_curbs_seed.db` (33,882,112 bytes): `gzip -9` 7,287,971 bytes (4.6x), `xz -9` 3,806,460 bytes (8.9x). SQLite has to open the
+file in place, so the APK asset needs an app-side decompress step before anything could use these numbers; compression only
+helps transfer and APK size. If the server ever serves a compressed pack, the manifest must carry the SHA-256 of the compressed
+bytes and of the decompressed pack (both inside the signature), and the client must verify both and then run the checks above.
+
 ## Scheduled ETL
 
 `.github/workflows/etl-refresh.yml`: Mondays 06:17 UTC and on manual dispatch. Runs tests, ingest, ticket risk (about 2 min
-live), verifies the pack is not truncated, writes `manifest.json` (SHA-256, signed if the `CURBWATCH_MANIFEST_SIGNING_KEY`
+live; fails the job when the data is thin, see Pack tooling), verifies the pack with `etl/verify_pack.py`, writes `manifest.json` (SHA-256, signed if the `CURBWATCH_MANIFEST_SIGNING_KEY`
 secret exists), uploads artifact `bronx-curbs-pack`, and optionally publishes a GitHub Release (`ETL_PUBLISH_RELEASE=true`
 repo variable, or the `publish_release` dispatch input). It never deploys: copy the pack to the server as above.
