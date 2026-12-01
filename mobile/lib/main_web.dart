@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import 'core/app_bootstrap.dart';
 import 'core/engine/rule_evaluator.dart';
 import 'core/location/geo_utils.dart';
 import 'core/models/curb_models.dart';
@@ -18,15 +19,7 @@ void main() => runApp(const WebPreviewApp());
 class WebPreviewApp extends StatelessWidget {
   const WebPreviewApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Bronx CurbWatch (web preview)',
-        debugShowCheckedModeBanner: false,
-        // English only for now; add locales here when localisation begins.
-        locale: const Locale('en', 'US'),
-        supportedLocales: const [Locale('en', 'US')],
-        theme: buildAppTheme(),
-        home: const PreviewScreen(),
-      );
+  Widget build(BuildContext context) => const CurbWatchMaterialApp(title: 'Bronx CurbWatch (web preview)', home: PreviewScreen());
 }
 
 class _Seed {

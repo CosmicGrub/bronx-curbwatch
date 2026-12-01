@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../../core/settings/display_format.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/engine/rule_evaluator.dart';
@@ -8,6 +9,11 @@ import '../../core/session/session_controller.dart';
 import '../../core/sync/curbwatch_api.dart';
 import '../../core/sync/nyc_open_data.dart';
 import '../../core/theme/app_theme.dart';
+import 'garage_fallback_card.dart';
+import 'likelihood_widgets.dart';
+import 'pay_for_parking.dart';
+import 'report_311_sheet.dart';
+import 'verdict_hero.dart';
 
 Future<void> showCurbInspector(BuildContext context, SessionController c, CurbEval e) {
   return showModalBottomSheet<void>(
@@ -57,6 +63,7 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
       'sign_missing': 'Sign missing',
       'sign_damaged': 'Sign damaged',
       'curb_blocked': 'Curb blocked',
+      'rule_wrong': 'Rule is wrong here',
     };
     final pick = await showModalBottomSheet<String>(
       context: context,
@@ -71,14 +78,14 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     final res = await widget.controller.reportCurb(_e.segment.segmentId, pick);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(res == 'accepted' ? 'Thanks. Reports show to others once 3 drivers agree.' : res == 'limited' ? 'Daily report limit reached.' : 'Could not send. Check your connection.')));
+        content: Text(res == 'accepted' ? 'Thanks. Reports show to others once 3 drivers agree.' : res == 'limited' ? 'Daily limit reached.' : res == 'slow_down' ? 'Slow down, try again in a minute.' : 'Could not send. Check your connection.')));
   }
 
   Future<void> _loadGarages() async {
     final c = widget.controller;
     final gs = await c.db.garagesNear(_e.segment.lat, _e.segment.lng);
     if (!mounted) return;
-    setState(() => _garages = RuleEvaluator.rankGarages(c.profile, gs, _e.segment.lat, _e.segment.lng, haversineM));
+    setState(() => _garages = RuleEvaluator.rankGarages(c.effectiveProfile, gs, _e.segment.lat, _e.segment.lng, haversineM));
   }
 
   Future<void> _flip() async {
@@ -149,54 +156,52 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
       children: [
         Row(children: [
-          Icon(CurbColors.iconForVerdict(v.verdict), color: color, size: 30),
+          Icon(CurbColors.iconForVerdict(v.verdict), color: color, size: 30, semanticLabel: CurbColors.labelForVerdict(v.verdict)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(seg.displayName, style: theme.textTheme.titleLarge),
-              Text('${seg.sideName} curb · ${_e.distanceM.round()} m away', style: theme.textTheme.bodySmall),
+              Text('${seg.sideName} curb · ${DisplayFormat.distance(_e.distanceM)} away', style: theme.textTheme.bodySmall),
             ]),
           ),
         ]),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14), border: Border.all(color: color.withValues(alpha: 0.5))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(CurbColors.labelForVerdict(v.verdict).toUpperCase(), style: TextStyle(color: color, fontWeight: FontWeight.w700, letterSpacing: 0.8, fontSize: 12)),
-            const SizedBox(height: 4),
-            Text(v.headline, style: theme.textTheme.titleMedium),
-            if (v.moveBy != null) ...[
-              const SizedBox(height: 6),
-              Text('Move by ${_fmt(v.moveBy!)}', style: theme.textTheme.bodyMedium),
-            ],
-            if (v.graceUntil != null) Text('Grace until ${_fmt(v.graceUntil!)} (5 min)', style: theme.textTheme.bodySmall),
-          ]),
+        VerdictHero(
+          verdict: v,
+          notes: [
+            if (v.moveBy != null) 'Move by ${_fmt(v.moveBy!)}',
+            if (v.graceUntil != null) 'Grace until ${_fmt(v.graceUntil!)} (5 min)',
+          ],
         ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           Chip(
             avatar: Icon(v.fits ? Icons.straighten : Icons.warning_amber, size: 16, color: v.fits ? CurbColors.allowed : CurbColors.forbidden),
-            label: Text('${v.usableFeet.toStringAsFixed(0)} ft usable / ${v.requiredFeet.toStringAsFixed(0)} ft needed'),
+            label: Text('${DisplayFormat.length(v.usableFeet)} usable / ${DisplayFormat.length(v.requiredFeet)} needed'),
           ),
           if (v.sweeperMythLocked) const Chip(avatar: Icon(Icons.cleaning_services, size: 16), label: Text('Sweeper myth: sign governs')),
           Chip(label: Text(widget.controller.mission.label)),
           _confidenceChip(),
           for (final r in _reports)
-            Chip(avatar: const Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text('${r.label} (${r.count} drivers)')),
+            Chip(avatar: Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text('${r.label} (${r.count} drivers)')),
           ActionChip(avatar: const Icon(Icons.flag_outlined, size: 16), label: const Text('Report'), onPressed: _report),
+          ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 16), label: const Text('Report to 311'), onPressed: () => showReport311Sheet(context, seg)),
         ]),
         for (final cl in _e.closures) _closureCard(context, cl),
         if (_risk != null) _riskCard(context, _risk!),
+        LikelihoodCard(controller: widget.controller, eval: _e),
+        if (v.verdict != Verdict.allowed) GarageFallbackCard(garages: _garages, lat: seg.lat, lng: seg.lng, reason: 'Curb parking is restricted here.'),
         if (v.meterPlan != null) ...[
           const SizedBox(height: 12),
           _meterCard(context, v.meterPlan!),
+          const SizedBox(height: 8),
+          PayForParkingSection(loadZone: widget.controller.db.meterForSegment, segmentId: seg.segmentId),
         ],
         const SizedBox(height: 16),
-        Text('Why', style: theme.textTheme.titleSmall),
+        Semantics(header: true, child: Text('Details', style: theme.textTheme.titleSmall)),
         const SizedBox(height: 6),
         for (final f in [...v.hard, ...v.soft, ...v.findings.where((f) => f.severity == FindingSeverity.info)]) _finding(context, f),
-        if (_garages.isNotEmpty) ...[
+        if (_garages.isNotEmpty && v.verdict == Verdict.allowed) ...[
           const SizedBox(height: 16),
           Text('Garages nearby', style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
@@ -207,7 +212,7 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
               leading: Icon(Icons.local_parking, color: g.heightOk == false ? CurbColors.forbidden : CurbColors.accent),
               title: Text(g.garage.name),
               subtitle: Text([
-                '${g.distanceM.round()} m',
+                DisplayFormat.distance(g.distanceM),
                 if (g.garage.maxHeightFt != null) 'clearance ${g.garage.maxHeightFt!.toStringAsFixed(1)} ft',
                 if (g.heightOk == false) 'too tall',
                 if (g.suvSurchargeLikely) 'SUV surcharge likely',
@@ -232,23 +237,29 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
   }
 
   Widget _finding(BuildContext context, Finding f) {
-    final color = switch (f.severity) {
-      FindingSeverity.hard => CurbColors.forbidden,
-      FindingSeverity.soft => CurbColors.restricted,
-      FindingSeverity.info => CurbColors.accent,
+    final (color, icon, word) = switch (f.severity) {
+      FindingSeverity.hard => (CurbColors.forbidden, Icons.block, 'Not allowed'),
+      FindingSeverity.soft => (CurbColors.restricted, Icons.schedule, 'Limit'),
+      FindingSeverity.info => (CurbColors.accent, Icons.info_outline, 'Note'),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 4, height: 44, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(f.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(f.detail, style: Theme.of(context).textTheme.bodyMedium),
-            if (f.citation != null) Text(f.citation!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white54)),
-          ]),
-        ),
-      ]),
+      child: Semantics(
+        container: true,
+        label: '$word: ${f.title}. ${f.detail}${f.citation == null ? '' : ' ${f.citation}'}',
+        excludeSemantics: true,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(width: 4, height: 44, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
+          Padding(padding: const EdgeInsets.only(right: 8, top: 2), child: Icon(icon, size: 18, color: color)),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(f.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(f.detail, style: Theme.of(context).textTheme.bodyMedium),
+              if (f.citation != null) Text(f.citation!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70)),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 
@@ -272,8 +283,6 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
       );
 
   static String _fmt(DateTime t) {
-    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    final m = t.minute.toString().padLeft(2, '0');
-    return '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1]} $h:$m ${t.hour >= 12 ? 'PM' : 'AM'}';
+    return '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1]} ${DisplayFormat.clock(t)}';
   }
 }

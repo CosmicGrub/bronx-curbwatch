@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../../core/settings/display_format.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -10,12 +11,20 @@ import '../../core/location/geo_utils.dart';
 import '../../core/models/curb_models.dart';
 import '../../core/models/override_state.dart';
 import '../../core/models/vehicle_profile.dart';
+import '../../core/session/discovery_controller.dart';
+import '../../core/session/map_extras.dart';
 import '../../core/session/session_controller.dart';
+import '../../core/diagnostics/crash_log.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/util/coalescing_runner.dart';
 import '../onboarding/profile_lock_sheet.dart';
 import '../settings/settings_screen.dart';
 import '../vault/receipt_vault_screen.dart';
 import 'curb_inspector_sheet.dart';
+import 'discovery_panel.dart';
+import 'likelihood_widgets.dart';
+import 'map_overlay_layout.dart';
+import 'nearby_list_sheet.dart';
 
 /// Main screen: live curb-verdict map, HUD (Pay-by-Plate + mission), 1-tap flip, ASP shuffle assistant.
 class BronxMapScreen extends StatefulWidget {
@@ -34,11 +43,22 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   final Map<String, String> _circleToSegment = {};
   Timer? _debounce;
   bool _styleReady = false;
+  late final DiscoveryController _disc = DiscoveryController.forSession(c);
+
+  /// Every redraw trigger (session changes, layer, destination, style load) goes through this runner: one run at a
+  /// time plus one coalesced re-run, so circles and fills are never added twice and never flicker.
+  late final CoalescingRunner _redrawRunner = CoalescingRunner(_redrawNow, onError: (e, st) => CrashLog.record('map redraw', '$e', st));
 
   @override
   void initState() {
     super.initState();
+    // Default layers from Settings (only at startup; the map buttons still toggle them for this visit).
+    c.showAce = c.settings.value.layerZones;
+    _disc.layerOn = c.settings.value.layerLikelihood;
     c.addListener(_onChanged);
+    _mapSig = _settingsMapSig();
+    c.settings.addListener(_onSettingsForMap); // density, extra layers and palette redraw live
+    _disc.addListener(_redraw);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!c.profileLocked && mounted) showProfileLockSheet(context, c);
     });
@@ -47,32 +67,76 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   @override
   void dispose() {
     c.removeListener(_onChanged);
+    c.settings.removeListener(_onSettingsForMap);
+    _disc.removeListener(_redraw);
+    _redrawRunner.dispose();
+    _disc.dispose();
     _debounce?.cancel();
     super.dispose();
+  }
+
+  String _mapSig = '';
+  String _settingsMapSig() {
+    final v = c.settings.value;
+    return '${v.mapDensity.name}|${v.layerClosures}|${v.layerMeters}|${v.layerGarages}|${v.colorBlindSafe}|${v.highContrast}|${v.themeMode.name}';
+  }
+
+  /// Only the settings that change what is drawn trigger a redraw (a text-size or voice-speed slider must not
+  /// clear and re-add every circle and re-query meters and garages on each tick).
+  void _onSettingsForMap() {
+    final sig = _settingsMapSig();
+    if (sig == _mapSig) return;
+    _mapSig = sig;
+    _redraw();
+  }
+
+  late final MapExtras _extras = MapExtras(
+    closures: () => c.closures,
+    metersNear: (lat, lng) => c.db.metersNear(lat, lng),
+    garagesNear: (lat, lng) => c.db.garagesNear(lat, lng),
+  );
+
+  /// Camera moves honour Settings > Reduce motion (and the phone's own "remove animations").
+  Future<void> _cam(double lat, double lng, double zoom) async {
+    final m = _map;
+    if (m == null) return;
+    final u = CameraUpdate.newLatLngZoom(LatLng(lat, lng), zoom);
+    if (c.settings.value.reduceMotion || MediaQuery.maybeDisableAnimationsOf(context) == true) {
+      await m.moveCamera(u);
+    } else {
+      await m.animateCamera(u);
+    }
   }
 
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
     _redraw();
+    _disc.refreshLayer();
   }
 
-  Future<void> _redraw() async {
+  Future<void> _redraw() => _redrawRunner.trigger();
+
+  Future<void> _redrawNow() async {
     final m = _map;
-    if (m == null || !_styleReady) return;
+    if (m == null || !_styleReady || !mounted) return;
     await m.clearCircles();
+    await m.clearSymbols();
+    await m.clearFills();
     _circleToSegment.clear();
     _bySegment.clear();
-    final items = c.filteredNearby;
+    final density = c.settings.value.mapDensity;
+    final items = c.filteredNearby.take(density.maxDots).toList();
     final options = <CircleOptions>[];
     for (final e in items) {
       _bySegment[e.segment.segmentId] = e;
       options.add(CircleOptions(
         geometry: LatLng(e.segment.lat, e.segment.lng),
-        circleRadius: 9,
+        circleRadius: density.dotRadius,
         circleColor: CurbColors.hexForVerdict(e.verdict.verdict),
-        circleStrokeColor: '#FFFFFF',
-        circleStrokeWidth: 2,
+        // Likelihood layer: a coloured ring (estimate at the chosen arrival time), otherwise the plain white outline.
+        circleStrokeColor: _disc.scores[e.segment.segmentId] == null ? '#FFFFFF' : LikelihoodColors.hexForLabel(_disc.scores[e.segment.segmentId]!.label),
+        circleStrokeWidth: _disc.scores[e.segment.segmentId] == null ? 2 : 5,
         circleOpacity: 0.92,
       ));
     }
@@ -80,9 +144,27 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     for (var i = 0; i < circles.length && i < items.length; i++) {
       _circleToSegment[circles[i].id] = items[i].segment.segmentId;
     }
+    for (final x in await _extras.load(c.settings.value, c.viewCenter.lat, c.viewCenter.lng, wallNow: NycClock.nowWall())) {
+      await m.addCircle(CircleOptions(
+        geometry: LatLng(x.lat, x.lng),
+        circleRadius: x.kind == ExtraKind.garage ? 8 : 6,
+        circleColor: x.kind == ExtraKind.closure ? '#FF7A00' : (x.kind == ExtraKind.meter ? '#4DA3FF' : '#B07CFF'),
+        circleStrokeColor: '#000000',
+        circleStrokeWidth: 1.5,
+      ));
+      try {
+        await m.addSymbol(SymbolOptions(geometry: LatLng(x.lat, x.lng), textField: x.kind.glyph, textSize: 9, textColor: '#000000', textHaloColor: '#FFFFFF', textHaloWidth: 1));
+      } catch (e, st) {
+        CrashLog.recordError('map extra layer glyph', e, st); // the dot still shows; only the letter is lost
+      }
+    }
     final s = c.session;
     if (s != null) {
       await m.addCircle(CircleOptions(geometry: LatLng(s.lat, s.lng), circleRadius: 13, circleColor: '#4DA3FF', circleStrokeColor: '#FFFFFF', circleStrokeWidth: 3));
+    }
+    final dest = _disc.destination;
+    if (dest != null) {
+      await m.addCircle(CircleOptions(geometry: LatLng(dest.lat, dest.lng), circleRadius: 11, circleColor: '#FFFFFF', circleStrokeColor: '#4DA3FF', circleStrokeWidth: 4));
     }
     if (c.showAce) {
       for (final z in c.overlays.where((o) => o.kind == 'IBZ' || o.kind == 'STADIUM')) {
@@ -118,14 +200,20 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   Future<void> _locate() async {
     final fix = await c.locateOnly();
     if (fix == null) return;
-    await _map?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(fix.lat, fix.lng), 17));
+    await _cam(fix.lat, fix.lng, 17);
     await c.refreshNearby(lat: fix.lat, lng: fix.lng);
+  }
+
+  Future<void> _recentre(double lat, double lng) async {
+    await _cam(lat, lng, 17);
+    await c.refreshNearby(lat: lat, lng: lng);
   }
 
   Future<void> _parkNow() async {
     final fix = await c.parkAtCurrentLocation();
     if (!mounted) return;
-    if (fix != null) await _map?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(fix.lat, fix.lng), 17.5));
+    if (fix != null) AppHaptics.confirm();
+    if (fix != null) await _cam(fix.lat, fix.lng, 17.5);
     _snack(c.statusMessage.isEmpty ? 'Parked' : c.statusMessage);
   }
 
@@ -152,42 +240,48 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
           attributionButtonMargins: const math.Point(8, 8),
           trackCameraPosition: true,
         ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(children: [
-              _Hud(controller: c, onSettings: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c))), onProfile: () => showProfileLockSheet(context, c), onVault: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReceiptVaultScreen(controller: c)))),
-              const SizedBox(height: 8),
-              _MissionChips(controller: c),
-              const SizedBox(height: 8),
-              _OverrideBanner(controller: c),
-              if (c.packIsSynthetic) _DemoBanner(onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c)))),
-              if (c.session != null) _SessionCard(controller: c, onEnd: () async {
-                await c.endSession();
-              }),
-              _ShuffleAssistant(controller: c),
-              if (c.statusMessage.isNotEmpty && c.session == null) _StatusStrip(text: c.statusMessage),
-            ]),
-          ),
-        ),
-        Positioned(
-          right: 12,
-          bottom: 24,
-          child: SafeArea(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              _MiniFab(icon: Icons.layers, tooltip: 'ACE / zones', active: c.showAce, onTap: () => c.setShowAce(!c.showAce)),
-              const SizedBox(height: 8),
-              _MiniFab(icon: Icons.directions_subway, tooltip: 'Within 800 m of transit', active: c.transitOnly, onTap: () => c.setTransitOnly(!c.transitOnly)),
-              const SizedBox(height: 8),
-              _MiniFab(icon: Icons.my_location, tooltip: 'Locate me', onTap: _locate),
-              const SizedBox(height: 12),
+        MapOverlayLayout(
+          hud: Column(children: [
+            _Hud(controller: c, onSettings: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c))), onProfile: () => showProfileLockSheet(context, c), onVault: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReceiptVaultScreen(controller: c)))),
+            const SizedBox(height: 8),
+            _MissionChips(controller: c),
+            const SizedBox(height: 8),
+            _OverrideBanner(controller: c),
+            if (c.packIsSynthetic) _DemoBanner(onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsScreen(controller: c)))),
+            if (c.session != null) _SessionCard(controller: c, onEnd: () async {
+              AppHaptics.confirm();
+              await c.endSession();
+            }),
+            _ShuffleAssistant(controller: c),
+            if (c.statusMessage.isNotEmpty && c.session == null) _StatusStrip(text: c.statusMessage),
+          ]),
+          panel: DiscoveryPanel(controller: c, discovery: _disc, onRecentre: _recentre),
+          actions: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            _MiniFab(icon: Icons.layers, tooltip: 'ACE / zones', active: c.showAce, onTap: () => c.setShowAce(!c.showAce)),
+            const SizedBox(height: 8),
+            _MiniFab(icon: Icons.directions_subway, tooltip: 'Within 800 m of transit', active: c.transitOnly, onTap: () => c.setTransitOnly(!c.transitOnly)),
+            const SizedBox(height: 8),
+            _MiniFab(icon: Icons.my_location, tooltip: 'Locate me', onTap: _locate),
+            const SizedBox(height: 8),
+            // Curb dots on the map are not reachable with TalkBack; this list is the accessible way to pick a curb.
+            _MiniFab(icon: Icons.list_alt, tooltip: 'List nearby curbs', onTap: () => showNearbyCurbsSheet(context, c)),
+            const SizedBox(height: 12),
+            // Narrow phones: icon-only so the action column stays 56 dp wide and the search panel keeps its width.
+            if (MediaQuery.sizeOf(context).width < 400)
+              FloatingActionButton(
+                heroTag: 'park-now',
+                tooltip: c.session == null ? 'I parked here' : 'Re-park',
+                onPressed: _parkNow,
+                child: const Icon(Icons.local_parking),
+              )
+            else
               FloatingActionButton.extended(
+                heroTag: 'park-now',
                 onPressed: _parkNow,
                 icon: const Icon(Icons.local_parking),
                 label: Text(c.session == null ? 'I parked here' : 'Re-park'),
               ),
-            ]),
-          ),
+          ]),
         ),
       ]),
     );
@@ -210,15 +304,27 @@ class _Hud extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
         child: Row(children: [
-          Icon(controller.profileLocked ? Icons.lock : Icons.lock_open, size: 18, color: controller.profileLocked ? CurbColors.allowed : CurbColors.restricted),
+          ExcludeSemantics(child: Icon(controller.profileLocked ? Icons.lock : Icons.lock_open, size: 18, color: controller.profileLocked ? CurbColors.allowed : CurbColors.restricted)),
           const SizedBox(width: 8),
           Expanded(
-            child: InkWell(
-              onTap: onProfile,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.payByPlate, style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5)),
-                Text('${p.vehicleClass.label} · ${p.lengthFeet.toStringAsFixed(0)} ft', style: Theme.of(context).textTheme.bodySmall),
-              ]),
+            child: Semantics(
+              button: true,
+              onTap: onProfile, // excludeSemantics drops the InkWell's tap action: TalkBack needs it on this node
+              label: 'Vehicle profile, ${controller.profileLocked ? 'locked' : 'not locked'}: ${p.payByPlate}, ${p.vehicleClass.label}, ${DisplayFormat.length(controller.effectiveProfile.lengthFeet)}. Double tap to change.',
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: onProfile,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.payByPlate, style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+                      Text('${controller.settings.value.vehicleLabel.isEmpty ? '' : '${controller.settings.value.vehicleLabel} · '}${p.vehicleClass.label} · ${DisplayFormat.length(controller.effectiveProfile.lengthFeet)}', style: Theme.of(context).textTheme.bodySmall),
+                    ]),
+                  ),
+                ),
+              ),
             ),
           ),
           IconButton(tooltip: 'Receipt vault', onPressed: onVault, icon: const Icon(Icons.receipt_long)),
@@ -305,12 +411,12 @@ class _DemoBanner extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(children: [
                 Icon(Icons.science_outlined, size: 18, color: CurbColors.restricted),
-                SizedBox(width: 8),
-                Expanded(child: Text('Demo data: verdicts are not from real signs. Tap for details.', style: TextStyle(fontSize: 12.5))),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Demo data: verdicts are not from real signs. Tap for details.', style: TextStyle(fontSize: 12.5))),
               ]),
             ),
           ),
@@ -356,7 +462,7 @@ class _CountdownState extends State<_Countdown> {
   Widget build(BuildContext context) {
     final left = widget.target.difference(NycClock.nowWall());
     final urgent = left < const Duration(hours: 1);
-    final color = urgent ? CurbColors.forbidden : widget.color;
+    final color = urgent ? CurbColors.forbiddenText : widget.color; // light red: AA contrast for text on the dark card
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(children: [
@@ -377,7 +483,7 @@ class _SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final seg = controller.sessionSegment;
     final v = controller.sessionVerdict;
-    final color = v == null ? CurbColors.accent : CurbColors.forVerdict(v.verdict);
+    final color = v == null ? CurbColors.accent : CurbColors.textForVerdict(v.verdict); // text-safe variant (AA on the card)
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -388,12 +494,13 @@ class _SessionCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(Icons.local_parking, color: color),
+              // Verdict shown by icon shape + word, not colour alone.
+              Icon(v == null ? Icons.local_parking : CurbColors.iconForVerdict(v.verdict), color: color, semanticLabel: v == null ? 'Parked' : CurbColors.labelForVerdict(v.verdict)),
               const SizedBox(width: 8),
               Expanded(child: Text(seg == null ? 'Parked' : '${seg.displayName} · ${seg.sideName}', style: const TextStyle(fontWeight: FontWeight.w700))),
               TextButton(onPressed: onEnd, child: const Text('I left')),
             ]),
-            if (v != null) Text(v.headline, style: TextStyle(fontSize: controller.drivingMode ? 20 : null, fontWeight: controller.drivingMode ? FontWeight.w700 : null)),
+            if (v != null) Text('${CurbColors.labelForVerdict(v.verdict)}: ${v.headline}', style: TextStyle(fontSize: controller.drivingMode ? 20 : null, fontWeight: controller.drivingMode ? FontWeight.w700 : null)),
             if (v?.moveBy != null) _Countdown(target: v!.moveBy!, color: color, big: controller.drivingMode),
             if (controller.session?.paidUntil != null)
               Text('Paid until ${_t(NycClock.toWall(controller.session!.paidUntil!))}', style: Theme.of(context).textTheme.bodySmall),
@@ -403,7 +510,10 @@ class _SessionCard extends StatelessWidget {
               ActionChip(
                 avatar: const Icon(Icons.swap_horiz, size: 18),
                 label: Text('Wrong side? Flip to ${seg!.oppositeSideName}'),
-                onPressed: controller.flipSessionSide,
+                onPressed: () {
+                  AppHaptics.tap();
+                  controller.flipSessionSide();
+                },
               ),
             ],
           ]),
@@ -413,8 +523,7 @@ class _SessionCard extends StatelessWidget {
   }
 
   static String _t(DateTime w) {
-    final h = w.hour % 12 == 0 ? 12 : w.hour % 12;
-    return '$h:${w.minute.toString().padLeft(2, '0')} ${w.hour >= 12 ? 'PM' : 'AM'}';
+    return DisplayFormat.clock(w);
   }
 }
 
@@ -439,20 +548,20 @@ class _ShuffleAssistant extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [Icon(Icons.cleaning_services, size: 18, color: CurbColors.restricted), SizedBox(width: 8), Text('Street cleaning soon', style: TextStyle(fontWeight: FontWeight.w700))]),
+            Row(children: [Icon(Icons.cleaning_services, size: 18, color: CurbColors.restricted), const SizedBox(width: 8), Text('Street cleaning soon', style: TextStyle(fontWeight: FontWeight.w700))]),
             const SizedBox(height: 4),
             if (options.isEmpty) const Text('No legal curb found within 300 m. Pan the map to search further.') else ...[
               const Text('Nearest legal spots:'),
               for (final o in options)
                 InkWell(
                   onTap: () => showCurbInspector(context, controller, o),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
                     child: Row(children: [
-                      const Icon(Icons.check_circle, size: 16, color: CurbColors.allowed),
+                      Icon(Icons.check_circle, size: 16, color: CurbColors.allowed),
                       const SizedBox(width: 6),
                       Expanded(child: Text('${o.segment.displayName} · ${o.segment.sideName}')),
-                      Text('${o.distanceM.round()} m'),
+                      Text(DisplayFormat.distance(o.distanceM)),
                     ]),
                   ),
                 ),
@@ -485,12 +594,28 @@ class _MiniFab extends StatelessWidget {
   final VoidCallback onTap;
   final bool active;
   @override
-  Widget build(BuildContext context) => FloatingActionButton.small(
-        heroTag: tooltip,
-        tooltip: tooltip,
-        backgroundColor: active ? CurbColors.accent : CurbColors.surface,
-        foregroundColor: active ? Colors.black : Colors.white,
-        onPressed: onTap,
-        child: Icon(icon),
+  Widget build(BuildContext context) => Semantics(
+        selected: active,
+        child: FloatingActionButton.small(
+          heroTag: tooltip,
+          tooltip: tooltip,
+          backgroundColor: active ? CurbColors.accent : CurbColors.surface,
+          foregroundColor: active ? Colors.black : Colors.white,
+          onPressed: onTap,
+          child: Icon(icon),
+        ),
       );
 }
+
+// Test hooks: the HUD pieces are private to this screen; the accessibility tests (test/accessibility_test.dart) build them
+// directly because the full screen needs a MapLibre platform view.
+@visibleForTesting
+typedef HudBarForTest = _Hud;
+@visibleForTesting
+typedef SessionCardForTest = _SessionCard;
+@visibleForTesting
+typedef MissionChipsForTest = _MissionChips;
+@visibleForTesting
+typedef MiniFabForTest = _MiniFab;
+@visibleForTesting
+typedef ShuffleAssistantForTest = _ShuffleAssistant;

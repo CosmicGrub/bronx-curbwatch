@@ -1,0 +1,132 @@
+// ignore_for_file: deprecated_member_use
+import 'package:bronx_curbwatch/core/engine/rule_evaluator.dart';
+import 'package:bronx_curbwatch/core/models/curb_models.dart';
+import 'package:bronx_curbwatch/core/models/vehicle_profile.dart';
+import 'package:bronx_curbwatch/core/theme/app_theme.dart';
+import 'package:bronx_curbwatch/features/map/verdict_hero.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers.dart';
+
+CurbVerdict eval(List<SignRule> rules, {DateTime? now, MeterZone? meter}) {
+  final n = now ?? wed(12);
+  return RuleEvaluator.evaluate(EvalInput(
+    segment: seg(),
+    rules: rules,
+    profile: VehicleProfile.civilianDefault,
+    mission: Mission.parkUnattended,
+    now: n,
+    overrides: quiet(n),
+    overlays: const [],
+    permits: const [],
+    meter: meter,
+  ));
+}
+
+void main() {
+  group('VerdictSummary', () {
+    test('allowed: "Yes" and the evaluator headline as the reason', () {
+      final v = eval(const []);
+      final s = VerdictSummary.from(v, nowWall: wed(12));
+      expect(s.answer, 'Yes');
+      expect(s.reason, v.headline);
+      expect(s.verdict, Verdict.allowed);
+    });
+
+    test('forbidden: "No" and the governing finding as the reason', () {
+      final v = eval([rule(RuleCategory.noStanding, text: 'NO STANDING ANYTIME')]);
+      expect(v.verdict, Verdict.forbidden);
+      final s = VerdictSummary.from(v, nowWall: wed(12));
+      expect(s.answer, 'No');
+      expect(s.reason, contains(v.governing!.title));
+      expect(s.reason.contains('"'), isFalse, reason: 'raw sign quotes are left for the details list');
+      expect(s.reason, endsWith('.'));
+    });
+
+    test('restricted with a move-by time: "Until 4:00 PM" on the same day', () {
+      final v = eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60, text: 'NO PARKING 4PM-6PM')]);
+      expect(v.verdict, Verdict.restricted);
+      expect(v.moveBy, isNotNull);
+      final s = VerdictSummary.from(v, nowWall: wed(12));
+      expect(s.answer, 'Until 4:00 PM');
+      expect(s.reason, contains('No Parking'));
+    });
+
+    test('a move-by on another day carries the weekday', () {
+      final v = eval([rule(RuleCategory.noParking, start: 8 * 60, end: 10 * 60, days: 1 << 3, text: 'NO PARKING 8AM-10AM THU')]); // Thursday only
+      expect(v.verdict, Verdict.restricted);
+      final s = VerdictSummary.from(v, nowWall: wed(12));
+      expect(s.answer, 'Until Thu 8:00 AM');
+    });
+
+    test('restricted without a move-by time (meter only): "Yes, with limits"', () {
+      final v = eval([rule(RuleCategory.metered, paid: true, maxStay: 120, text: 'METER')]);
+      expect(v.verdict, Verdict.restricted);
+      expect(v.moveBy, isNull);
+      expect(VerdictSummary.from(v, nowWall: wed(12)).answer, 'Yes, with limits');
+    });
+
+    test('the summary never changes the verdict: every input verdict maps to its own colour and answer family', () {
+      final cases = {
+        Verdict.allowed: eval(const []),
+        Verdict.restricted: eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60)]),
+        Verdict.forbidden: eval([rule(RuleCategory.noStopping)]),
+      };
+      for (final e in cases.entries) {
+        expect(VerdictSummary.from(e.value, nowWall: wed(12)).verdict, e.key);
+        expect(e.value.verdict, e.key);
+      }
+    });
+
+    test('reason is one plain sentence, de-duplicated and capped', () {
+      final v = eval([rule(RuleCategory.noStopping)]);
+      final r = VerdictSummary.from(v, nowWall: wed(12)).reason;
+      expect(r.length, lessThanOrEqualTo(VerdictSummary.maxReasonChars));
+      expect(r.split('. ').length, lessThanOrEqualTo(2));
+    });
+
+    test('formatTime', () {
+      expect(VerdictSummary.formatTime(DateTime.utc(2026, 12, 2, 0, 5), wed(12)), '12:05 AM');
+      expect(VerdictSummary.formatTime(DateTime.utc(2026, 12, 2, 13, 30), wed(12)), '1:30 PM');
+      expect(VerdictSummary.formatTime(DateTime.utc(2026, 12, 3, 13, 30), wed(12)), 'Thu 1:30 PM');
+    });
+  });
+
+  group('VerdictHero widget', () {
+    Widget host(Widget w, {double scale = 1}) => MediaQuery(
+          data: MediaQueryData(size: const Size(360, 700), textScaler: TextScaler.linear(scale)),
+          child: MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SingleChildScrollView(child: w))),
+        );
+
+    testWidgets('shows a large answer, the verdict word and a Why line', (t) async {
+      final v = eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60)]);
+      await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12), notes: const ['Move by Wed 4:00 PM'])));
+      expect(find.byKey(const ValueKey('verdict-answer')), findsOneWidget);
+      expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).data, 'Until 4:00 PM');
+      expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).style!.fontSize, greaterThanOrEqualTo(40));
+      expect(find.textContaining('Why:', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Restricted soon'), findsOneWidget);
+      expect(find.text('Move by Wed 4:00 PM'), findsOneWidget);
+      expect(find.byIcon(Icons.schedule), findsOneWidget);
+    });
+
+    for (final e in {Verdict.allowed: 'Yes', Verdict.forbidden: 'No'}.entries) {
+      testWidgets('${e.key.name} at text scale 1.6 wraps without overflow', (t) async {
+        final v = e.key == Verdict.allowed ? eval(const []) : eval([rule(RuleCategory.noStanding)]);
+        await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12)), scale: 1.6));
+        expect(t.takeException(), isNull);
+        expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).data, e.value);
+      });
+    }
+
+    testWidgets('long "Until Thu 8:00 AM" wraps at 1.6x on a narrow screen', (t) async {
+      final v = eval([rule(RuleCategory.noParking, start: 8 * 60, end: 10 * 60, days: 1 << 3)]);
+      t.view.physicalSize = const Size(320, 640);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12)), scale: 1.6));
+      expect(t.takeException(), isNull);
+    });
+  });
+}
