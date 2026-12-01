@@ -1,0 +1,482 @@
+import 'dart:convert';
+
+/// Typed, versioned user settings. Everything here changes only INPUTS (lead times, walking speed, vehicle length) or
+/// PRESENTATION (theme, units, text). The rule engine never reads this file: settings cannot change a legal outcome.
+///
+/// Every field has a default that reproduces the app's behaviour before settings existed, so nothing changes until the
+/// user opts in. Values are validated and clamped on every read, so a corrupt row can never crash the app.
+
+/// Bumped when a stored key changes meaning. Unknown keys are ignored, missing keys take their default.
+const int kSettingsSchemaVersion = 1;
+
+/// Namespace for the rows in the existing `settings` table (`s1.<field>`), so it can never collide with older keys.
+const String kSettingsKeyPrefix = 's1.';
+
+/// Language tags the app can be set to (the locale registry in core/l10n must list exactly these; a test enforces it).
+const List<String> kLangTags = ['en-XS', 'es', 'zh-Hans', 'zh-Hant', 'fr', 'ru', 'ko', 'ar', 'pl', 'it', 'ur', 'bn', 'ht', 'yi'];
+
+enum SettingsSection {
+  parking('Parking and alerts'),
+  vehicle('Vehicle'),
+  map('Map and display'),
+  accessibility('Accessibility'),
+  notifications('Notifications'),
+  automation('Automation'),
+  data('Data and storage'),
+  privacy('Privacy'),
+  diagnostics('Diagnostics'),
+  about('About');
+
+  const SettingsSection(this.title);
+  final String title;
+}
+
+enum WalkSpeed {
+  slow('Slow', 60),
+  normal('Normal', 80),
+  fast('Fast', 100);
+
+  const WalkSpeed(this.label, this.metersPerMinute);
+  final String label;
+
+  /// Feeds `WalkEstimate.fromStraightLineM(..., metersPerMinute:)`. `normal` is the long-standing 80 m/min.
+  final double metersPerMinute;
+}
+
+enum MapDensity {
+  standard('Standard'),
+  minimal('Minimal'),
+  detailed('Detailed');
+
+  const MapDensity(this.label);
+  final String label;
+
+  /// Radius of a curb dot on the map, in logical pixels (standard is the long-standing 9).
+  double get dotRadius => switch (this) { standard => 9, minimal => 7, detailed => 11 };
+
+  /// How many nearby curbs are drawn (the nearest first). The verdict list and rule evaluation are unaffected.
+  int get maxDots => switch (this) { standard => 40, minimal => 20, detailed => 40 };
+}
+
+enum AppThemeMode {
+  system('Match phone'),
+  light('Light'),
+  dark('Dark');
+
+  const AppThemeMode(this.label);
+  final String label;
+}
+
+enum UnitSystem {
+  /// The long-standing display: curb and vehicle lengths in feet, walking distances in metres.
+  standard('Feet for length, metres for distance'),
+  imperial('Feet and miles everywhere'),
+  metric('Metres everywhere');
+
+  const UnitSystem(this.label);
+  final String label;
+}
+
+enum TimeFormat {
+  h12('12-hour'),
+  h24('24-hour');
+
+  const TimeFormat(this.label);
+  final String label;
+}
+
+enum ListDensity {
+  comfortable('Comfortable'),
+  compact('Compact');
+
+  const ListDensity(this.label);
+  final String label;
+}
+
+/// Outcome of reading settings: the clamped value plus a plain description of anything that had to be repaired.
+class SettingsParse {
+  const SettingsParse(this.settings, this.problems, this.ignoredKeys);
+  final AppSettings settings;
+
+  /// One line per repaired value, e.g. `walkSpeed: not one of slow, normal, fast`. Never contains the raw value.
+  final List<String> problems;
+
+  /// Keys present in the input that this version does not know about.
+  final List<String> ignoredKeys;
+}
+
+class AppSettings {
+  const AppSettings({
+    this.meterWarnLeadMin = 15,
+    this.ticketReminders = true,
+    this.hearingReminders = true,
+    this.quietHoursEnabled = false,
+    this.quietStartMin = 22 * 60,
+    this.quietEndMin = 7 * 60,
+    this.quietAppliesToCritical = false,
+    this.defaultArrivalMin = 0,
+    this.walkSpeed = WalkSpeed.normal,
+    this.vehicleLengthOverrideFt,
+    this.vehicleLabel = '',
+    this.layerLikelihood = false,
+    this.layerZones = false,
+    this.layerClosures = false,
+    this.layerMeters = false,
+    this.layerGarages = false,
+    this.mapDensity = MapDensity.standard,
+    this.units = UnitSystem.standard,
+    this.timeFormat = TimeFormat.h12,
+    this.listDensity = ListDensity.comfortable,
+    this.themeMode = AppThemeMode.dark,
+    this.highContrast = false,
+    this.colorBlindSafe = false,
+    this.textScale,
+    this.boldText = false,
+    this.haptics = false,
+    this.reduceMotion = false,
+    this.speechRate = 0.5,
+    this.langOverride = '',
+  });
+
+  // ---- parking and alerts / notifications ----
+  /// Minutes before a paid meter runs out for the first meter reminder (the 5-minute one is unchanged).
+  final int meterWarnLeadMin;
+  final bool ticketReminders;
+  final bool hearingReminders;
+  final bool quietHoursEnabled;
+
+  /// Minutes after local midnight (NYC wall clock).
+  final int quietStartMin;
+  final int quietEndMin;
+
+  /// Off by default: critical move-by and meter alerts always ring. Turning this on is an explicit opt-out.
+  final bool quietAppliesToCritical;
+  final int defaultArrivalMin;
+  final WalkSpeed walkSpeed;
+
+  // ---- vehicle ----
+  /// Null = use the length in the locked vehicle profile.
+  final double? vehicleLengthOverrideFt;
+  final String vehicleLabel;
+
+  // ---- map ----
+  final bool layerLikelihood;
+  final bool layerZones;
+  final bool layerClosures;
+  final bool layerMeters;
+  final bool layerGarages;
+  final MapDensity mapDensity;
+  final UnitSystem units;
+  final TimeFormat timeFormat;
+  final ListDensity listDensity;
+
+  // ---- accessibility ----
+  /// Dark is the long-standing look, so it is the default; "Match phone" is opt-in.
+  final AppThemeMode themeMode;
+  final bool highContrast;
+  final bool colorBlindSafe;
+
+  /// Null = follow the phone's font size. Otherwise a fixed multiplier, clamped to [minTextScale]..[maxTextScale].
+  final double? textScale;
+  final bool boldText;
+  final bool haptics;
+  final bool reduceMotion;
+
+  /// Text-to-speech rate (flutter_tts scale: 0.5 is the long-standing value).
+  final double speechRate;
+
+  /// App language. '' (default) = English, exactly as before translations existed. 'device' follows the phone. Otherwise one of
+  /// [kLangTags] (es, zh-Hans, zh-Hant, ru, bn, ht, ko, ar, ur, fr, pl, yi, it, en-XS). Stored as row s1.langOverride.
+  final String langOverride;
+
+  // ---- limits (single source of truth for UI and clamping) ----
+  static const int minMeterLead = 6, maxMeterLead = 60;
+  static const List<int> arrivalChoices = [0, 30, 60];
+  static const double minVehicleFt = 6, maxVehicleFt = 75;
+  static const int maxLabelLength = 24;
+  static const double minTextScale = 0.85, maxTextScale = 1.6;
+  static const double minSpeechRate = 0.25, maxSpeechRate = 1.0;
+
+  static const AppSettings defaults = AppSettings();
+
+  /// The fields that belong to each hub section (used by per-section reset). Automation, data, privacy, diagnostics and
+  /// about hold no [AppSettings] fields: their toggles live in the services that own them.
+  static const Map<SettingsSection, List<String>> fieldsBySection = {
+    SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed'],
+    SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
+    SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
+    SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
+    SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical'],
+  };
+
+  static List<String> get allFields => [for (final l in fieldsBySection.values) ...l];
+
+  AppSettings copyWith({
+    int? meterWarnLeadMin,
+    bool? ticketReminders,
+    bool? hearingReminders,
+    bool? quietHoursEnabled,
+    int? quietStartMin,
+    int? quietEndMin,
+    bool? quietAppliesToCritical,
+    int? defaultArrivalMin,
+    WalkSpeed? walkSpeed,
+    double? vehicleLengthOverrideFt,
+    bool clearVehicleLength = false,
+    String? vehicleLabel,
+    bool? layerLikelihood,
+    bool? layerZones,
+    bool? layerClosures,
+    bool? layerMeters,
+    bool? layerGarages,
+    MapDensity? mapDensity,
+    UnitSystem? units,
+    TimeFormat? timeFormat,
+    ListDensity? listDensity,
+    AppThemeMode? themeMode,
+    bool? highContrast,
+    bool? colorBlindSafe,
+    double? textScale,
+    bool clearTextScale = false,
+    bool? boldText,
+    bool? haptics,
+    bool? reduceMotion,
+    double? speechRate,
+    String? langOverride,
+  }) =>
+      AppSettings(
+        meterWarnLeadMin: meterWarnLeadMin ?? this.meterWarnLeadMin,
+        ticketReminders: ticketReminders ?? this.ticketReminders,
+        hearingReminders: hearingReminders ?? this.hearingReminders,
+        quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+        quietStartMin: quietStartMin ?? this.quietStartMin,
+        quietEndMin: quietEndMin ?? this.quietEndMin,
+        quietAppliesToCritical: quietAppliesToCritical ?? this.quietAppliesToCritical,
+        defaultArrivalMin: defaultArrivalMin ?? this.defaultArrivalMin,
+        walkSpeed: walkSpeed ?? this.walkSpeed,
+        vehicleLengthOverrideFt: clearVehicleLength ? null : (vehicleLengthOverrideFt ?? this.vehicleLengthOverrideFt),
+        vehicleLabel: vehicleLabel ?? this.vehicleLabel,
+        layerLikelihood: layerLikelihood ?? this.layerLikelihood,
+        layerZones: layerZones ?? this.layerZones,
+        layerClosures: layerClosures ?? this.layerClosures,
+        layerMeters: layerMeters ?? this.layerMeters,
+        layerGarages: layerGarages ?? this.layerGarages,
+        mapDensity: mapDensity ?? this.mapDensity,
+        units: units ?? this.units,
+        timeFormat: timeFormat ?? this.timeFormat,
+        listDensity: listDensity ?? this.listDensity,
+        themeMode: themeMode ?? this.themeMode,
+        highContrast: highContrast ?? this.highContrast,
+        colorBlindSafe: colorBlindSafe ?? this.colorBlindSafe,
+        textScale: clearTextScale ? null : (textScale ?? this.textScale),
+        boldText: boldText ?? this.boldText,
+        haptics: haptics ?? this.haptics,
+        reduceMotion: reduceMotion ?? this.reduceMotion,
+        speechRate: speechRate ?? this.speechRate,
+        langOverride: langOverride ?? this.langOverride,
+      ).clamped();
+
+  /// Returns a copy with every field forced into its valid range. Idempotent.
+  AppSettings clamped() => AppSettings(
+        meterWarnLeadMin: meterWarnLeadMin.clamp(minMeterLead, maxMeterLead),
+        ticketReminders: ticketReminders,
+        hearingReminders: hearingReminders,
+        quietHoursEnabled: quietHoursEnabled,
+        quietStartMin: quietStartMin.clamp(0, 1439),
+        quietEndMin: quietEndMin.clamp(0, 1439),
+        quietAppliesToCritical: quietAppliesToCritical,
+        defaultArrivalMin: arrivalChoices.contains(defaultArrivalMin) ? defaultArrivalMin : 0,
+        walkSpeed: walkSpeed,
+        vehicleLengthOverrideFt: _clampOrNull(vehicleLengthOverrideFt, minVehicleFt, maxVehicleFt),
+        vehicleLabel: sanitizeLabel(vehicleLabel),
+        layerLikelihood: layerLikelihood,
+        layerZones: layerZones,
+        layerClosures: layerClosures,
+        layerMeters: layerMeters,
+        layerGarages: layerGarages,
+        mapDensity: mapDensity,
+        units: units,
+        timeFormat: timeFormat,
+        listDensity: listDensity,
+        themeMode: themeMode,
+        highContrast: highContrast,
+        colorBlindSafe: colorBlindSafe,
+        textScale: _clampOrNull(textScale, minTextScale, maxTextScale),
+        boldText: boldText,
+        haptics: haptics,
+        reduceMotion: reduceMotion,
+        speechRate: (_finite(speechRate, 0.5).clamp(minSpeechRate, maxSpeechRate) * 100).round() / 100, // slider steps can drift by 1e-16
+        langOverride: (langOverride == '' || langOverride == 'device' || kLangTags.contains(langOverride)) ? langOverride : '',
+      );
+
+  static double? _clampOrNull(double? v, double lo, double hi) {
+    if (v == null || v.isNaN || v.isInfinite) return null;
+    return v.clamp(lo, hi).toDouble();
+  }
+
+  static double _finite(double v, double fallback) => (v.isNaN || v.isInfinite) ? fallback : v;
+
+  /// Letters, digits, spaces and `- . ' #` only, collapsed whitespace, at most [maxLabelLength] characters.
+  static String sanitizeLabel(String s) {
+    final cleaned = s.replaceAll(RegExp(r"[^A-Za-z0-9 \-.'#]"), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return cleaned.length > maxLabelLength ? cleaned.substring(0, maxLabelLength).trim() : cleaned;
+  }
+
+  /// Typed JSON values keyed by field name. Enums are written by name; nulls are kept so that "cleared" round-trips.
+  Map<String, Object?> toJson() => {
+        'meterWarnLeadMin': meterWarnLeadMin,
+        'defaultArrivalMin': defaultArrivalMin,
+        'walkSpeed': walkSpeed.name,
+        'vehicleLengthOverrideFt': vehicleLengthOverrideFt,
+        'vehicleLabel': vehicleLabel,
+        'layerLikelihood': layerLikelihood,
+        'layerZones': layerZones,
+        'layerClosures': layerClosures,
+        'layerMeters': layerMeters,
+        'layerGarages': layerGarages,
+        'mapDensity': mapDensity.name,
+        'units': units.name,
+        'timeFormat': timeFormat.name,
+        'listDensity': listDensity.name,
+        'themeMode': themeMode.name,
+        'highContrast': highContrast,
+        'colorBlindSafe': colorBlindSafe,
+        'textScale': textScale,
+        'boldText': boldText,
+        'haptics': haptics,
+        'reduceMotion': reduceMotion,
+        'speechRate': speechRate,
+        'langOverride': langOverride,
+        'ticketReminders': ticketReminders,
+        'hearingReminders': hearingReminders,
+        'quietHoursEnabled': quietHoursEnabled,
+        'quietStartMin': quietStartMin,
+        'quietEndMin': quietEndMin,
+        'quietAppliesToCritical': quietAppliesToCritical,
+      };
+
+  /// Lenient reader: unknown keys are ignored, missing keys take [base]'s value (default: the app defaults), values of
+  /// the wrong type or outside their range fall back (ints and doubles are clamped) and are reported in `problems`.
+  static SettingsParse parse(Map<String, Object?> raw, {AppSettings base = defaults}) {
+    final problems = <String>[];
+    final known = allFields.toSet();
+    final ignored = [for (final k in raw.keys) if (!known.contains(k)) k];
+
+    bool b(String k, bool d) {
+      if (!raw.containsKey(k)) return d;
+      final v = raw[k];
+      if (v is bool) return v;
+      problems.add('$k: expected true or false');
+      return d;
+    }
+
+    int i(String k, int d) {
+      if (!raw.containsKey(k)) return d;
+      final v = raw[k];
+      if (v is num && v.isFinite) return v.round();
+      problems.add('$k: expected a whole number');
+      return d;
+    }
+
+    double? dOrNull(String k, double? d) {
+      if (!raw.containsKey(k)) return d;
+      final v = raw[k];
+      if (v == null) return null;
+      if (v is num && v.isFinite) return v.toDouble();
+      problems.add('$k: expected a number');
+      return d;
+    }
+
+    double dbl(String k, double d) => dOrNull(k, d) ?? d;
+
+    T e<T extends Enum>(String k, List<T> values, T d) {
+      if (!raw.containsKey(k)) return d;
+      final v = raw[k];
+      for (final x in values) {
+        if (x.name == v) return x;
+      }
+      problems.add('$k: not one of ${values.map((x) => x.name).join(', ')}');
+      return d;
+    }
+
+    String s(String k, String d) {
+      if (!raw.containsKey(k)) return d;
+      final v = raw[k];
+      if (v is String) return v;
+      problems.add('$k: expected text');
+      return d;
+    }
+
+    final parsed = AppSettings(
+      meterWarnLeadMin: i('meterWarnLeadMin', base.meterWarnLeadMin),
+      ticketReminders: b('ticketReminders', base.ticketReminders),
+      hearingReminders: b('hearingReminders', base.hearingReminders),
+      quietHoursEnabled: b('quietHoursEnabled', base.quietHoursEnabled),
+      quietStartMin: i('quietStartMin', base.quietStartMin),
+      quietEndMin: i('quietEndMin', base.quietEndMin),
+      quietAppliesToCritical: b('quietAppliesToCritical', base.quietAppliesToCritical),
+      defaultArrivalMin: i('defaultArrivalMin', base.defaultArrivalMin),
+      walkSpeed: e('walkSpeed', WalkSpeed.values, base.walkSpeed),
+      vehicleLengthOverrideFt: dOrNull('vehicleLengthOverrideFt', base.vehicleLengthOverrideFt),
+      vehicleLabel: s('vehicleLabel', base.vehicleLabel),
+      layerLikelihood: b('layerLikelihood', base.layerLikelihood),
+      layerZones: b('layerZones', base.layerZones),
+      layerClosures: b('layerClosures', base.layerClosures),
+      layerMeters: b('layerMeters', base.layerMeters),
+      layerGarages: b('layerGarages', base.layerGarages),
+      mapDensity: e('mapDensity', MapDensity.values, base.mapDensity),
+      units: e('units', UnitSystem.values, base.units),
+      timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),
+      listDensity: e('listDensity', ListDensity.values, base.listDensity),
+      themeMode: e('themeMode', AppThemeMode.values, base.themeMode),
+      highContrast: b('highContrast', base.highContrast),
+      colorBlindSafe: b('colorBlindSafe', base.colorBlindSafe),
+      textScale: dOrNull('textScale', base.textScale),
+      boldText: b('boldText', base.boldText),
+      haptics: b('haptics', base.haptics),
+      reduceMotion: b('reduceMotion', base.reduceMotion),
+      speechRate: dbl('speechRate', base.speechRate),
+      langOverride: s('langOverride', base.langOverride),
+    );
+    final clamped = parsed.clamped();
+    // Report values that were valid JSON of the right type but outside their range, so import can say so.
+    void range(String k, Object? before, Object? after) {
+      if (raw.containsKey(k) && before != after && !problems.any((p) => p.startsWith('$k:'))) problems.add('$k: out of range, adjusted');
+    }
+
+    range('meterWarnLeadMin', parsed.meterWarnLeadMin, clamped.meterWarnLeadMin);
+    range('quietStartMin', parsed.quietStartMin, clamped.quietStartMin);
+    range('quietEndMin', parsed.quietEndMin, clamped.quietEndMin);
+    range('defaultArrivalMin', parsed.defaultArrivalMin, clamped.defaultArrivalMin);
+    range('vehicleLengthOverrideFt', parsed.vehicleLengthOverrideFt, clamped.vehicleLengthOverrideFt);
+    range('textScale', parsed.textScale, clamped.textScale);
+    range('speechRate', parsed.speechRate, clamped.speechRate);
+    range('vehicleLabel', parsed.vehicleLabel, clamped.vehicleLabel);
+    range('langOverride', parsed.langOverride, clamped.langOverride);
+    return SettingsParse(clamped, problems, ignored);
+  }
+
+  /// Names of the fields whose values differ from [other].
+  Set<String> changedFrom(AppSettings other) {
+    final a = toJson(), b = other.toJson();
+    return {for (final k in a.keys) if (a[k] != b[k]) k};
+  }
+
+  /// Copy with just the [fields] taken from [defaults].
+  AppSettings resetFields(Iterable<String> fields) {
+    final cur = Map<String, Object?>.from(toJson());
+    final d = defaults.toJson();
+    for (final f in fields) {
+      if (d.containsKey(f)) cur[f] = d[f];
+    }
+    return parse(cur).settings;
+  }
+
+  @override
+  bool operator ==(Object other) => other is AppSettings && jsonEncode(other.toJson()) == jsonEncode(toJson());
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  // ---- derived values used by the app ----
+  double get walkMetersPerMinute => walkSpeed.metersPerMinute;
+}
