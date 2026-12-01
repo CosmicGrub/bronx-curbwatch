@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
+import 'safe_error.dart';
 
 /// Local-only crash log. Nothing is uploaded: the user chooses whether to share the file (Settings).
 class CrashLog {
@@ -30,15 +33,34 @@ class CrashLog {
     };
   }
 
+  /// Test hook: write the log to [f] instead of the app-support directory.
+  @visibleForTesting
+  static void useFileForTesting(File? f) => _file = f;
+
+  /// True for plain connectivity failures (offline, DNS, timeout). Those are expected on a phone and are not bugs,
+  /// so [recordError] keeps them out of the log instead of filling it every time the user is in a tunnel.
+  static bool isOfflineError(Object e) =>
+      e is SocketException || e is TimeoutException || e.runtimeType.toString() == 'ClientException' || e.runtimeType.toString() == '_ClientSocketException';
+
+  /// Fire-and-forget form of [record] for catch blocks: `CrashLog.recordError('311 lookup', e, st)`.
+  /// Never throws, never awaits, skips plain connectivity failures.
+  static void recordError(String kind, Object error, StackTrace? stack) {
+    if (isOfflineError(error)) return;
+    unawaited(record(kind, safeErrorText(error), stack));
+  }
+
   static Future<void> record(String kind, String message, StackTrace? stack) async {
     try {
       final f = await _f();
-      final entry = '[${DateTime.now().toUtc().toIso8601String()}] $kind: $message\n${stack ?? ''}\n---\n';
+      // Defence in depth: every message and stack is scrubbed of URLs / query strings (plates travel in query strings).
+      final entry = '[${DateTime.now().toUtc().toIso8601String()}] $kind: ${scrubSensitive(message)}\n${scrubSensitive('${stack ?? ''}')}\n---\n';
       var existing = f.existsSync() ? await f.readAsString() : '';
       existing += entry;
       if (existing.length > _maxBytes) existing = existing.substring(existing.length - _maxBytes);
       await f.writeAsString(existing, flush: true);
-    } catch (_) {}
+    } catch (_) {
+      // silent-ok: the logger cannot report its own failure (disk full, no plugin in a background isolate); the original error still surfaces via debugPrint/FlutterError.
+    }
   }
 
   static Future<String> read() async {

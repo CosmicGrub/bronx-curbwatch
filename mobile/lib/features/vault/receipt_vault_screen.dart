@@ -1,9 +1,8 @@
 // ignore_for_file: deprecated_member_use
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/models/curb_models.dart';
@@ -15,6 +14,10 @@ import '../../core/sync/nyc_open_data.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
 import 'dispute_exporter.dart';
+import 'sr311_tracker_screen.dart';
+import '../../core/diagnostics/crash_log.dart';
+import '../../core/privacy/photo_vault.dart';
+import '../../core/privacy/secure_image.dart';
 
 /// Offline vault: scan receipts, temporary paper signs and summonses. Everything is OCR'd on-device.
 class ReceiptVaultScreen extends StatefulWidget {
@@ -50,12 +53,21 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
     if (mounted) setState(() => _entries = l);
   }
 
+  /// The id the reminders were armed under: the summons number, or the entry id when none was read.
+  static String _summonsKey(VaultEntry e) {
+    final t = e.data['ticket'];
+    final n = t is Map && t['summonsNumber'] is String ? t['summonsNumber'] as String : null;
+    return n == null || n.isEmpty ? e.id : n;
+  }
+
   List<VaultEntry> _of(Set<VaultKind> k) => _entries.where((e) => k.contains(e.kind)).toList();
 
   Future<void> _scan(ImageSource src) async {
     final x = await _picker.pickImage(source: src, maxWidth: 2400, imageQuality: 90);
     if (x == null) return;
-    setState(() => _busy = true);
+    if (mounted) setState(() => _busy = true);
+    String? keptPath;
+    var entryWritten = false;
     try {
       final r = await _ocr.recognizeFile(x.path);
       final nowWall = NycClock.nowWall();
@@ -76,25 +88,33 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         if (seg != null) data['segmentId'] = c.session?.segmentId ?? seg.segmentId;
       }
       final id = const Uuid().v4();
-      final keptPath = await _persistImage(x.path, id);
+      keptPath = await _persistImage(x.path, id);
       final entry = VaultEntry(id: id, kind: kind, capturedAt: DateTime.now().toUtc(), rawText: r.text, data: data, imagePath: keptPath);
       await c.db.putVault(entry);
+      entryWritten = true;
       if (d.isReceipt && d.expiresWall != null) await c.armReceipt(d);
       if (kind == VaultKind.summons && data['ticket'] is Map) {
         final tf = TicketFields.fromJson(Map<String, Object?>.from(data['ticket'] as Map));
-        if (tf.issuedWall != null) await c.armTicketReminders(tf.summonsNumber ?? entry.id, tf.issuedWall!);
+        // Only a date that was really read on the summons arms deadline reminders (a scan-time placeholder would be wrong).
+        if (tf.issuedWall != null && tf.issueDateRead) await c.armTicketReminders(tf.summonsNumber ?? entry.id, tf.issuedWall!);
       }
       if (kind == VaultKind.paperSign) await c.refreshNearby();
       await _reload();
-      if (mounted) _snack('Saved ${kind.name} (${(d.confidence * 100).round()}% confidence, ${r.totalMs} ms)');
-    } catch (e) {
-      _snack('Scan failed: $e');
+      _snack('Saved ${kind.name} (${(d.confidence * 100).round()}% confidence, ${r.totalMs} ms)');
+    } catch (e, st) {
+      CrashLog.recordError('vault scan', e, st);
+      if (keptPath != null && !entryWritten && keptPath != x.path) await PhotoVault.instance.delete(keptPath); // no orphaned evidence photo
+      _snack('Could not read that photo. Try again with better light, or enter it by hand. Details are in Settings > Diagnostics.');
     } finally {
+      // The picker's cache copy is a plain photo of a summons or receipt: drop it unless it is the only copy we could keep.
+      if (keptPath != x.path || !entryWritten) await PhotoVault.instance.delete(x.path);
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _snack(String s) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
 
   void _addMenu() {
     showModalBottomSheet<void>(
@@ -110,6 +130,8 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
 
   Future<void> _delete(VaultEntry e) async {
     await c.db.deleteVault(e.id);
+    if (e.imagePath != null) await PhotoVault.instance.delete(e.imagePath!); // do not leave an orphaned evidence photo behind
+    if (e.kind == VaultKind.summons) await c.cancelTicketReminders(_summonsKey(e)); // a deleted ticket must stop nagging
     await _reload();
     if (e.kind == VaultKind.paperSign) await c.refreshNearby();
   }
@@ -120,6 +142,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       appBar: AppBar(
         title: const Text('Vault'),
         actions: [
+          IconButton(tooltip: '311 requests', icon: const Icon(Icons.support_agent), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Sr311TrackerScreen(controller: c)))),
           IconButton(tooltip: 'Check my plate for open tickets', icon: const Icon(Icons.search), onPressed: _plateLookup),
           IconButton(tooltip: 'Export CSV', icon: const Icon(Icons.table_view), onPressed: _entries.isEmpty ? null : () => DisputeExporter.shareCsv(_entries)),
         ],
@@ -160,7 +183,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       VaultKind.muniReceipt => 'Meter receipt',
     };
     final lines = <String>[
-      if (exp != null) 'Expires ${exp.replaceFirst('T', ' ').substring(0, 16)}',
+      if (exp != null) 'Expires ${exp.replaceFirst('T', ' ').substring(0, exp.length < 16 ? exp.length : 16)}',
       if (d['meterNumber'] != null) 'Meter ${d['meterNumber']}',
       if (d['plate'] != null) 'Plate ${d['plate']}',
       if (d['amountCents'] != null) '\$${((d['amountCents'] as num) / 100).toStringAsFixed(2)}',
@@ -168,12 +191,12 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
     ];
     return Card(
       child: ListTile(
-        leading: e.imagePath != null && File(e.imagePath!).existsSync()
-            ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(e.imagePath!), width: 48, height: 48, fit: BoxFit.cover, cacheWidth: 96))
+        leading: e.imagePath != null
+            ? ClipRRect(borderRadius: BorderRadius.circular(8), child: SecureImage(path: e.imagePath!, width: 48, height: 48, cacheWidth: 96, semanticLabel: 'Photo of $title'))
             : const Icon(Icons.receipt_long),
         title: Text(title),
         subtitle: Text(lines.isEmpty ? 'Captured ${e.capturedAt.toLocal().toString().substring(0, 16)}' : lines.join(' · ')),
-        trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _delete(e)),
+        trailing: IconButton(tooltip: 'Delete $title', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(e)),
         onTap: () => _showRaw(e),
       ),
     );
@@ -206,7 +229,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       final tj = e.data['ticket'];
       if (tj is! Map) continue;
       final f = TicketFields.fromJson(Map<String, Object?>.from(tj));
-      if (f.issuedWall == null || f.fineCents == null) continue;
+      if (f.issuedWall == null || !f.issueDateRead || f.fineCents == null) continue; // a scan-time placeholder would start a made-up clock
       open.add(OpenTicket(summons: f.summonsNumber ?? e.id, issued: NycClock.toInstant(f.issuedWall!), fineCents: f.fineCents!));
     }
     final shield = JudgmentShield.assess(open, DateTime.now().toUtc());
@@ -215,7 +238,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       children: [
         _shieldCard(shield),
         const SizedBox(height: 12),
-        if (tickets.isEmpty) _empty('Scan a summons to run the 7-point defect audit and build a dispute packet.') else for (final t in tickets) ...[_ticketCard(t), const SizedBox(height: 8)],
+        if (tickets.isEmpty) _empty('Scan a summons to run the 7-point checklist and build a dispute packet.') else for (final t in tickets) ...[_ticketCard(t), const SizedBox(height: 8)],
       ],
     );
   }
@@ -249,9 +272,10 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   }
 
   Future<void> _plateLookup() async {
+    if (_busy) return; // a second tap must not start a second request
     final plate = c.profile.licensePlate;
     if (plate.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Set your plate in your vehicle profile first.')));
+      _snack('Set your plate in your vehicle profile first.');
       return;
     }
     if (!c.plateLookupConsent) {
@@ -266,18 +290,18 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
           ],
         ),
       );
-      if (ok != true) return;
+      if (ok != true || !mounted) return;
       await c.setPlateLookupConsent(true);
     }
+    if (!mounted) return;
     setState(() => _busy = true);
     List<OpenSummons> found;
     try {
       found = await c.openData.lookupPlate(plate, c.profile.plateState);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lookup failed. Check your connection and try again.')));
-      }
+    } catch (e, st) {
+      CrashLog.recordError('plate lookup', e, st);
+      if (mounted) setState(() => _busy = false);
+      _snack(e is ArgumentError ? 'That plate or state does not look valid. Check your vehicle profile (plate letters and digits, 2-letter state).' : NycOpenData.failureMessage(e));
       return;
     }
     if (!mounted) return;
@@ -295,7 +319,11 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
           Text(open.isEmpty ? 'No open tickets found' : '${open.length} open ticket${open.length == 1 ? '' : 's'} · \$${open.fold<double>(0, (a, s) => a + s.amountDue).toStringAsFixed(0)} due',
               style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('${found.length} total on record for this plate. Source: NYC Open Data, may lag recent tickets by a day or more.', style: Theme.of(ctx).textTheme.bodySmall),
+          Text(
+              found.length >= NycOpenData.plateLimit
+                  ? 'Showing ${found.length} records for this plate; there may be more. Source: NYC Open Data, may lag recent tickets by a day or more.'
+                  : '${found.length} total on record for this plate. Source: NYC Open Data, may lag recent tickets by a day or more.',
+              style: Theme.of(ctx).textTheme.bodySmall),
           const SizedBox(height: 10),
           for (final s in open)
             Card(
@@ -303,7 +331,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
                 title: Text(s.violation.isEmpty ? 'Violation' : s.violation),
                 subtitle: Text('Summons ${s.summonsNumber} · ${s.issued == null ? '?' : '${s.issued!.month}/${s.issued!.day}/${s.issued!.year}'} · ${s.status}'),
                 trailing: known.contains(s.summonsNumber)
-                    ? const Icon(Icons.check_circle, color: CurbColors.allowed)
+                    ? Icon(Icons.check_circle, color: CurbColors.allowed, semanticLabel: 'Already in your vault')
                     : TextButton(
                         onPressed: () async {
                           Navigator.pop(ctx);
@@ -325,8 +353,11 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       plateState: c.profile.plateState,
       violationDescription: s.violation,
       issuedWall: s.issued,
-      fineCents: (s.amountDue * 100).round(),
+      // the fine without penalty and interest: the shield adds its own late penalty, amount_due already has one
+      fineCents: s.baseFineCents,
       confidence: 1,
+      issueDateRead: s.issued != null,
+      issueTimeKnown: s.issuedTimeKnown,
     );
     final entry = VaultEntry(
       id: const Uuid().v4(),
@@ -340,19 +371,9 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
     await _reload();
   }
 
-  /// The picker hands back a cache file Android may purge; copy it into app storage so evidence photos last.
-  Future<String> _persistImage(String src, String id) async {
-    try {
-      final dir = Directory('${(await getApplicationSupportDirectory()).path}/vault');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      final ext = src.contains('.') ? src.substring(src.lastIndexOf('.')) : '.jpg';
-      final dest = '${dir.path}/$id$ext';
-      await File(src).copy(dest);
-      return dest;
-    } catch (_) {
-      return src;
-    }
-  }
+  /// The picker hands back a cache file Android may purge; copy it into app storage (encrypted at rest, see PhotoVault)
+  /// so evidence photos last, then drop the plain cache copy.
+  Future<String> _persistImage(String src, String id) => PhotoVault.instance.store(src, id, deleteSource: true);
 
   Widget _ticketCard(VaultEntry e) {
     final tj = e.data['ticket'];
@@ -373,146 +394,231 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   }
 
   Future<void> _disputeSheet(VaultEntry e, TicketFields? f) async {
-    var info = DisputeInfo.fromJson(e.data['dispute']);
-    var stage = info.stage;
-    var hearing = info.hearingWall;
-    final noteC = TextEditingController(text: info.note);
-    final saved = await showModalBottomSheet<bool>(
+    final before = DisputeInfo.fromJson(e.data['dispute']);
+    final result = await showModalBottomSheet<DisputeInfo>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Dispute status', style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<DisputeStage>(
-              value: stage,
-              decoration: const InputDecoration(labelText: 'Stage'),
-              items: [for (final st in DisputeStage.values) DropdownMenuItem(value: st, child: Text(st.label))],
-              onChanged: (v) => setS(() => stage = v ?? stage),
-            ),
-            if (stage == DisputeStage.hearingScheduled) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.event),
-                label: Text(hearing == null ? 'Pick hearing date' : 'Hearing: ${hearing!.month}/${hearing!.day}/${hearing!.year}'),
-                onPressed: () async {
-                  final now = DateTime.now();
-                  final d = await showDatePicker(context: ctx, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 730)), initialDate: hearing ?? now);
-                  if (d != null) setS(() => hearing = DateTime.utc(d.year, d.month, d.day));
-                },
-              ),
-            ],
-            const SizedBox(height: 10),
-            TextField(controller: noteC, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
-            const SizedBox(height: 14),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-          ]),
-        ),
-      ),
+      builder: (ctx) => _DisputeSheet(initial: before),
     );
-    if (saved != true) return;
-    info = DisputeInfo(stage: stage, hearingWall: stage == DisputeStage.hearingScheduled ? hearing : null, note: noteC.text.trim());
+    if (result == null) return;
+    final info = result;
     e.data['dispute'] = info.toJson();
     e.resolved = info.stage.closed;
     await c.db.putVault(e);
+    final key = f?.summonsNumber ?? e.id;
     if (info.stage == DisputeStage.hearingScheduled && info.hearingWall != null) {
-      await c.armHearingReminders(f?.summonsNumber ?? e.id, DateTime.utc(info.hearingWall!.year, info.hearingWall!.month, info.hearingWall!.day));
+      await c.armHearingReminders(key, DateTime.utc(info.hearingWall!.year, info.hearingWall!.month, info.hearingWall!.day));
+    } else if (before.stage == DisputeStage.hearingScheduled) {
+      await c.alarms.cancelForSession('hearing:$key'); // the hearing is no longer scheduled
     }
+    if (info.stage.closed) await c.cancelTicketReminders(key); // paid, won or lost: no more deadline reminders
     await _reload();
   }
 
   Future<void> _audit(VaultEntry e, TicketFields f) async {
-    var ticket = f;
-    final makeC = TextEditingController(text: ticket.make ?? '');
-    final bodyC = TextEditingController(text: ticket.bodyType ?? '');
-    final myMake = TextEditingController(text: '${e.data['userMake'] ?? ''}');
-    final myBody = TextEditingController(text: '${e.data['userBody'] ?? ''}');
+    final draft = _AuditDraft(make: f.make ?? '', body: f.bodyType ?? '', myMake: '${e.data['userMake'] ?? ''}', myBody: '${e.data['userBody'] ?? ''}');
+    final receipts = <ReceiptCoverage>[
+      for (final r in _of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}))
+        if (DateTime.tryParse('${r.data['expiresWall']}') != null)
+          ReceiptCoverage(
+            plate: r.data['plate'] as String?,
+            start: DateTime.tryParse('${r.data['startedWall']}'),
+            expires: DateTime.parse(r.data['expiresWall'] as String),
+            meterNumber: r.data['meterNumber'] as String?,
+          ),
+    ];
+    final supporting = DisputeExporter.supportingFor(f, _of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}));
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
-        final receipts = <ReceiptCoverage>[
-          for (final r in _of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}))
-            if (r.data['expiresWall'] != null)
-              ReceiptCoverage(
-                plate: r.data['plate'] as String?,
-                start: r.data['startedWall'] == null ? null : DateTime.parse(r.data['startedWall'] as String),
-                expires: DateTime.parse(r.data['expiresWall'] as String),
-                meterNumber: r.data['meterNumber'] as String?,
-              ),
-        ];
-        final audit = TicketDefectAuditor.audit(
-          ticket.copyWith(make: makeC.text, bodyType: bodyC.text),
-          AuditContext(
-            profile: c.profile,
-            overrides: c.overrides,
-            userMake: myMake.text,
-            userBodyType: myBody.text,
-            receiptCoverages: receipts,
-          ),
-        );
-        return Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: ListView(children: [
-            Text('7-point defect audit', style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(audit.recommendation),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: TextField(controller: myMake, decoration: const InputDecoration(labelText: 'Your vehicle make'), onChanged: (_) => setS(() {}))),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(controller: myBody, decoration: const InputDecoration(labelText: 'Your body type'), onChanged: (_) => setS(() {}))),
-            ]),
-            const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: TextField(controller: makeC, decoration: const InputDecoration(labelText: 'Make on summons'), onChanged: (_) => setS(() {}))),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(controller: bodyC, decoration: const InputDecoration(labelText: 'Body on summons'), onChanged: (_) => setS(() {}))),
-            ]),
-            const SizedBox(height: 12),
-            for (final d in audit.findings)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  switch (d.status) { DefectStatus.found => Icons.flag, DefectStatus.clear => Icons.check_circle_outline, DefectStatus.unknown => Icons.help_outline },
-                  color: switch (d.status) { DefectStatus.found => CurbColors.allowed, DefectStatus.clear => Colors.white38, DefectStatus.unknown => CurbColors.restricted },
-                ),
-                title: Text('${d.point}. ${d.title}'),
-                subtitle: Text('${d.detail}\n${d.citation}'),
-                isThreeLine: true,
-              ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Export dispute packet (PDF)'),
-              onPressed: () => DisputeExporter.sharePacket(
-                ticket: ticket.copyWith(make: makeC.text, bodyType: bodyC.text),
-                audit: audit,
-                supporting: _of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}),
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.task_alt),
-              label: Text(e.resolved ? 'Reopen' : 'Mark resolved (paid / dismissed)'),
-              onPressed: () async {
-                e.resolved = !e.resolved;
-                await c.db.putVault(e);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _reload();
-              },
-            ),
-          ]),
-        );
-      }),
+      builder: (ctx) => _AuditSheet(
+        ticket: f,
+        draft: draft,
+        context: AuditContext(profile: c.profile, overrides: c.overrides, receiptCoverages: receipts),
+        supporting: supporting,
+        resolved: e.resolved,
+        onToggleResolved: () async {
+          e.resolved = !e.resolved;
+          await c.db.putVault(e);
+          final key = f.summonsNumber ?? e.id;
+          if (e.resolved) {
+            await c.cancelTicketReminders(key);
+          } else if (f.issuedWall != null && f.issueDateRead) {
+            await c.armTicketReminders(key, f.issuedWall!);
+          }
+          if (ctx.mounted) Navigator.pop(ctx);
+          unawaited(_reload());
+        },
+      ),
     );
-    makeC.dispose();
-    bodyC.dispose();
-    myMake.dispose();
-    myBody.dispose();
+    // Remember the user's own make and body type for the next audit (they were typed every time before).
+    if (draft.myMake.trim() != '${e.data['userMake'] ?? ''}' || draft.myBody.trim() != '${e.data['userBody'] ?? ''}') {
+      e.data['userMake'] = draft.myMake.trim();
+      e.data['userBody'] = draft.myBody.trim();
+      await c.db.putVault(e);
+    }
+  }
+}
+
+/// The text the audit sheet edits; read back after the sheet closes.
+class _AuditDraft {
+  _AuditDraft({required this.make, required this.body, required this.myMake, required this.myBody});
+  String make, body, myMake, myBody;
+}
+
+/// Stage / hearing date / notes. Owns its text controller, so it is disposed with the sheet (not while the sheet animates out).
+class _DisputeSheet extends StatefulWidget {
+  const _DisputeSheet({required this.initial});
+  final DisputeInfo initial;
+  @override
+  State<_DisputeSheet> createState() => _DisputeSheetState();
+}
+
+class _DisputeSheetState extends State<_DisputeSheet> {
+  late DisputeStage _stage = widget.initial.stage;
+  late DateTime? _hearing = widget.initial.hearingWall;
+  late final TextEditingController _note = TextEditingController(text: widget.initial.note);
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext ctx) {
+    return SingleChildScrollView(
+      padding: EdgeInsetsDirectional.fromSTEB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Dispute status', style: Theme.of(ctx).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<DisputeStage>(
+          isExpanded: true,
+          value: _stage,
+          decoration: const InputDecoration(labelText: 'Stage'),
+          items: [for (final st in DisputeStage.values) DropdownMenuItem(value: st, child: Text(st.label))],
+          onChanged: (v) => setState(() => _stage = v ?? _stage),
+        ),
+        if (_stage == DisputeStage.hearingScheduled) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.event),
+            label: Text(_hearing == null ? 'Pick hearing date' : 'Hearing: ${_hearing!.month}/${_hearing!.day}/${_hearing!.year}'),
+            onPressed: () async {
+              final now = DateTime.now();
+              final d = await showDatePicker(context: ctx, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 730)), initialDate: _hearing != null && _hearing!.isAfter(now) ? _hearing! : now);
+              if (d != null && mounted) setState(() => _hearing = DateTime.utc(d.year, d.month, d.day));
+            },
+          ),
+        ],
+        const SizedBox(height: 10),
+        TextField(controller: _note, decoration: const InputDecoration(labelText: 'Notes (optional)'), maxLines: 2),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, DisputeInfo(stage: _stage, hearingWall: _stage == DisputeStage.hearingScheduled ? _hearing : null, note: _note.text.trim())),
+          child: const Text('Save'),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The 7-point checklist sheet. Owns the four text controllers.
+class _AuditSheet extends StatefulWidget {
+  const _AuditSheet({required this.ticket, required this.draft, required this.context, required this.supporting, required this.resolved, required this.onToggleResolved});
+  final TicketFields ticket;
+  final _AuditDraft draft;
+  final AuditContext context;
+  final List<VaultEntry> supporting;
+  final bool resolved;
+  final Future<void> Function() onToggleResolved;
+  @override
+  State<_AuditSheet> createState() => _AuditSheetState();
+}
+
+class _AuditSheetState extends State<_AuditSheet> {
+  late final _myMake = TextEditingController(text: widget.draft.myMake);
+  late final _myBody = TextEditingController(text: widget.draft.myBody);
+  late final _make = TextEditingController(text: widget.draft.make);
+  late final _body = TextEditingController(text: widget.draft.body);
+
+  @override
+  void dispose() {
+    _myMake.dispose();
+    _myBody.dispose();
+    _make.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    widget.draft
+      ..myMake = _myMake.text
+      ..myBody = _myBody.text
+      ..make = _make.text
+      ..body = _body.text;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext ctx) {
+    final ticket = widget.ticket.copyWith(make: _make.text, bodyType: _body.text);
+    final base = widget.context;
+    final audit = TicketDefectAuditor.audit(
+      ticket,
+      AuditContext(profile: base.profile, overrides: base.overrides, userMake: _myMake.text, userBodyType: _myBody.text, receiptCoverages: base.receiptCoverages),
+    );
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+      child: ListView(children: [
+        Semantics(header: true, child: Text('7-point checklist', style: Theme.of(ctx).textTheme.titleLarge)),
+        const SizedBox(height: 4),
+        Text(audit.recommendation),
+        const SizedBox(height: 4),
+        Text(AuditResult.disclaimer, style: Theme.of(ctx).textTheme.bodySmall),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _field(ctx, _myMake, 'Your vehicle make'),
+          _field(ctx, _myBody, 'Your body type'),
+          _field(ctx, _make, 'Make on summons'),
+          _field(ctx, _body, 'Body on summons'),
+        ]),
+        const SizedBox(height: 12),
+        for (final d in audit.findings)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              switch (d.status) { DefectStatus.found => Icons.flag, DefectStatus.clear => Icons.check_circle_outline, DefectStatus.unknown => Icons.help_outline },
+              color: switch (d.status) { DefectStatus.found => CurbColors.allowed, DefectStatus.clear => Theme.of(ctx).colorScheme.onSurfaceVariant, DefectStatus.unknown => CurbColors.restricted },
+              semanticLabel: switch (d.status) { DefectStatus.found => 'Flagged', DefectStatus.clear => 'No issue', DefectStatus.unknown => 'Unknown' },
+            ),
+            title: Text('${d.point}. ${d.title}'),
+            subtitle: Text('${d.detail}\n${d.citation}'),
+            isThreeLine: true,
+          ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          icon: const Icon(Icons.picture_as_pdf),
+          label: const Text('Export dispute packet (PDF)'),
+          onPressed: () => DisputeExporter.sharePacket(ticket: ticket, audit: audit, supporting: widget.supporting),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.task_alt),
+          label: Text(widget.resolved ? 'Reopen' : 'Mark resolved (paid / dismissed)'),
+          onPressed: widget.onToggleResolved,
+        ),
+      ]),
+    );
+  }
+
+  Widget _field(BuildContext ctx, TextEditingController c, String label) {
+    final w = (MediaQuery.of(ctx).size.width - 40 - 8) / 2;
+    return SizedBox(
+      width: w < 140 ? double.infinity : w,
+      child: TextField(controller: c, decoration: InputDecoration(labelText: label), onChanged: (_) => _changed()),
+    );
   }
 }
