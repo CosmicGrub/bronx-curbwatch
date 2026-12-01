@@ -22,8 +22,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.7.0';
-const String kAppBuildNumber = '7';
+const String kAppVersionName = '0.8.0';
+const String kAppBuildNumber = '8';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -202,6 +202,9 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         (_) => choice<MapDensity>('Map detail', 'Minimal draws fewer, smaller curb dots; Detailed draws larger ones.', [for (final m in MapDensity.values) (m, m.label)], env.v.mapDensity, d.mapDensity,
             (s, x) => s.copyWith(mapDensity: x)),
         ['density', 'dots', 'clutter']),
+    e('map.kerb', SettingsSection.map, 'Kerb lines (beta)', 'Draws a coloured line along each block\'s kerb, plus a pulsing ring on your parked car. Dots stay as the tap targets. Never changes a verdict.',
+        (_) => sw('Kerb lines (beta)', 'Draws a coloured line along each block\'s kerb, plus a pulsing ring on your parked car. Off by default until checked on more phones. Never changes a verdict.', env.v.kerbLines, d.kerbLines, (s, x) => s.copyWith(kerbLines: x)),
+        ['kerb', 'curb', 'line', 'lines', 'pulse', 'map experience', 'beta']),
     e('map.language', SettingsSection.map, CurbL10n.t.languageTitle, CurbL10n.t.languageDescription, (_) => LanguagePicker(controller: c),
         ['language', 'idioma', 'english', 'spanish', 'translation', 'translate']),
     e('map.units', SettingsSection.map, 'Units', 'How curb lengths and distances are shown. Only the display changes, never the rules.',
@@ -217,8 +220,8 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         ['compact', 'comfortable', 'rows', 'spacing']),
 
     // ---------------- Accessibility ----------------
-    e('a11y.theme', SettingsSection.accessibility, 'Theme', 'Dark is the original look. "Match phone" follows your phone setting.',
-        (_) => choice<AppThemeMode>('Theme', 'Dark is the original look. "Match phone" follows your phone setting.', [for (final t in AppThemeMode.values) (t, t.label)], env.v.themeMode, d.themeMode,
+    e('a11y.theme', SettingsSection.accessibility, 'Theme', 'Dark is the original look. "Day and night" is light by day and dark from sunset to sunrise (also switches the map). "Match phone" follows your phone setting.',
+        (_) => choice<AppThemeMode>('Theme', 'Dark is the original look. "Day and night" is light by day and dark from sunset to sunrise (also switches the map). "Match phone" follows your phone setting.', [for (final t in AppThemeMode.values) (t, t.label)], env.v.themeMode, d.themeMode,
             (s, x) => s.copyWith(themeMode: x)),
         ['dark', 'light', 'night']),
     e('a11y.contrast', SettingsSection.accessibility, 'High contrast', 'Stronger text colours, black or white surfaces and visible outlines.',

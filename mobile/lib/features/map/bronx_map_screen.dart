@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../core/settings/app_settings.dart';
+import '../../core/settings/appearance.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../core/engine/rule_evaluator.dart';
@@ -24,6 +26,10 @@ import 'curb_inspector_sheet.dart';
 import 'discovery_panel.dart';
 import 'likelihood_widgets.dart';
 import 'map_overlay_layout.dart';
+import 'experience/kerb_layers.dart';
+import 'experience/kerb_renderer.dart';
+import 'experience/map_basemap.dart';
+import 'experience/map_camera_presets.dart';
 import 'nearby_list_sheet.dart';
 import '../../core/l10n/curb_l10n.dart';
 import '../../core/release/whats_new_store.dart';
@@ -39,10 +45,13 @@ class BronxMapScreen extends StatefulWidget {
 }
 
 class _BronxMapScreenState extends State<BronxMapScreen> {
-  static const _style = 'https://tiles.openfreemap.org/styles/liberty';
+  /// Day basemap by day, the dark basemap at night (follows the app palette, so Day and night mode switches the map too).
+  String get _style => MapBasemap.styleFor(CurbColors.palette.brightness);
   SessionController get c => widget.controller;
 
   MapLibreMapController? _map;
+  KerbRenderer? _kerb; // kerb lines + car halo (beta setting); rebuilt on every style load because a new style drops runtime layers
+  MapViewMode _view = MapViewMode.flat;
   final _whatsNewStore = WhatsNewStore();
   final Map<String, CurbEval> _bySegment = {};
   final Map<String, String> _circleToSegment = {};
@@ -63,6 +72,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     c.addListener(_onChanged);
     _mapSig = _settingsMapSig();
     c.settings.addListener(_onSettingsForMap); // density, extra layers and palette redraw live
+    AppearanceNotifier.instance.addListener(_onAppearance); // sunset/sunrise flips the palette without a settings change
     _disc.addListener(_redraw);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!c.profileLocked && mounted) await showProfileLockSheet(context, c);
@@ -77,17 +87,28 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   void dispose() {
     c.removeListener(_onChanged);
     c.settings.removeListener(_onSettingsForMap);
+    AppearanceNotifier.instance.removeListener(_onAppearance);
     _disc.removeListener(_redraw);
     _redrawRunner.dispose();
     _disc.dispose();
+    _kerb?.stopPulse();
     _debounce?.cancel();
     super.dispose();
+  }
+
+  /// Style URL the map was last given. `_styleReady` goes false only when this really changes, because only a changed
+  /// style URL makes the map fire `onStyleLoadedCallback` again (a stale flag would silence every later redraw).
+  String? _givenStyle;
+
+  /// Day and night: the palette flipped (sunset, sunrise, or the setting); rebuild so the basemap follows.
+  void _onAppearance() {
+    if (mounted) setState(() {});
   }
 
   String _mapSig = '';
   String _settingsMapSig() {
     final v = c.settings.value;
-    return '${v.mapDensity.name}|${v.layerClosures}|${v.layerMeters}|${v.layerGarages}|${v.colorBlindSafe}|${v.highContrast}|${v.themeMode.name}';
+    return '${v.mapDensity.name}|${v.layerClosures}|${v.layerMeters}|${v.layerGarages}|${v.kerbLines}|${v.colorBlindSafe}|${v.highContrast}|${v.themeMode.name}';
   }
 
   /// Only the settings that change what is drawn trigger a redraw (a text-size or voice-speed slider must not
@@ -153,6 +174,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     for (var i = 0; i < circles.length && i < items.length; i++) {
       _circleToSegment[circles[i].id] = items[i].segment.segmentId;
     }
+    await _drawKerbs(items);
     for (final x in await _extras.load(c.settings.value, c.viewCenter.lat, c.viewCenter.lng, wallNow: NycClock.nowWall())) {
       await m.addCircle(CircleOptions(
         geometry: LatLng(x.lat, x.lng),
@@ -187,8 +209,62 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     }
   }
 
+  /// Kerb lines (beta setting): coloured line per block plus a pulsing halo on the parked car. The dots stay as the tap
+  /// targets and the tested fallback; any failure here is logged inside [KerbRenderer] and the dot map is unaffected.
+  Future<void> _drawKerbs(List<CurbEval> items) async {
+    final k = _kerb;
+    if (k == null) return;
+    if (!c.settings.value.kerbLines) {
+      await k.remove();
+      return;
+    }
+    final inputs = [
+      for (final e in items)
+        KerbInput(
+          segmentId: e.segment.segmentId,
+          lat: e.segment.lat,
+          lng: e.segment.lng,
+          axisDeg: e.segment.axisDeg,
+          lengthFt: e.segment.lengthFt,
+          colorHex: CurbColors.hexForVerdict(e.verdict.verdict),
+        ),
+    ];
+    final s = c.session;
+    final reduce = c.settings.value.reduceMotion || MediaQuery.maybeDisableAnimationsOf(context) == true; // read before any await
+    await k.update(inputs, carLat: s?.lat, carLng: s?.lng);
+    if (mounted) k.pulseBurst(reduceMotion: reduce);
+  }
+
+  /// Day and night button: Day and night (auto) -> Light -> Dark -> Day and night. "Match phone" stays reachable in Settings.
+  void _cycleTheme() {
+    final next = switch (c.settings.value.themeMode) {
+      AppThemeMode.auto => AppThemeMode.light,
+      AppThemeMode.light => AppThemeMode.dark,
+      AppThemeMode.dark || AppThemeMode.system => AppThemeMode.auto,
+    };
+    unawaited(c.settings.update((v) => v.copyWith(themeMode: next)));
+  }
+
+  /// Flat -> Tilt -> Drive -> Flat. Tilt only changes the camera pitch of the same tiles; nothing about verdicts changes.
+  Future<void> _cycleView() async {
+    final m = _map;
+    if (m == null) return;
+    final next = MapCameraPresets.next(_view);
+    final p = MapCameraPresets.of(next);
+    final pos = m.cameraPosition;
+    final u = CameraUpdate.newCameraPosition(CameraPosition(target: pos?.target ?? const LatLng(40.8448, -73.8648), zoom: p.zoom, tilt: p.pitch, bearing: p.headingUp ? (pos?.bearing ?? 0) : 0));
+    final reduce = c.settings.value.reduceMotion || MediaQuery.maybeDisableAnimationsOf(context) == true;
+    if (MapCameraPresets.durationMs(p, reduceMotion: reduce) == 0) {
+      await m.moveCamera(u);
+    } else {
+      await m.animateCamera(u, duration: Duration(milliseconds: p.animationMs));
+    }
+    if (mounted) setState(() => _view = next);
+  }
+
   void _onMapCreated(MapLibreMapController ctl) {
     _map = ctl;
+    _kerb = KerbRenderer(ctl, dark: CurbColors.palette.brightness == Brightness.dark);
     ctl.onCircleTapped.add((circle) {
       final id = _circleToSegment[circle.id];
       final e = id == null ? null : _bySegment[id];
@@ -198,6 +274,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
 
   void _onCameraIdle() {
     _debounce?.cancel();
+    _kerb?.pulseBurst(reduceMotion: c.settings.value.reduceMotion || MediaQuery.maybeDisableAnimationsOf(context) == true);
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       final pos = _map?.cameraPosition;
       if (pos == null) return;
@@ -233,14 +310,20 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final style = _style;
+    if (_givenStyle != null && _givenStyle != style) _styleReady = false; // a new style is loading
+    _givenStyle = style;
     return Scaffold(
       body: Stack(children: [
         MapLibreMap(
-          styleString: _style,
+          styleString: style,
           initialCameraPosition: const CameraPosition(target: LatLng(40.8448, -73.8648), zoom: 15.5),
           onMapCreated: _onMapCreated,
           onStyleLoadedCallback: () {
             _styleReady = true;
+            final ctl = _map;
+            _kerb?.stopPulse();
+            if (ctl != null) _kerb = KerbRenderer(ctl, dark: CurbColors.palette.brightness == Brightness.dark); // a (re)loaded style has none of our runtime layers
             _redraw();
           },
           onCameraIdle: _onCameraIdle,
@@ -271,6 +354,10 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
             _MiniFab(icon: Icons.directions_subway, tooltip: CurbL10n.t.hudTooltipTransit, active: c.transitOnly, onTap: () => c.setTransitOnly(!c.transitOnly)),
             const SizedBox(height: 8),
             _MiniFab(icon: Icons.my_location, tooltip: CurbL10n.t.hudTooltipLocate, onTap: _locate),
+            const SizedBox(height: 8),
+            _MiniFab(icon: switch (c.settings.value.themeMode) { AppThemeMode.auto => Icons.brightness_auto, AppThemeMode.light => Icons.light_mode, AppThemeMode.dark => Icons.dark_mode, AppThemeMode.system => Icons.brightness_medium }, tooltip: 'Theme: ${c.settings.value.themeMode.label}. Tap to change.', onTap: _cycleTheme),
+            const SizedBox(height: 8),
+            _MiniFab(icon: _view == MapViewMode.flat ? Icons.map_outlined : Icons.threed_rotation, tooltip: 'Map view: ${_view.name}. Tap to change.', active: _view != MapViewMode.flat, onTap: _cycleView),
             const SizedBox(height: 8),
             // Curb dots on the map are not reachable with TalkBack; this list is the accessible way to pick a curb.
             _MiniFab(icon: Icons.list_alt, tooltip: CurbL10n.t.hudTooltipNearbyList, onTap: () => showNearbyCurbsSheet(context, c)),

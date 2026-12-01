@@ -29,6 +29,8 @@ import '../ocr/receipt_ocr_service.dart';
 import '../storage/device_profile_repository.dart';
 import '../storage/local_curb_db.dart';
 import '../sync/curbwatch_api.dart';
+import '../sync/freshness_guard.dart';
+import '../sync/manifest_signature.dart';
 import '../sync/nyc_open_data.dart';
 import 'arrival_plan.dart';
 import 'closures_service.dart';
@@ -149,8 +151,8 @@ class SessionController extends ChangeNotifier {
     final now = settings.value;
     final changed = now.changedFrom(_appliedSettings);
     _appliedSettings = now;
+    applyGlobalSettings(now); // palette first, so listeners notified below read the new brightness
     (appearanceTarget ?? AppearanceNotifier.instance).value = now;
-    applyGlobalSettings(now);
     voice.rate = now.speechRate;
     if (changed.contains('defaultArrivalMin')) arrival.setOffset(now.defaultArrivalMin);
     if (changed.contains('vehicleLengthOverrideFt')) unawaited(refreshNearby());
@@ -340,8 +342,8 @@ class SessionController extends ChangeNotifier {
   // ----------------------------------------------------------------------------------------------
 
   Future<void> _loadCachedOverrides() async {
-    final cached = OverrideState.tryDecode(await db.getSetting('overrides_json'), NycClock.nowWall());
-    if (cached != null && DateTime.now().toUtc().difference(cached.fetchedAt) < const Duration(hours: 12)) {
+    final cached = OverrideState.tryDecodeCached(await db.getSetting('overrides_json'), NycClock.nowWall(), DateTime.now().toUtc());
+    if (cached != null) {
       overrides = cached;
       _notify();
     }
@@ -355,7 +357,11 @@ class SessionController extends ChangeNotifier {
       statusMessage = overrides.fromServer ? 'Live overrides updated' : statusMessage;
     } catch (e, st) {
       CrashLog.recordError('overrides refresh', e, st);
-      statusMessage = 'Offline: using statutory holiday calendar';
+      // A document that failed verification is not "offline": say so, and really drop back to the statutory calendar
+      // (no earlier live overrides are kept, since the failure may mean someone is feeding the phone old or forged ones).
+      final rejected = e is ManifestSignatureException || e is FreshnessException;
+      if (rejected) overrides = OverrideState.offlineFallback(NycClock.nowWall());
+      statusMessage = rejected ? 'Live overrides could not be verified: using statutory holiday calendar' : 'Offline: using statutory holiday calendar';
     }
     await refreshNearby(notify: false);
     _notify();

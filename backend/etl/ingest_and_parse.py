@@ -158,7 +158,8 @@ CREATE TABLE curb_segments(
   ace_routes TEXT,
   flood_prone INTEGER NOT NULL DEFAULT 0,
   feeder_m REAL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  axis_deg REAL
 );
 CREATE INDEX idx_seg_latlng ON curb_segments(lat, lng);
 CREATE INDEX idx_seg_street ON curb_segments(boro_code, street);
@@ -455,6 +456,24 @@ def bearing_deg(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return (math.degrees(math.atan2(y, x)) + 360) % 360
 
 
+MIN_AXIS_SPAN_FT = 60.0  # below this, two sign positions say more about GPS noise than about the street direction
+
+
+def street_axis_deg(points: list[tuple[float, float]]) -> Optional[float]:
+    """Direction of the street (0..180, 0 = north, clockwise, no travel sense) from the two sign positions that are
+    furthest apart on one block face. None when the signs span less than MIN_AXIS_SPAN_FT: a guess is not stored.
+    This is NOT `bearing_deg` in the pack, which is the bearing from a curb to the opposite curb (across the street)."""
+    best, pair = 0.0, None
+    for i, a in enumerate(points):
+        for b in points[i + 1:]:
+            d = haversine_m(a[0], a[1], b[0], b[1]) * FT_PER_M
+            if d > best:
+                best, pair = d, (a, b)
+    if pair is None or best < MIN_AXIS_SPAN_FT:
+        return None
+    return round(bearing_deg(pair[0][0], pair[0][1], pair[1][0], pair[1][1]) % 180.0, 1)
+
+
 def point_in_polygon(lat: float, lng: float, poly: list[tuple[float, float]]) -> bool:
     inside = False
     n = len(poly)
@@ -699,6 +718,7 @@ class PackBuilder:
             seg_rows[sid] = {
                 "segment_id": sid, "street": street, "from": frm, "to": to, "side": side,
                 "lat": lat, "lng": lng, "length": max(80.0, length), "rows": rows,
+                "axis": street_axis_deg([(r.lat, r.lng) for r in rows]),
             }
 
         for sid, s in seg_rows.items():
@@ -768,10 +788,10 @@ class PackBuilder:
             ace = [rt for rt, pats in ACE_CORRIDORS.items() if any(re.search(p, s["street"]) for p in pats)]
             usable = max(0.0, s["length"] - 2 * HYDRANT_CLEARANCE_FT * hydrant_hits.get(sid, 0))
             con.execute(
-                "INSERT INTO curb_segments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO curb_segments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (sid, self.boro, s["street"], s["from"], s["to"], s["side"], _SIDE_NAMES.get(s["side"], s["side"]),
                  s["opposite"], s["lat"], s["lng"], s["bearing"], round(s["length"], 1), round(usable, 1),
-                 zone, is_pkwy, ",".join(ace) or None, 0, feeder_m(s["lat"], s["lng"]), ts),
+                 zone, is_pkwy, ",".join(ace) or None, 0, feeder_m(s["lat"], s["lng"]), ts, s["axis"]),
             )
             seen: set[str] = set()
             for r, p in rules:
@@ -870,7 +890,17 @@ def _iso(v: Any) -> Optional[str]:
     return None
 
 
-def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int]) -> dict[str, Any]:
+def load_garages_from_pack(path: Path) -> list[dict[str, Any]]:
+    """Garage rows of an existing pack, for `--reuse-garages-from` when the upstream dataset is down. Explicit opt-in only."""
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        cols = ("garage_id", "name", "address", "lat", "lng", "max_height_ft", "suv_surcharge", "capacity")
+        return [dict(zip(cols, r)) for r in con.execute("SELECT " + ",".join(cols) + " FROM garages")]
+    finally:
+        con.close()
+
+
+def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int], reuse_garages_from: Optional[Path] = None) -> dict[str, Any]:
     from pyproj import Transformer
 
     tf = Transformer.from_crs(2263, 4326, always_xy=True)
@@ -973,9 +1003,20 @@ def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int]) -> dict[str, 
 
     # Garages (DCWP)
     garages: list[dict[str, Any]] = []
-    for i, r in enumerate(cap(fetcher.fetch(
+    try:
+        garage_rows = list(cap(fetcher.fetch(
             f"{SOCRATA_BASE}/{DATASETS['garages']}.json",
-            "business_category = 'Garage & Parking Lot' AND license_status = 'Active' AND address_borough = '" + {'B':'Bronx','M':'Manhattan','Q':'Queens','K':'Brooklyn','R':'Staten Island'}[boro] + "'"))):
+            "business_category = 'Garage & Parking Lot' AND license_status = 'Active' AND address_borough = '" + {'B':'Bronx','M':'Manhattan','Q':'Queens','K':'Brooklyn','R':'Staten Island'}[boro] + "'")))
+    except TruncatedFetchError:
+        raise  # a prefix of the dataset is wrong data, never reused around
+    except RuntimeError as e:
+        if reuse_garages_from is None:
+            raise
+        garages = load_garages_from_pack(reuse_garages_from)
+        skipped["garages_reused_from_old_pack"] = len(garages)
+        log(f"WARNING garages dataset unavailable ({e}); REUSING {len(garages)} garages from {reuse_garages_from} (explicit --reuse-garages-from)")
+        garage_rows = []
+    for i, r in enumerate(garage_rows):
         ll = row_latlng(r, tf)
         if not ll or not in_bbox(ll[0], ll[1], bbox):
             skipped["garages"] += 1
@@ -1106,6 +1147,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     ap.add_argument("--limit", type=int, default=None, help="cap rows per dataset (smoke tests)")
     ap.add_argument("--overlays-json", type=Path, default=None, help="extra overlay polygons to merge")
     ap.add_argument("--manifest", action="store_true", help="regenerate packs manifest.json after build")
+    ap.add_argument("--reuse-garages-from", type=Path, default=None, help="if the garages dataset is down, copy the garage rows from this existing pack (explicit opt-in; logged as a warning)")
     args = ap.parse_args(list(argv) if argv is not None else None)
 
     out_dir = Path(args.out)
@@ -1113,7 +1155,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         data, source = fixture_data(args.borough), "fixture-synthetic"
     else:
         fetcher = Fetcher(os.environ.get("SOCRATA_APP_TOKEN"))
-        data, source = ingest_live(args.borough, fetcher, args.limit), "nyc-open-data"
+        data, source = ingest_live(args.borough, fetcher, args.limit, args.reuse_garages_from), "nyc-open-data"
         print(f"[etl] skipped rows (no geometry / unusable): {data['skipped']}", file=sys.stderr)
         if not data["signs"]:
             print("[etl] ERROR: zero usable sign rows. Check dataset IDs / column names in the schema notes.",

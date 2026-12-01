@@ -1,0 +1,60 @@
+# Bronx CurbWatch: Privacy Policy
+
+**DRAFT for owner review. Not legal advice.** Facts below were read from the app's code on 2026-12-01 (v0.8.0). Before publishing
+at a public URL (Google Play requires one), replace the bracketed items, have it read against the build you ship, and
+re-check it every time a permission, host or data flow changes (the repo's audit gate lists the hosts the app may contact).
+
+Effective date: [date of first Play release]. Contact: [your support email]. Operator: [your name or entity].
+
+## Short version
+- No account, no ads, no analytics, no tracking SDK, and we do not sell or share personal data.
+- Your licence plate, photos, tickets, parking history and settings stay **on your phone**.
+- Your plate is sent to **NYC Open Data** (data.cityofnewyork.us), the City's public site, only when you ask for a ticket
+  lookup or turn on the ticket watch, because that is how an open-violation lookup works.
+- Your phone's location is used on the phone to judge a curb. Coordinates are sent only in the cases listed in the table
+  (map tiles, address search, and the parking-garage links you tap). Nothing is sent to a CurbWatch server unless the build
+  you installed has one configured.
+
+## What stays on your phone
+Vehicle profile and plate, parking sessions and locations, the vault (ticket photos, paper-sign photos, receipts), alarms,
+settings, a diagnostic log (technical errors only; plates and coordinates are removed before they are written), and the
+language and "What's new" state. Photos are encrypted on the phone when secure storage is available; the Privacy screen
+tells you which applies. **Settings > Privacy** lets you export a copy or delete everything at any time.
+
+## What the app sends, to whom, and why
+| To | What | When |
+|---|---|---|
+| OpenFreeMap (tiles.openfreemap.org) | Map tile requests: the tile coordinates being viewed and your IP address (inherent to any web request) | Whenever the map is shown |
+| NYC Open Data (data.cityofnewyork.us) | Your plate and state, to read the City's open-violation records. Your 311 service-request number, if you look one up. Public datasets (street work, meters) with no personal data | When you look up tickets, enable the ticket watch, check a 311 request, or turn on extra layers |
+| NYC Planning Labs Geosearch (geosearch.planninglabs.nyc) | The destination text you type in search | When you search for an address or place |
+| SpotHero / ParkWhiz (their websites) | A link that contains the latitude and longitude of the place you are looking at; you leave the app when you tap it | Only when you tap a reservation link |
+| CurbWatch server [your hosted address; omit this row if the build has no server] | Requests for the data pack and live overrides (the server sees your IP address for rate limiting). When you inspect a curb the app asks for that segment's recent reports and departure counts, so the server learns which segment id you looked at. When a parking session ends the app sends a departure ping: an opaque curb-segment id, nothing else. Wrong-verdict report, only when you send one: a segment id, a fixed category and a random install id, no free text | Update checks; each curb inspection; each time a session ends; when you report |
+
+The app does not send your photos, tickets or any free text you write to a CurbWatch server. **Builds without a configured
+server make none of the CurbWatch-server requests above.** [Owner: the departure ping is currently sent whenever a parking
+session ends and is not behind a setting. Either add an opt-in switch before the first release that has a server, or keep
+this row as written.]
+
+## Permissions, and what each is for
+Location (find and judge the curb you are on; background location only for the opt-in "Park here?" and return-to-car
+features); activity recognition (opt-in detection that you stopped driving); Bluetooth (opt-in car-stereo disconnect as a
+parking cue); Wi-Fi state, change Wi-Fi state and nearby Wi-Fi devices (opt-in parking cue when your car's Wi-Fi
+disappears); camera (photograph a ticket or sign, kept in your vault); notifications and exact alarms (move-your-car and
+meter reminders); vibrate (alert feel); wake lock (so a reminder or background check can finish); boot-completed (re-arm
+alarms after a restart); internet and network state (the requests above); Android Auto map templates (show the verdict in
+the car). Each location, activity, Bluetooth, Wi-Fi and camera permission can be refused; the app tells you what stops
+working.
+
+## Children
+The app is not directed at children under 13 and does not knowingly collect their data.
+
+## Retention and your choices
+Everything on the phone stays until you delete it (Settings > Privacy > Delete all my data) or uninstall. If a server is configured, it keeps
+departure pings and reports only as anonymous counts and for a limited time (reports expire after 14 days; operator-set
+row limits apply). You can turn off the optional detection features in Settings.
+
+## Accuracy notice
+Verdicts are an aid based on public sign data and rules and can be wrong or out of date. Always read the posted sign.
+
+## Changes
+We will update this page and the date above when practice changes, and explain material changes in the app's "What's new".

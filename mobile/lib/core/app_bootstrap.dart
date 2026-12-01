@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
@@ -8,6 +10,7 @@ import 'l10n/framework_delegates.dart';
 import 'settings/app_settings.dart';
 import 'settings/appearance.dart';
 import 'theme/app_theme.dart';
+import 'theme/sun.dart';
 
 /// Shared start-up pieces for the phone app (`main.dart`) and the browser preview (`main_web.dart`).
 ///
@@ -16,12 +19,15 @@ import 'theme/app_theme.dart';
 
 /// The single MaterialApp configuration: English (US) by default, translations behind the Language setting, dark theme, no debug banner.
 class CurbWatchMaterialApp extends StatefulWidget {
-  const CurbWatchMaterialApp({super.key, required this.title, required this.home, this.appearance});
+  const CurbWatchMaterialApp({super.key, required this.title, required this.home, this.appearance, this.clock});
   final String title;
   final Widget home;
 
   /// Live appearance settings (theme, contrast, text size...). Defaults to the app-wide notifier.
   final AppearanceNotifier? appearance;
+
+  /// Clock for the sunset-to-sunrise mode (tests inject one). Defaults to the real time.
+  final DateTime Function()? clock;
 
   @override
   State<CurbWatchMaterialApp> createState() => _CurbWatchMaterialAppState();
@@ -30,6 +36,8 @@ class CurbWatchMaterialApp extends StatefulWidget {
 class _CurbWatchMaterialAppState extends State<CurbWatchMaterialApp> with WidgetsBindingObserver {
   AppearanceNotifier get _a => widget.appearance ?? AppearanceNotifier.instance;
   String _sig = '';
+  Timer? _sunTimer;
+  DateTime _now() => (widget.clock ?? DateTime.now)();
 
   @override
   void initState() {
@@ -40,6 +48,7 @@ class _CurbWatchMaterialAppState extends State<CurbWatchMaterialApp> with Widget
 
   @override
   void dispose() {
+    _sunTimer?.cancel();
     _a.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -47,6 +56,27 @@ class _CurbWatchMaterialAppState extends State<CurbWatchMaterialApp> with Widget
 
   @override
   void didChangePlatformBrightness() => _changed();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _changed(); // timers do not run in the background: re-evaluate day/night on return
+  }
+
+  /// In Day and night mode, rebuild and tell listeners (the map) at the next sunrise or sunset; otherwise no timer at all.
+  void _scheduleSun(AppSettings s) {
+    _sunTimer?.cancel();
+    _sunTimer = null;
+    if (s.themeMode != AppThemeMode.auto) return;
+    final next = SunClock.nextChange(_now().toUtc());
+    final wait = next == null ? const Duration(hours: 1) : next.difference(_now().toUtc()) + const Duration(seconds: 5);
+    _sunTimer = Timer(wait.isNegative ? const Duration(minutes: 1) : (wait > const Duration(hours: 6) ? const Duration(hours: 6) : wait), () {
+      if (!mounted) return;
+      // Set the palette BEFORE telling listeners, so the map sees the new brightness when it is notified.
+      CurbColors.palette = paletteFor(_a.value, WidgetsBinding.instance.platformDispatcher.platformBrightness, now: _now());
+      _a.notifyAppearanceChanged();
+      setState(() {});
+    });
+  }
 
   void _changed() {
     if (mounted) setState(() {});
@@ -66,9 +96,10 @@ class _CurbWatchMaterialAppState extends State<CurbWatchMaterialApp> with Widget
   @override
   Widget build(BuildContext context) {
     final s = _a.value;
-    final palette = paletteFor(s, WidgetsBinding.instance.platformDispatcher.platformBrightness);
+    final palette = paletteFor(s, WidgetsBinding.instance.platformDispatcher.platformBrightness, now: _now());
     CurbColors.palette = palette;
-    applyGlobalSettings(s);
+    applyGlobalSettings(s, now: _now());
+    _scheduleSun(s);
     final sig = '${palette.signature}|${s.listDensity.name}|${s.units.name}|${s.timeFormat.name}|${CurbL10n.current.tag}';
     if (sig != _sig) {
       final first = _sig.isEmpty;

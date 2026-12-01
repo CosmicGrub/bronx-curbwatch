@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/curb_l10n.dart';
 import '../theme/app_theme.dart';
+import '../theme/sun.dart';
 import 'app_settings.dart';
 import 'display_format.dart';
 
@@ -14,11 +15,15 @@ class AppearanceNotifier extends ValueNotifier<AppSettings> {
 
   /// The app-wide instance used by the real app; tests create their own.
   static final AppearanceNotifier instance = AppearanceNotifier();
+
+  /// Day and night flipped with no settings change: tell listeners (the app and the map) to re-read the palette.
+  void notifyAppearanceChanged() => notifyListeners();
 }
 
-/// Resolves the palette for [s] on a phone that is currently [platformBrightness].
-CurbPalette paletteFor(AppSettings s, Brightness platformBrightness) {
+/// Resolves the palette for [s] on a phone that is currently [platformBrightness]. [now] only matters for the sunset-to-sunrise mode.
+CurbPalette paletteFor(AppSettings s, Brightness platformBrightness, {DateTime? now}) {
   final b = switch (s.themeMode) {
+    AppThemeMode.auto => SunClock.isNight((now ?? DateTime.now()).toUtc()) ? Brightness.dark : Brightness.light,
     AppThemeMode.system => platformBrightness,
     AppThemeMode.light => Brightness.light,
     AppThemeMode.dark => Brightness.dark,
@@ -38,10 +43,10 @@ MediaQueryData applyAccessibility(MediaQueryData m, AppSettings s) => m.copyWith
     );
 
 /// Pushes every non-widget side effect of a settings change (formatters, haptics).
-void applyGlobalSettings(AppSettings s) {
+void applyGlobalSettings(AppSettings s, {DateTime? now}) {
   // Set the palette HERE too (not only when MaterialApp rebuilds next frame) so a map redraw triggered by the same
   // settings change never paints with the previous palette.
-  CurbColors.palette = paletteFor(s, PlatformDispatcher.instance.platformBrightness);
+  CurbColors.palette = paletteFor(s, PlatformDispatcher.instance.platformBrightness, now: now);
   DisplayFormat.configure(s);
   CurbL10n.configure(s.langOverride);
   AppHaptics.configure(s);

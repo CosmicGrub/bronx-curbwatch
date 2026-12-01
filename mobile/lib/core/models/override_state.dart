@@ -174,6 +174,30 @@ class OverrideState {
     return true;
   }
 
+  /// Rebuilds the cached overrides document. Safe against reuse: a document that does not describe TODAY (NYC date) is
+  /// dropped, because `fromServerJson` pins the document's ASP status to the current date and would otherwise turn a
+  /// holiday cached last week into "ASP suspended today". A same-day document whose `valid_until` has passed keeps its
+  /// ASP calendar (it cannot change within the day) but loses the weather and stadium parts, which can.
+  static OverrideState? tryDecodeCached(String? s, DateTime wallNow, DateTime nowUtc, {Duration skew = const Duration(minutes: 10)}) {
+    if (s == null) return null;
+    try {
+      final j = (jsonDecode(s) as Map).cast<String, Object?>();
+      final today = '${wallNow.year.toString().padLeft(4, '0')}-${wallNow.month.toString().padLeft(2, '0')}-${wallNow.day.toString().padLeft(2, '0')}';
+      if (j['nyc_local_date'] != today) return null;
+      final until = DateTime.tryParse('${j['valid_until']}')?.toUtc();
+      final fresh = until != null && !nowUtc.toUtc().isAfter(until.add(skew));
+      if (!fresh) {
+        j
+          ..remove('weather')
+          ..remove('stadium');
+      }
+      return OverrideState.fromServerJson(j, wallNow);
+    } catch (_) {
+      // silent-ok: pure model file (no I/O imports). A corrupt cache returns null and the caller keeps the statutory table.
+      return null;
+    }
+  }
+
   static OverrideState? tryDecode(String? s, DateTime wallNow) {
     if (s == null) return null;
     try {

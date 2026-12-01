@@ -225,3 +225,31 @@ def test_unknown_borough_error_does_not_echo_input(monkeypatch, tmp_path):
 def test_metrics_report_ready_bucket_rate_limits(monkeypatch, tmp_path):
     from api import hardening
     assert 'bucket="ready"' in hardening.Metrics().render()
+
+
+def test_real_manifest_endpoint_is_stamped_and_passes_the_phone_checks(monkeypatch, tmp_path):
+    """Regression for the 0.8.0 audit: the app requires serial + valid_until on a pinned-key manifest, so the REAL endpoint
+    must emit both inside the signed body (a hand-made fixture hid that the server did not)."""
+    m = _app(monkeypatch, tmp_path, key=SEED_B64)
+    import sqlite3
+    con = sqlite3.connect(tmp_path / "bronx_curbs_seed.db")
+    con.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+    con.executemany("INSERT INTO meta VALUES(?,?)", [("schema_version", "3"), ("built_at", "2026-12-01T00:00:00Z"), ("source", "test")])
+    con.commit()
+    con.close()
+    with TestClient(m.app) as c:
+        r = c.get("/v1/packs/manifest")
+    assert r.status_code == 200
+    doc = r.json()
+    assert isinstance(doc["serial"], int) and doc["valid_until"].endswith("Z")
+    ok, reason = ms.verify_document(doc, PUB, require_fresh=True)
+    assert (ok, reason) == (True, "ok")
+    doc["packs"][0]["sha256"] = "00" * 32  # tampering after signing
+    assert ms.verify_document(doc, PUB, require_fresh=True)[0] is False
+
+
+def test_unsigned_manifest_still_carries_freshness_fields(monkeypatch, tmp_path):
+    m = _app(monkeypatch, tmp_path)
+    with TestClient(m.app) as c:
+        doc = c.get("/v1/packs/manifest").json()
+    assert "signature" not in doc and "serial" in doc and "valid_until" in doc

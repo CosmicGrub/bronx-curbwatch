@@ -3,6 +3,7 @@ import 'dart:io';
 import '../diagnostics/crash_log.dart';
 import '../storage/local_curb_db.dart';
 import '../sync/curbwatch_api.dart';
+import '../sync/freshness_guard.dart';
 import '../sync/manifest_signature.dart';
 
 /// Result of one "check for a newer pack" run. [message] is calm, human-readable and safe to show as-is.
@@ -39,6 +40,10 @@ class PackSyncService {
     } on ManifestSignatureException catch (e) {
       // Nothing was downloaded or installed; the current pack stays. Calm wording, reason goes to the crash log.
       CrashLog.recordError('pack manifest', e.reason, null);
+      return const PackSyncResult('Update check failed. Your current data is unchanged.');
+    } on FreshnessException catch (e) {
+      // Expired, replayed or unstamped manifest: same outcome as a bad signature.
+      CrashLog.recordError('pack manifest freshness', e.reason, null);
       return const PackSyncResult('Update check failed. Your current data is unchanged.');
     } on RateLimitedException catch (e) {
       return PackSyncResult('The server is busy. Try again in ${(e.retryAfter.inSeconds / 60).ceil()} min.');

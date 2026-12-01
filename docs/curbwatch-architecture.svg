@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" font-family="Helvetica,Arial,sans-serif" font-size="13">
-<title>Bronx CurbWatch architecture v0.6.0</title>
+<title>Bronx CurbWatch architecture v0.8.0</title>
 <rect width="1200" height="900" fill="#10151C"/>
-<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.6.0 (tag db0446a local only; CI red; post-tag work uncommitted)</text>
-<text x="24" y="54" fill="#9fb3c8" font-size="12">Solid box = built and unit-tested, not device-tested. Dashed box = pending or planned. Amber = never run or never built here.</text>
+<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.8.0 (0.7.0 shipped at 902a4e2; CI gates green, android-apk needs owner secrets)</text>
+<text x="24" y="54" fill="#9fb3c8" font-size="12">Solid box = built and unit-tested, not device-tested. Dashed box = pending or planned. Amber = never run or never built here. Map and sync boxes are beta or inert (see amber).</text>
 
 <!-- ============ left column: backend and external ============ -->
 <g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
@@ -79,16 +79,16 @@
 <g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
 <rect x="300" y="434" width="285" height="104" rx="10"/><rect x="597" y="434" width="285" height="104" rx="10"/>
 </g>
-<g fill="#1a2230" stroke="#9fb3c8" stroke-width="1.5" stroke-dasharray="6 4">
+<g fill="#212A36" stroke="#4DA3FF" stroke-width="1.5">
 <rect x="894" y="434" width="135" height="104" rx="10"/><rect x="1041" y="434" width="135" height="104" rx="10"/>
 </g>
 <g fill="#fff">
 <text x="316" y="456">Hardening (Teams G, E)</text><text x="316" y="474" fill="#9fb3c8" font-size="11">[HARDENING] client 429 / Retry-After,</text>
-<text x="316" y="488" fill="#9fb3c8" font-size="11">blocked-until, no retry storms; Ed25519</text><text x="316" y="502" fill="#9fb3c8" font-size="11">manifest verify before any pack field;</text><text x="316" y="522" fill="#f5c04a" font-size="11">verifies nothing until a pubkey is pinned</text>
+<text x="316" y="488" fill="#9fb3c8" font-size="11">blocked-until, no retry storms; Ed25519</text><text x="316" y="502" fill="#9fb3c8" font-size="11">manifest + overrides: signature, valid_until,</text><text x="316" y="516" fill="#9fb3c8" font-size="11">serial floor (0.8.0, freshness_guard)</text><text x="316" y="531" fill="#f5c04a" font-size="11">inert until a pubkey is pinned</text>
 <text x="613" y="456">Signing and release</text><text x="613" y="474" fill="#9fb3c8" font-size="11">[SIGNING] release build fails closed,</text>
 <text x="613" y="488" fill="#9fb3c8" font-size="11">pinned cert SHA-256, verify_apk.sh,</text><text x="613" y="502" fill="#9fb3c8" font-size="11">CI secrets via env</text><text x="613" y="522" fill="#f5c04a" font-size="11">sandbox-made key: owner must replace</text>
-<text x="906" y="456">Settings hub</text><text x="906" y="474" fill="#9fb3c8" font-size="11">[SETTINGS]</text><text x="906" y="492" fill="#9fb3c8" font-size="11">Team S running</text><text x="906" y="506" fill="#f5c04a" font-size="11">PENDING</text>
-<text x="1053" y="456">i18n</text><text x="1053" y="474" fill="#9fb3c8" font-size="11">[I18N] planned</text><text x="1053" y="492" fill="#9fb3c8" font-size="11">Team L running</text><text x="1053" y="506" fill="#f5c04a" font-size="11">en-US only now</text>
+<text x="906" y="456">Map experience</text><text x="906" y="474" fill="#9fb3c8" font-size="11">[MAP] kerb lines,</text><text x="906" y="488" fill="#9fb3c8" font-size="11">car halo, Flat/Tilt/</text><text x="906" y="502" fill="#9fb3c8" font-size="11">Drive. Team M, beta</text><text x="906" y="522" fill="#f5c04a" font-size="11">OFF; no axis_deg yet</text>
+<text x="1053" y="456">Settings + i18n</text><text x="1053" y="474" fill="#9fb3c8" font-size="11">[SETTINGS][I18N]</text><text x="1053" y="488" fill="#9fb3c8" font-size="11">7 languages</text><text x="1053" y="502" fill="#9fb3c8" font-size="11">What's new screen</text><text x="1053" y="522" fill="#f5c04a" font-size="11">machine-translated</text>
 </g>
 
 <!-- native bridge -->
@@ -110,7 +110,7 @@
 <text x="40" y="734" fill="#9fb3c8" font-size="11">Teams A Discovery · B Automation · C Tickets · D Quality · E Backend · G Hardening · S Settings (pending) · L Localisation (pending) · F/X-F Docs and git</text>
 <text x="40" y="752" fill="#9fb3c8" font-size="11">Team H audits independently: tools/verify_all.sh gates + "H-SIGNED team date evidence" countersign; authors never sign their own work; Team X = one audit-and-fix expert per team.</text>
 <text x="40" y="770" fill="#9fb3c8" font-size="11">Canonical docs: MASTERFILE.md, CHANGELOG.md, this diagram (amended in place, PDFs content-checked). tools/verify_all.sh --ci runs in the CI gates job; tools/release_git.sh commits by area, never pushes.</text>
-<text x="40" y="786" fill="#f5c04a" font-size="11">GitHub repo CosmicGrub/bronx-curbwatch exists, main pushed to 5601ced; tag v0.6.0 push rejected (local only); every CI run so far is red.</text>
+<text x="40" y="786" fill="#f5c04a" font-size="11">GitHub CosmicGrub/bronx-curbwatch: main pushed; tag pushes rejected by the proxy; CI gates job green; android-apk fails closed without the owner secrets; repo protections not applied.</text>
 </g>
 
 <!-- connectors -->
@@ -118,7 +118,7 @@
 <path d="M149 144v16M274 235h26M274 368h26M274 468h26M405 198v12M627 198v12M849 198v12M1071 198v12M442 306v12M739 306v12M1035 306v12M442 422v12M739 422v12M960 422v12M440 538v12M738 538v12M1035 538v12M515 596v14M961 596v14"/>
 </g>
 
-<text x="24" y="826" fill="#9fb3c8" font-size="12">Verification (X-F, 2026-12-01): backend pytest 70 pass; Flutter tests 494 pass (Team S still editing); Team H countersigned A, B, C, E, G.</text>
-<text x="24" y="846" fill="#9fb3c8" font-size="12">Not verified: any device run, Gradle build of the 0.6.0 tree, CarPlay/Swift, ios-build, etl-refresh, hosted backend, photo encryption on a device, TalkBack, SpotHero prefill.</text>
-<text x="24" y="866" fill="#9fb3c8" font-size="12">Roadmap ledger: DONE 17 · IN PROGRESS 5 · BACKLOG 2 · NOT BUILT 1 (R9) · REJECTED 3 · R11-R16 numbers unused (Masterfile section 14).</text>
+<text x="24" y="826" fill="#9fb3c8" font-size="12">Verification (2026-12-01, 0.8.0): backend pytest 157 pass; Flutter tests 705 pass; flutter analyze clean; verify_all full run recorded in BUILD_REPORT.</text>
+<text x="24" y="846" fill="#9fb3c8" font-size="12">Not verified: any device run, kerb lines or tilt on a phone, a hosted backend or signing key, the freshness check against a real server, CarPlay/Swift, iOS build, translations by native speakers.</text>
+<text x="24" y="866" fill="#9fb3c8" font-size="12">Go-live: 10 gates in Masterfile section 24 (device test, own key, data rebuild, deploy, pin keys, monitoring, privacy/Play listing, 12-tester closed test, permissions, disclaimer).</text>
 </svg>

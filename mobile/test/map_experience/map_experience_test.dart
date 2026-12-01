@@ -21,8 +21,8 @@ void main() {
       expect((l[1].lng - l[0].lng).abs(), lessThan(1e-9));
     });
     test('right and left curbs sit on opposite sides', () {
-      final r = curbLine(lat: 40.85, lng: -73.88, bearingDeg: 0, lengthFt: 100, side: CurbSide.right);
-      final lf = curbLine(lat: 40.85, lng: -73.88, bearingDeg: 0, lengthFt: 100, side: CurbSide.left);
+      final r = curbLine(lat: 40.85, lng: -73.88, bearingDeg: 0, lengthFt: 100, side: CurbSide.right, offsetM: 4);
+      final lf = curbLine(lat: 40.85, lng: -73.88, bearingDeg: 0, lengthFt: 100, side: CurbSide.left, offsetM: 4);
       expect(r.first.lng, greaterThan(-73.88)); // heading north, right side is east
       expect(lf.first.lng, lessThan(-73.88));
     });

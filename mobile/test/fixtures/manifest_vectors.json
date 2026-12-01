@@ -101,6 +101,33 @@
       }
     },
     {
+      "name": "manifest_with_freshness",
+      "canonical": "{\"generated_at\":\"2026-12-01T15:00:00Z\",\"packs\":[{\"boro_code\":\"B\",\"boro_name\":\"Bronx\",\"built_at\":\"2026-12-01T00:06:40Z\",\"bytes\":35651584,\"download_path\":\"https://x.example/v1/packs/download/B\",\"filename\":\"bronx_curbs_seed.db\",\"schema_version\":3,\"sha256\":\"efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef\",\"source\":\"nyc-open-data\"}],\"serial\":1796223600,\"valid_until\":\"2026-12-01T15:10:00Z\"}",
+      "signed": {
+        "generated_at": "2026-12-01T15:00:00Z",
+        "serial": 1796223600,
+        "valid_until": "2026-12-01T15:10:00Z",
+        "packs": [
+          {
+            "boro_code": "B",
+            "boro_name": "Bronx",
+            "filename": "bronx_curbs_seed.db",
+            "bytes": 35651584,
+            "sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+            "schema_version": 3,
+            "built_at": "2026-12-01T00:06:40Z",
+            "source": "nyc-open-data",
+            "download_path": "https://x.example/v1/packs/download/B"
+          }
+        ],
+        "signature": {
+          "alg": "ed25519",
+          "key_id": "56475aa75463474c",
+          "value": "9GJXuUxbdp3RJY+2U1gz4yx916GYBlcFnKF7DhhckEkWbV++k0RY40ymzz1X2To+sl33hg07uCAf0HTDI5DiAA=="
+        }
+      }
+    },
+    {
       "name": "key_order_and_nesting",
       "canonical": "{\"a\":{\"x\":\"\\u00ff\\u0000\\u001f\\u007f\",\"y\":[3,2,{\"a\":null,\"b\":1}]},\"packs\":[],\"z\":1}",
       "signed": {

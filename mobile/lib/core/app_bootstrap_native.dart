@@ -14,6 +14,7 @@ import 'session/session_controller.dart';
 import 'storage/device_profile_repository.dart';
 import 'storage/local_curb_db.dart';
 import 'sync/curbwatch_api.dart';
+import 'sync/freshness_guard.dart';
 import 'privacy/temp_exports.dart';
 
 /// Opens the databases, wires the services and starts the [SessionController] (phone app only; uses native plugins).
@@ -29,7 +30,7 @@ Future<SessionController> bootSessionController() async {
     fusion: PositioningFusionEngine(db: db),
     alarms: alarms,
     bridge: AutomotiveBridge(),
-    api: CurbWatchApi(capStore: PrefsDailyCapStore()),
+    api: CurbWatchApi(capStore: PrefsDailyCapStore(), serialStore: PrefsSerialStore()),
     bluetooth: BluetoothAutoPinService(),
     drift: GeoFencedMeterDriftGuard(notifier: alarms),
   );

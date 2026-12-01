@@ -61,6 +61,7 @@ class CurbSegment {
     required this.aceRoutes,
     required this.floodProne,
     required this.feederM,
+    this.axisDeg,
   });
 
   final String segmentId;
@@ -81,6 +82,10 @@ class CurbSegment {
   final List<String> aceRoutes;
   final bool floodProne;
   final double? feederM;
+
+  /// Direction of the street itself (0..180, no travel sense), from the signs on this block face. Null in older packs and
+  /// where the signs span too little to tell. Not [bearingDeg], which points ACROSS the street to the opposite curb.
+  final double? axisDeg;
 
   bool get isResidential => zoneType == 'R';
   bool get isIndustrialBusinessZone => zoneType == 'M';
@@ -119,6 +124,7 @@ class CurbSegment {
         aceRoutes: ((r['ace_routes'] as String?) ?? '').split(',').where((s) => s.isNotEmpty).toList(),
         floodProne: ((r['flood_prone'] as num?) ?? 0) != 0,
         feederM: (r['feeder_m'] as num?)?.toDouble(),
+        axisDeg: (r['axis_deg'] as num?)?.toDouble(),
       );
 
   static String _title(String s) => s

@@ -51,6 +51,7 @@ ASP_FEED_URL = os.environ.get("NYC_ASP_FEED_URL")
 NWS_UA = os.environ.get("NWS_USER_AGENT", "BronxCurbWatch/1.0 (ops@example.com)")
 OVERRIDES_TTL = int(os.environ.get("OVERRIDES_TTL_SECONDS", "300"))
 # How long a client may keep trusting one overrides document (and signature). Default 2 x TTL, never past NYC midnight.
+MANIFEST_VALID_SECONDS = int(os.environ.get("MANIFEST_VALID_SECONDS", "900"))  # a manifest is fetched live, never cached by the phone
 OVERRIDES_VALID_SECONDS = int(os.environ.get("OVERRIDES_VALID_SECONDS", str(max(2 * OVERRIDES_TTL, 60))))
 ASP_CALENDAR_MIN_DAYS = 90
 BRONX_POINT = "40.8448,-73.8648"
@@ -404,7 +405,9 @@ async def overrides() -> JSONResponse:
 async def manifest(request: Request) -> dict[str, Any]:
     base = str(request.base_url).rstrip("/")
     data = await asyncio.to_thread(build_manifest, PACKS_DIR, base)
-    return sign_if_configured(data)   # unsigned unless CURBWATCH_MANIFEST_SIGNING_KEY is set
+    # serial + valid_until are part of the signed body: the phone rejects a manifest without them once a key is pinned
+    # (replay protection), so they are stamped on every response. Unsigned unless CURBWATCH_MANIFEST_SIGNING_KEY is set.
+    return sign_if_configured(stamp_freshness(data, datetime.now(timezone.utc), MANIFEST_VALID_SECONDS))
 
 
 def _pack_path(boro: str) -> Path:

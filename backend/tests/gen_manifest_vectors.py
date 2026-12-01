@@ -36,6 +36,11 @@ VECTORS = {
         "school": {"in_session": True, "source": "heuristic+operator-calendar"},
         "weather": {"ok": True, "snow_emergency_possible": False, "flood_warning": False, "alerts": []},
         "stadium": {"source_ok": True, "event_lockout_active": False, "tfr_active": False, "active": None, "next": None}},
+    # Manifest as the API serves it once freshness is stamped (serial + valid_until are covered by the signature).
+    "manifest_with_freshness": {"generated_at": "2026-12-01T15:00:00Z", "serial": 1796223600, "valid_until": "2026-12-01T15:10:00Z", "packs": [
+        {"boro_code": "B", "boro_name": "Bronx", "filename": "bronx_curbs_seed.db", "bytes": 35651584,
+         "sha256": "ef" * 32, "schema_version": 3, "built_at": "2026-12-01T00:06:40Z", "source": "nyc-open-data",
+         "download_path": "https://x.example/v1/packs/download/B"}]},
     "key_order_and_nesting": {"z": 1, "a": {"y": [3, 2, {"b": 1, "a": None}], "x": "ÿ\u0000\u001f\u007f"}, "packs": []},
 }
 

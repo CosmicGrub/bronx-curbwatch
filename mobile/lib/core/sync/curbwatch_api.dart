@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'freshness_guard.dart';
 import 'manifest_signature.dart';
 import '../diagnostics/crash_log.dart';
 
@@ -78,18 +79,21 @@ class PrefsDailyCapStore implements DailyCapStore {
 
 /// HTTP client for the CurbWatch API. Everything here is optional: the app is fully usable offline.
 class CurbWatchApi {
-  CurbWatchApi({String? baseUrl, http.Client? client, DateTime Function()? now, ManifestVerifier? verifier, this.downloadCap = const Duration(minutes: 10), DailyCapStore? capStore, Random? random, this.retryJitter = 0.2})
+  CurbWatchApi({String? baseUrl, http.Client? client, DateTime Function()? now, ManifestVerifier? verifier, this.downloadCap = const Duration(minutes: 10), DailyCapStore? capStore, SerialStore? serialStore, Random? random, this.retryJitter = 0.2})
       : _capStore = capStore,
         _random = random ?? Random(),
         baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: '')).replaceAll(RegExp(r'/+$'), ''),
         _http = client ?? http.Client(),
         _now = now ?? DateTime.now,
-        _verifier = verifier ?? ManifestVerifier.fromEnvironment();
+        _verifier = verifier ?? ManifestVerifier.fromEnvironment(),
+        _serialStore = serialStore;
 
   final String baseUrl;
   final http.Client _http;
   final DateTime Function() _now;
   final ManifestVerifier _verifier;
+  final SerialStore? _serialStore;
+  late final FreshnessGuard _fresh = FreshnessGuard(verifier: _verifier, store: _serialStore, now: _now);
   final DailyCapStore? _capStore;
   final Random _random;
 
@@ -215,7 +219,11 @@ class CurbWatchApi {
     _guard('overrides');
     final r = await _http.get(_u('/v1/status/overrides')).timeout(const Duration(seconds: 6));
     _check(r.statusCode, r.headers, r.body, 'overrides');
-    return (jsonDecode(r.body) as Map).cast<String, Object?>();
+    final j = (jsonDecode(r.body) as Map).cast<String, Object?>();
+    // With a pinned key: signature, not expired, not older than one already accepted. A rejected document throws and the
+    // caller falls back to the statutory calendar, so a forged or replayed "no suspensions today" is never believed.
+    await _fresh.check('overrides', j);
+    return j;
   }
 
   /// Fetches the pack manifest. When a public key is pinned the Ed25519 signature is verified BEFORE any pack field is
@@ -225,7 +233,7 @@ class CurbWatchApi {
     final r = await _http.get(_u('/v1/packs/manifest')).timeout(const Duration(seconds: 8));
     _check(r.statusCode, r.headers, r.body, 'manifest');
     final j = (jsonDecode(r.body) as Map).cast<String, Object?>();
-    await _verifier.verify(j);
+    await _fresh.check('manifest', j);
     return [for (final p in (j['packs'] as List)) PackInfo.fromJson((p as Map).cast<String, Object?>())];
   }
 

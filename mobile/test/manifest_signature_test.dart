@@ -88,20 +88,22 @@ void main() {
   });
 
   group('CurbWatchApi.fetchManifest', () {
+    // Fixed clock inside the fixture's validity window (valid_until 2026-12-01T15:10:00Z).
     CurbWatchApi api(String body, {bool pinned = true, int status = 200}) => CurbWatchApi(
           baseUrl: 'https://api.example',
           client: MockClient((r) async => http.Response(body, status, headers: {'content-type': 'application/json'})),
           verifier: ManifestVerifier(pinned ? [pub] : const []),
+          now: () => DateTime.utc(2026, 12, 1, 15, 5),
         );
     // The plain vector's pack row needs the fields PackInfo reads: it has them.
 
     test('signed manifest yields packs', () async {
-      final packs = await api(jsonEncode(signed('plain'))).fetchManifest();
+      final packs = await api(jsonEncode(signed('manifest_with_freshness'))).fetchManifest();
       expect(packs.single.boroCode, 'B');
-      expect(packs.single.sha256, 'ab' * 32);
+      expect(packs.single.sha256, 'ef' * 32);
     });
     test('tampered manifest throws ManifestSignatureException and returns no packs', () async {
-      final m = signed('plain');
+      final m = signed('manifest_with_freshness');
       ((m['packs'] as List).first as Map)['sha256'] = 'ff' * 32;
       await expectLater(api(jsonEncode(m)).fetchManifest(), throwsA(isA<ManifestSignatureException>()));
     });

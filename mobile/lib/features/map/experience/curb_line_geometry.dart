@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 /// Pure geometry for the map experience (Team M). No Flutter, no plugin: unit-testable on the host.
 ///
-/// The pack stores one centre point, a bearing and a length per curb segment. [curbLine] turns that into a short line
-/// along the street, shifted to the curb side, so the map can colour the kerb itself instead of drawing only a dot.
-/// It is an approximation (straight segment, fixed offset); it does not follow curved streets.
+/// The pack stores one centre point (the average of the sign positions on that block face, so already on the kerb side),
+/// a street direction (`axis_deg`, v0.8.0 packs) and a length per curb segment. [curbLine] turns that into a short line
+/// along the street so the map can colour the kerb itself instead of drawing only a dot.
+/// It is an approximation (straight segment); it does not follow curved streets. Do NOT pass the pack's `bearing_deg`:
+/// that points across the street to the opposite curb.
 class LatLngPoint {
   const LatLngPoint(this.lat, this.lng);
   final double lat;
@@ -24,7 +26,7 @@ const double _feetToM = 0.3048;
 enum CurbSide { left, right }
 
 /// Returns the two end points of the curb line. [bearingDeg] is the street direction (0 = north, clockwise).
-/// [lengthFt] is clamped to 20..400 ft so a bad row cannot draw a street-long line; [offsetM] shifts toward the curb side.
+/// [lengthFt] is clamped to 20..400 ft so a bad row cannot draw a street-long line; [offsetM] optionally shifts toward [side].
 /// Returns an empty list for non-finite input so callers can skip the segment instead of crashing a redraw.
 List<LatLngPoint> curbLine({
   required double lat,
@@ -32,7 +34,7 @@ List<LatLngPoint> curbLine({
   required double? bearingDeg,
   required double lengthFt,
   CurbSide side = CurbSide.right,
-  double offsetM = 4.0,
+  double offsetM = 0.0,
 }) {
   if (!lat.isFinite || !lng.isFinite || !lengthFt.isFinite || lat.abs() > 90 || lng.abs() > 180) return const [];
   final b = bearingDeg;
@@ -50,3 +52,4 @@ List<LatLngPoint> curbLine({
       );
   return [at(-half), at(half)];
 }
+

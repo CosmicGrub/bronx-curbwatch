@@ -84,6 +84,8 @@ enum MapDensity {
 }
 
 enum AppThemeMode {
+  /// Dark from sunset to sunrise and light by day, computed on the phone from the date (no location needed).
+  auto('Day and night (sunset to sunrise)'),
   system('Match phone'),
   light('Light'),
   dark('Dark');
@@ -149,6 +151,7 @@ class AppSettings {
     this.layerClosures = false,
     this.layerMeters = false,
     this.layerGarages = false,
+    this.kerbLines = false,
     this.mapDensity = MapDensity.standard,
     this.units = UnitSystem.standard,
     this.timeFormat = TimeFormat.h12,
@@ -194,6 +197,9 @@ class AppSettings {
   final bool layerClosures;
   final bool layerMeters;
   final bool layerGarages;
+
+  /// Map experience (v0.8.0, beta): colour the kerb itself with a line along each block instead of only a dot. Off by default until it has been checked on real phones.
+  final bool kerbLines;
   final MapDensity mapDensity;
   final UnitSystem units;
   final TimeFormat timeFormat;
@@ -233,7 +239,7 @@ class AppSettings {
   static const Map<SettingsSection, List<String>> fieldsBySection = {
     SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed'],
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
-    SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
+    SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'kerbLines', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
     SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
     SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
   };
@@ -259,6 +265,7 @@ class AppSettings {
     bool? layerClosures,
     bool? layerMeters,
     bool? layerGarages,
+    bool? kerbLines,
     MapDensity? mapDensity,
     UnitSystem? units,
     TimeFormat? timeFormat,
@@ -292,6 +299,7 @@ class AppSettings {
         layerClosures: layerClosures ?? this.layerClosures,
         layerMeters: layerMeters ?? this.layerMeters,
         layerGarages: layerGarages ?? this.layerGarages,
+        kerbLines: kerbLines ?? this.kerbLines,
         mapDensity: mapDensity ?? this.mapDensity,
         units: units ?? this.units,
         timeFormat: timeFormat ?? this.timeFormat,
@@ -326,6 +334,7 @@ class AppSettings {
         layerClosures: layerClosures,
         layerMeters: layerMeters,
         layerGarages: layerGarages,
+        kerbLines: kerbLines,
         mapDensity: mapDensity,
         units: units,
         timeFormat: timeFormat,
@@ -366,6 +375,7 @@ class AppSettings {
         'layerClosures': layerClosures,
         'layerMeters': layerMeters,
         'layerGarages': layerGarages,
+        'kerbLines': kerbLines,
         'mapDensity': mapDensity.name,
         'units': units.name,
         'timeFormat': timeFormat.name,
@@ -458,6 +468,7 @@ class AppSettings {
       layerClosures: b('layerClosures', base.layerClosures),
       layerMeters: b('layerMeters', base.layerMeters),
       layerGarages: b('layerGarages', base.layerGarages),
+      kerbLines: b('kerbLines', base.kerbLines),
       mapDensity: e('mapDensity', MapDensity.values, base.mapDensity),
       units: e('units', UnitSystem.values, base.units),
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),

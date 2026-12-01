@@ -21,6 +21,20 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.8.0',
+    build: 8,
+    date: '2026-12-01',
+    headline: 'Day and night mode, kerb lines, a tilted map view, and checked live updates',
+    changes: [
+      Change(ChangeKind.added, 'Day and night mode: choose "Day and night" in Settings > Theme and the app is light by day and dark from sunset to sunrise, switching by itself. The map changes too, and a new button on the map cycles Day and night, Light and Dark. Dark is still the default.'),
+      Change(ChangeKind.added, 'Kerb lines (beta): turn it on in Settings > Map and each block gets a coloured line along its kerb, plus a softly pulsing ring around your parked car. It is off by default.'),
+      Change(ChangeKind.added, 'A new map view button cycles Flat, Tilt and Drive so you can look down the street instead of straight down.'),
+      Change(ChangeKind.improved, 'When the app is connected to a CurbWatch server, live street-cleaning and weather updates are checked to be genuine, current and not a replayed old copy. If a check fails, the app says so and uses the official holiday calendar instead.'),
+      Change(ChangeKind.improved, 'Map animations stop by themselves after a few seconds, when the app is in the background, and whenever Reduce motion is on.'),
+      Change(ChangeKind.headsUp, 'Kerb lines and the tilted views have not been tested on real phones yet. Blocks only get a line when the street direction is known, so some blocks will still show just a dot. The dot is always there and is what you tap.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.7.0',
     build: 7,
     date: '2026-12-01',

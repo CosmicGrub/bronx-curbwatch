@@ -183,7 +183,7 @@ else fail "localisation"; printf '%s\n%s\n%s\n%s\n' "$nl" "$loc" "$locfiles" "$r
 docs_bad=""
 shopt -s nullglob
 for f in docs/*; do
-  case "$(basename "$f")" in MASTERFILE.md|MASTERFILE.pdf|CHANGELOG.md|CHANGELOG.pdf|curbwatch-architecture.svg|curbwatch-architecture.pdf) ;; *) docs_bad+="unexpected docs file: $f"$'\n';; esac
+  case "$(basename "$f")" in MASTERFILE.md|MASTERFILE.pdf|CHANGELOG.md|CHANGELOG.pdf|curbwatch-architecture.svg|curbwatch-architecture.pdf|PRIVACY_POLICY.md) ;; *) docs_bad+="unexpected docs file: $f"$'\n';; esac
 done
 for need in MASTERFILE.md CHANGELOG.md curbwatch-architecture.svg; do [[ -f docs/$need ]] || docs_bad+="missing docs/$need"$'\n'; done
 dups=$(find . \( -path ./.git -o -name .dart_tool -o -name build -o -name node_modules \) -prune -o -type f \( -iname 'masterfile*' -o -iname 'changelog*' -o -iname 'curbwatch-architecture*' \) -print | grep -vE '^\./docs/' || true)
