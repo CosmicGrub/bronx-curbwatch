@@ -2,8 +2,8 @@ import math,json,sqlite3,urllib.request,urllib.parse,io,os,sys,concurrent.future
 from PIL import Image
 LAT0,LNG0=40.821,-73.9145
 DLAT,DLNG=0.0028,0.0036
-S,W,N,E=LAT0-DLAT,LNG0-DLNG,LAT0+DLAT,LNG0+DLNG
-OUT='/home/claude/design/real/'
+S,W,N,E=40.8174,-73.9188,40.8246,-73.9102
+OUT='./'
 def tile(lat,lng,z):
     n=2**z;return int((lng+180)/360*n),int((1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n)
 def get(url,tries=3):
@@ -24,7 +24,7 @@ def dl(j):
     if os.path.exists(p):return j,True
     b=get(f'https://orthos.its.ny.gov/arcgis/rest/services/wms/2024/MapServer/tile/{z}/{y}/{x}')
     if not b:return j,False
-    im=Image.open(io.BytesIO(b)).convert('RGB');im.save(p,quality=68,optimize=True);return j,True
+    open(p,'wb').write(b);return j,True
 with cf.ThreadPoolExecutor(8) as ex: res=list(ex.map(dl,jobs))
 print('ok',sum(1 for _,k in res if k),'of',len(jobs))
 json.dump({'jobs':[j for j,k in res if k]},open(OUT+'tiles.json','w'))
