@@ -17,10 +17,12 @@ import '../onboarding/profile_lock_sheet.dart';
 import 'automation_settings_section.dart';
 import 'privacy_section.dart';
 import 'settings_widgets.dart';
+import '../../core/l10n/curb_l10n.dart';
+import 'language_picker.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.5.0';
-const String kAppBuildNumber = '5';
+const String kAppVersionName = '0.6.0';
+const String kAppBuildNumber = '6';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -199,6 +201,8 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         (_) => choice<MapDensity>('Map detail', 'Minimal draws fewer, smaller curb dots; Detailed draws larger ones.', [for (final m in MapDensity.values) (m, m.label)], env.v.mapDensity, d.mapDensity,
             (s, x) => s.copyWith(mapDensity: x)),
         ['density', 'dots', 'clutter']),
+    e('map.language', SettingsSection.map, CurbL10n.t.languageTitle, CurbL10n.t.languageDescription, (_) => LanguagePicker(controller: c),
+        ['language', 'idioma', 'english', 'spanish', 'translation', 'translate']),
     e('map.units', SettingsSection.map, 'Units', 'How curb lengths and distances are shown. Only the display changes, never the rules.',
         (_) => choice<UnitSystem>('Units', 'How curb lengths and distances are shown. Only the display changes, never the rules.', [for (final u in UnitSystem.values) (u, u.label)], env.v.units, d.units,
             (s, x) => s.copyWith(units: x)),
@@ -794,7 +798,7 @@ class _AboutBlock extends StatelessWidget {
         ),
       ]),
       const SizedBox(height: 8),
-      const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.language), title: Text('English (US)'), subtitle: Text('More languages are planned.')),
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.language), title: Text(CurbL10n.t.aboutLanguagesTitle), subtitle: Text(CurbL10n.t.aboutLanguagesBody)),
     ]);
   }
 }
