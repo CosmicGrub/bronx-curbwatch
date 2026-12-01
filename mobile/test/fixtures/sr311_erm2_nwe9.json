@@ -1,0 +1,38 @@
+[
+ {
+  "unique_key": "71222381",
+  "created_date": "2026-11-23T01:29:25.000",
+  "closed_date": "2026-11-23T13:38:36.000",
+  "agency": "NYPD",
+  "agency_name": "New York City Police Department",
+  "complaint_type": "Illegal Parking",
+  "descriptor": "Blocked Hydrant",
+  "incident_address": "3915 ORLOFF AVENUE",
+  "status": "Closed",
+  "resolution_description": "The New York City Police Department responded to the complaint and observed no criminal violation upon their arrival. If the problem persists, please contact 311 to create another complaint. If possible, provide contact information so responding officers may reach out to you for more details. We count on New Yorkers like yourself to maintain a safe City, so please let us know if you see other conditions that require our attention.",
+  "resolution_action_updated_date": "2026-11-23T13:38:40.000"
+ },
+ {
+  "unique_key": "71227562",
+  "created_date": "2026-11-23T07:30:29.000",
+  "closed_date": "2026-11-23T11:16:59.000",
+  "agency": "NYPD",
+  "agency_name": "New York City Police Department",
+  "complaint_type": "Illegal Parking",
+  "descriptor": "Blocked Hydrant",
+  "incident_address": "587 BECK STREET",
+  "status": "Closed",
+  "resolution_description": "The New York City Police Department responded to the complaint and their investigation determined that a violation of law occurred. Police issued a summons in response to the complaint. Thank you for attention to this matter. We count on New Yorkers like yourself to maintain a safe City, so please let us know if you see other conditions that require our attention.",
+  "resolution_action_updated_date": "2026-11-23T11:17:05.000"
+ },
+ {
+  "unique_key": "71286606",
+  "created_date": "2026-11-29T02:04:06.000",
+  "agency": "NYPD",
+  "agency_name": "New York City Police Department",
+  "complaint_type": "Noise - Residential",
+  "descriptor": "Banging/Pounding",
+  "incident_address": "286 EAST 163 STREET",
+  "status": "In Progress"
+ }
+]
