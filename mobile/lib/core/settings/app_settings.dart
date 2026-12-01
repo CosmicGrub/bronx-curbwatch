@@ -1,3 +1,4 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
 import 'dart:convert';
 import '../l10n/curb_l10n.dart';
 
@@ -14,7 +15,22 @@ const int kSettingsSchemaVersion = 1;
 const String kSettingsKeyPrefix = 's1.';
 
 /// Language tags the app can be set to (the locale registry in core/l10n must list exactly these; a test enforces it).
-const List<String> kLangTags = ['en-XS', 'es', 'zh-Hans', 'zh-Hant', 'fr', 'ru', 'ko', 'ar', 'pl', 'it', 'ur', 'bn', 'ht', 'yi'];
+const List<String> kLangTags = [
+  'en-XS',
+  'es',
+  'zh-Hans',
+  'zh-Hant',
+  'fr',
+  'ru',
+  'ko',
+  'ar',
+  'pl',
+  'it',
+  'ur',
+  'bn',
+  'ht',
+  'yi'
+];
 
 enum SettingsSection {
   parking,
@@ -68,6 +84,18 @@ enum WalkSpeed {
   final double metersPerMinute;
 }
 
+/// How close to a station or stop a curb must be for the Transit button to keep it (straight line, from the pack's `feeder_m`).
+enum TransitRadius {
+  m400('400 m', 400),
+  m600('600 m', 600),
+  m800('800 m', 800),
+  m1200('1.2 km', 1200);
+
+  const TransitRadius(this.label, this.meters);
+  final String label;
+  final double meters;
+}
+
 enum MapDensity {
   standard('Standard'),
   minimal('Minimal'),
@@ -77,10 +105,12 @@ enum MapDensity {
   final String label;
 
   /// Radius of a curb dot on the map, in logical pixels (standard is the long-standing 9).
-  double get dotRadius => switch (this) { standard => 9, minimal => 7, detailed => 11 };
+  double get dotRadius =>
+      switch (this) { standard => 9, minimal => 7, detailed => 11 };
 
   /// How many nearby curbs are drawn (the nearest first). The verdict list and rule evaluation are unaffected.
-  int get maxDots => switch (this) { standard => 40, minimal => 20, detailed => 40 };
+  int get maxDots =>
+      switch (this) { standard => 40, minimal => 20, detailed => 40 };
 }
 
 enum AppThemeMode {
@@ -144,6 +174,7 @@ class AppSettings {
     this.quietAppliesToPrompts = false,
     this.defaultArrivalMin = 0,
     this.walkSpeed = WalkSpeed.normal,
+    this.transitRadius = TransitRadius.m600,
     this.vehicleLengthOverrideFt,
     this.vehicleLabel = '',
     this.layerLikelihood = false,
@@ -190,6 +221,7 @@ class AppSettings {
   final bool quietAppliesToPrompts;
   final int defaultArrivalMin;
   final WalkSpeed walkSpeed;
+  final TransitRadius transitRadius;
 
   // ---- vehicle ----
   /// Null = use the length in the locked vehicle profile.
@@ -252,15 +284,52 @@ class AppSettings {
   /// The fields that belong to each hub section (used by per-section reset). Automation, data, privacy, diagnostics and
   /// about hold no [AppSettings] fields: their toggles live in the services that own them.
   static const Map<SettingsSection, List<String>> fieldsBySection = {
-    SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed', 'autoSide'],
+    SettingsSection.parking: [
+      'meterWarnLeadMin',
+      'defaultArrivalMin',
+      'walkSpeed',
+      'transitRadius',
+      'autoSide'
+    ],
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
-    SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'kerbLines', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
+    SettingsSection.map: [
+      'layerLikelihood',
+      'layerZones',
+      'layerClosures',
+      'layerMeters',
+      'layerGarages',
+      'kerbLines',
+      'mapDensity',
+      'units',
+      'timeFormat',
+      'listDensity',
+      'langOverride'
+    ],
     SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord'],
-    SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate', 'findCarVoice'],
-    SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
+    SettingsSection.accessibility: [
+      'themeMode',
+      'highContrast',
+      'colorBlindSafe',
+      'textScale',
+      'boldText',
+      'haptics',
+      'reduceMotion',
+      'speechRate',
+      'findCarVoice'
+    ],
+    SettingsSection.notifications: [
+      'ticketReminders',
+      'hearingReminders',
+      'quietHoursEnabled',
+      'quietStartMin',
+      'quietEndMin',
+      'quietAppliesToCritical',
+      'quietAppliesToPrompts'
+    ],
   };
 
-  static List<String> get allFields => [for (final l in fieldsBySection.values) ...l];
+  static List<String> get allFields =>
+      [for (final l in fieldsBySection.values) ...l];
 
   AppSettings copyWith({
     int? meterWarnLeadMin,
@@ -273,6 +342,7 @@ class AppSettings {
     bool? quietAppliesToPrompts,
     int? defaultArrivalMin,
     WalkSpeed? walkSpeed,
+    TransitRadius? transitRadius,
     double? vehicleLengthOverrideFt,
     bool clearVehicleLength = false,
     String? vehicleLabel,
@@ -309,11 +379,16 @@ class AppSettings {
         quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
         quietStartMin: quietStartMin ?? this.quietStartMin,
         quietEndMin: quietEndMin ?? this.quietEndMin,
-        quietAppliesToCritical: quietAppliesToCritical ?? this.quietAppliesToCritical,
-        quietAppliesToPrompts: quietAppliesToPrompts ?? this.quietAppliesToPrompts,
+        quietAppliesToCritical:
+            quietAppliesToCritical ?? this.quietAppliesToCritical,
+        quietAppliesToPrompts:
+            quietAppliesToPrompts ?? this.quietAppliesToPrompts,
         defaultArrivalMin: defaultArrivalMin ?? this.defaultArrivalMin,
         walkSpeed: walkSpeed ?? this.walkSpeed,
-        vehicleLengthOverrideFt: clearVehicleLength ? null : (vehicleLengthOverrideFt ?? this.vehicleLengthOverrideFt),
+        transitRadius: transitRadius ?? this.transitRadius,
+        vehicleLengthOverrideFt: clearVehicleLength
+            ? null
+            : (vehicleLengthOverrideFt ?? this.vehicleLengthOverrideFt),
         vehicleLabel: vehicleLabel ?? this.vehicleLabel,
         layerLikelihood: layerLikelihood ?? this.layerLikelihood,
         layerZones: layerZones ?? this.layerZones,
@@ -351,9 +426,12 @@ class AppSettings {
         quietEndMin: quietEndMin.clamp(0, 1439),
         quietAppliesToCritical: quietAppliesToCritical,
         quietAppliesToPrompts: quietAppliesToPrompts,
-        defaultArrivalMin: arrivalChoices.contains(defaultArrivalMin) ? defaultArrivalMin : 0,
+        defaultArrivalMin:
+            arrivalChoices.contains(defaultArrivalMin) ? defaultArrivalMin : 0,
         walkSpeed: walkSpeed,
-        vehicleLengthOverrideFt: _clampOrNull(vehicleLengthOverrideFt, minVehicleFt, maxVehicleFt),
+        transitRadius: transitRadius,
+        vehicleLengthOverrideFt:
+            _clampOrNull(vehicleLengthOverrideFt, minVehicleFt, maxVehicleFt),
         vehicleLabel: sanitizeLabel(vehicleLabel),
         layerLikelihood: layerLikelihood,
         layerZones: layerZones,
@@ -377,8 +455,15 @@ class AppSettings {
         boldText: boldText,
         haptics: haptics,
         reduceMotion: reduceMotion,
-        speechRate: (_finite(speechRate, 0.5).clamp(minSpeechRate, maxSpeechRate) * 100).round() / 100, // slider steps can drift by 1e-16
-        langOverride: (langOverride == '' || langOverride == 'device' || kLangTags.contains(langOverride)) ? langOverride : '',
+        speechRate:
+            (_finite(speechRate, 0.5).clamp(minSpeechRate, maxSpeechRate) * 100)
+                    .round() /
+                100, // slider steps can drift by 1e-16
+        langOverride: (langOverride == '' ||
+                langOverride == 'device' ||
+                kLangTags.contains(langOverride))
+            ? langOverride
+            : '',
       );
 
   static double? _clampOrNull(double? v, double lo, double hi) {
@@ -386,12 +471,18 @@ class AppSettings {
     return v.clamp(lo, hi).toDouble();
   }
 
-  static double _finite(double v, double fallback) => (v.isNaN || v.isInfinite) ? fallback : v;
+  static double _finite(double v, double fallback) =>
+      (v.isNaN || v.isInfinite) ? fallback : v;
 
   /// Letters, digits, spaces and `- . ' #` only, collapsed whitespace, at most [maxLabelLength] characters.
   static String sanitizeLabel(String s) {
-    final cleaned = s.replaceAll(RegExp(r"[^A-Za-z0-9 \-.'#]"), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-    return cleaned.length > maxLabelLength ? cleaned.substring(0, maxLabelLength).trim() : cleaned;
+    final cleaned = s
+        .replaceAll(RegExp(r"[^A-Za-z0-9 \-.'#]"), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return cleaned.length > maxLabelLength
+        ? cleaned.substring(0, maxLabelLength).trim()
+        : cleaned;
   }
 
   /// Typed JSON values keyed by field name. Enums are written by name; nulls are kept so that "cleared" round-trips.
@@ -399,6 +490,7 @@ class AppSettings {
         'meterWarnLeadMin': meterWarnLeadMin,
         'defaultArrivalMin': defaultArrivalMin,
         'walkSpeed': walkSpeed.name,
+        'transitRadius': transitRadius.name,
         'vehicleLengthOverrideFt': vehicleLengthOverrideFt,
         'vehicleLabel': vehicleLabel,
         'layerLikelihood': layerLikelihood,
@@ -436,10 +528,14 @@ class AppSettings {
 
   /// Lenient reader: unknown keys are ignored, missing keys take [base]'s value (default: the app defaults), values of
   /// the wrong type or outside their range fall back (ints and doubles are clamped) and are reported in `problems`.
-  static SettingsParse parse(Map<String, Object?> raw, {AppSettings base = defaults}) {
+  static SettingsParse parse(Map<String, Object?> raw,
+      {AppSettings base = defaults}) {
     final problems = <String>[];
     final known = allFields.toSet();
-    final ignored = [for (final k in raw.keys) if (!known.contains(k)) k];
+    final ignored = [
+      for (final k in raw.keys)
+        if (!known.contains(k)) k
+    ];
 
     bool b(String k, bool d) {
       if (!raw.containsKey(k)) return d;
@@ -493,11 +589,16 @@ class AppSettings {
       quietHoursEnabled: b('quietHoursEnabled', base.quietHoursEnabled),
       quietStartMin: i('quietStartMin', base.quietStartMin),
       quietEndMin: i('quietEndMin', base.quietEndMin),
-      quietAppliesToCritical: b('quietAppliesToCritical', base.quietAppliesToCritical),
-      quietAppliesToPrompts: b('quietAppliesToPrompts', base.quietAppliesToPrompts),
+      quietAppliesToCritical:
+          b('quietAppliesToCritical', base.quietAppliesToCritical),
+      quietAppliesToPrompts:
+          b('quietAppliesToPrompts', base.quietAppliesToPrompts),
       defaultArrivalMin: i('defaultArrivalMin', base.defaultArrivalMin),
       walkSpeed: e('walkSpeed', WalkSpeed.values, base.walkSpeed),
-      vehicleLengthOverrideFt: dOrNull('vehicleLengthOverrideFt', base.vehicleLengthOverrideFt),
+      transitRadius:
+          e('transitRadius', TransitRadius.values, base.transitRadius),
+      vehicleLengthOverrideFt:
+          dOrNull('vehicleLengthOverrideFt', base.vehicleLengthOverrideFt),
       vehicleLabel: s('vehicleLabel', base.vehicleLabel),
       layerLikelihood: b('layerLikelihood', base.layerLikelihood),
       layerZones: b('layerZones', base.layerZones),
@@ -527,14 +628,20 @@ class AppSettings {
     final clamped = parsed.clamped();
     // Report values that were valid JSON of the right type but outside their range, so import can say so.
     void range(String k, Object? before, Object? after) {
-      if (raw.containsKey(k) && before != after && !problems.any((p) => p.startsWith('$k:'))) problems.add('$k: out of range, adjusted');
+      if (raw.containsKey(k) &&
+          before != after &&
+          !problems.any((p) => p.startsWith('$k:')))
+        problems.add('$k: out of range, adjusted');
     }
 
-    range('meterWarnLeadMin', parsed.meterWarnLeadMin, clamped.meterWarnLeadMin);
+    range(
+        'meterWarnLeadMin', parsed.meterWarnLeadMin, clamped.meterWarnLeadMin);
     range('quietStartMin', parsed.quietStartMin, clamped.quietStartMin);
     range('quietEndMin', parsed.quietEndMin, clamped.quietEndMin);
-    range('defaultArrivalMin', parsed.defaultArrivalMin, clamped.defaultArrivalMin);
-    range('vehicleLengthOverrideFt', parsed.vehicleLengthOverrideFt, clamped.vehicleLengthOverrideFt);
+    range('defaultArrivalMin', parsed.defaultArrivalMin,
+        clamped.defaultArrivalMin);
+    range('vehicleLengthOverrideFt', parsed.vehicleLengthOverrideFt,
+        clamped.vehicleLengthOverrideFt);
     range('textScale', parsed.textScale, clamped.textScale);
     range('speechRate', parsed.speechRate, clamped.speechRate);
     range('vehicleLabel', parsed.vehicleLabel, clamped.vehicleLabel);
@@ -545,7 +652,10 @@ class AppSettings {
   /// Names of the fields whose values differ from [other].
   Set<String> changedFrom(AppSettings other) {
     final a = toJson(), b = other.toJson();
-    return {for (final k in a.keys) if (a[k] != b[k]) k};
+    return {
+      for (final k in a.keys)
+        if (a[k] != b[k]) k
+    };
   }
 
   /// Copy with just the [fields] taken from [defaults].
@@ -559,7 +669,9 @@ class AppSettings {
   }
 
   @override
-  bool operator ==(Object other) => other is AppSettings && jsonEncode(other.toJson()) == jsonEncode(toJson());
+  bool operator ==(Object other) =>
+      other is AppSettings &&
+      jsonEncode(other.toJson()) == jsonEncode(toJson());
   @override
   int get hashCode => jsonEncode(toJson()).hashCode;
 

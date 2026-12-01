@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import '../../core/settings/display_format.dart';
 import 'package:flutter/material.dart';
+import 'transit_notes_view.dart';
 
 import '../../core/engine/rule_evaluator.dart';
 import '../../core/location/geo_utils.dart';
@@ -16,7 +17,8 @@ import 'report_311_sheet.dart';
 import 'verdict_hero.dart';
 import '../../core/l10n/curb_l10n.dart';
 
-Future<void> showCurbInspector(BuildContext context, SessionController c, CurbEval e) {
+Future<void> showCurbInspector(
+    BuildContext context, SessionController c, CurbEval e) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -26,13 +28,18 @@ Future<void> showCurbInspector(BuildContext context, SessionController c, CurbEv
       initialChildSize: 0.62,
       minChildSize: 0.35,
       maxChildSize: 0.95,
-      builder: (ctx, scroll) => CurbInspectorSheet(controller: c, eval: e, scroll: scroll),
+      builder: (ctx, scroll) =>
+          CurbInspectorSheet(controller: c, eval: e, scroll: scroll),
     ),
   );
 }
 
 class CurbInspectorSheet extends StatefulWidget {
-  const CurbInspectorSheet({super.key, required this.controller, required this.eval, required this.scroll});
+  const CurbInspectorSheet(
+      {super.key,
+      required this.controller,
+      required this.eval,
+      required this.scroll});
   final SessionController controller;
   final CurbEval eval;
   final ScrollController scroll;
@@ -71,7 +78,9 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text(CurbL10n.t.inspectorReportTitle)),
-          for (final e in kinds.entries) ListTile(title: Text(e.value), onTap: () => Navigator.pop(ctx, e.key)),
+          for (final e in kinds.entries)
+            ListTile(
+                title: Text(e.value), onTap: () => Navigator.pop(ctx, e.key)),
         ]),
       ),
     );
@@ -79,14 +88,21 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     final res = await widget.controller.reportCurb(_e.segment.segmentId, pick);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(res == 'accepted' ? CurbL10n.t.inspectorReportThanks : res == 'limited' ? CurbL10n.t.inspectorReportDaily : res == 'slow_down' ? CurbL10n.t.inspectorReportSlow : CurbL10n.t.inspectorReportFailed)));
+        content: Text(res == 'accepted'
+            ? CurbL10n.t.inspectorReportThanks
+            : res == 'limited'
+                ? CurbL10n.t.inspectorReportDaily
+                : res == 'slow_down'
+                    ? CurbL10n.t.inspectorReportSlow
+                    : CurbL10n.t.inspectorReportFailed)));
   }
 
   Future<void> _loadGarages() async {
     final c = widget.controller;
     final gs = await c.db.garagesNear(_e.segment.lat, _e.segment.lng);
     if (!mounted) return;
-    setState(() => _garages = RuleEvaluator.rankGarages(c.effectiveProfile, gs, _e.segment.lat, _e.segment.lng, haversineM));
+    setState(() => _garages = RuleEvaluator.rankGarages(
+        c.effectiveProfile, gs, _e.segment.lat, _e.segment.lng, haversineM));
   }
 
   Future<void> _flip() async {
@@ -97,13 +113,15 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     if (seg == null) return;
     final v = await c.evaluateSegment(seg);
     if (!mounted) return;
-    setState(() => _e = CurbEval(segment: seg, distanceM: _e.distanceM, verdict: v));
+    setState(
+        () => _e = CurbEval(segment: seg, distanceM: _e.distanceM, verdict: v));
     _loadGarages();
   }
 
   Future<void> _park() async {
     final c = widget.controller;
-    await c.parkHere(_e.segment.segmentId, lat: _e.segment.lat, lng: _e.segment.lng);
+    await c.parkHere(_e.segment.segmentId,
+        lat: _e.segment.lat, lng: _e.segment.lng);
     if (mounted) Navigator.pop(context);
   }
 
@@ -114,9 +132,11 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     return Card(
       margin: const EdgeInsets.only(top: 10),
       child: ListTile(
-        leading: Icon(hot ? Icons.local_police : Icons.receipt_long, color: hot ? CurbColors.restricted : null),
+        leading: Icon(hot ? Icons.local_police : Icons.receipt_long,
+            color: hot ? CurbColors.restricted : null),
         title: Text('${r.levelLabel} on ${_e.segment.street}'),
-        subtitle: Text('${r.total} tickets since July. Most common: $codes.\nBusiest: $hours.\nWhere tickets were written, not a rule. Follow the signs.'),
+        subtitle: Text(
+            '${r.total} tickets since July. Most common: $codes.\nBusiest: $hours.\nWhere tickets were written, not a rule. Follow the signs.'),
         isThreeLine: true,
       ),
     );
@@ -128,9 +148,13 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     return Card(
       margin: const EdgeInsets.only(top: 10),
       child: ListTile(
-        leading: Icon(roadway ? Icons.construction : Icons.engineering, color: roadway ? CurbColors.restricted : null),
-        title: Text(roadway ? CurbL10n.t.inspectorClosureRoadway : CurbL10n.t.inspectorClosureSidewalk),
-        subtitle: Text('${CurbL10n.t.inspectorClosureLine(cl.purpose.isEmpty ? CurbL10n.t.inspectorClosurePurposeDefault : cl.purpose, until)}\n${CurbL10n.t.inspectorClosureNote}'),
+        leading: Icon(roadway ? Icons.construction : Icons.engineering,
+            color: roadway ? CurbColors.restricted : null),
+        title: Text(roadway
+            ? CurbL10n.t.inspectorClosureRoadway
+            : CurbL10n.t.inspectorClosureSidewalk),
+        subtitle: Text(
+            '${CurbL10n.t.inspectorClosureLine(cl.purpose.isEmpty ? CurbL10n.t.inspectorClosurePurposeDefault : cl.purpose, until)}\n${CurbL10n.t.inspectorClosureNote}'),
         isThreeLine: true,
       ),
     );
@@ -139,10 +163,24 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
   Widget _confidenceChip() {
     final c = widget.controller;
     final (icon, text, color) = c.packIsSynthetic
-        ? (Icons.science_outlined, CurbL10n.t.inspectorDemoData, CurbColors.restricted)
+        ? (
+            Icons.science_outlined,
+            CurbL10n.t.inspectorDemoData,
+            CurbColors.restricted
+          )
         : _e.ruleCount == 0
-            ? (Icons.help_outline, CurbL10n.t.inspectorLowConfidence, CurbColors.restricted)
-            : (Icons.verified_outlined, _e.ruleCount < 0 ? CurbL10n.t.inspectorOpenData : CurbL10n.t.inspectorConfidence(_e.ruleCount), CurbColors.allowed);
+            ? (
+                Icons.help_outline,
+                CurbL10n.t.inspectorLowConfidence,
+                CurbColors.restricted
+              )
+            : (
+                Icons.verified_outlined,
+                _e.ruleCount < 0
+                    ? CurbL10n.t.inspectorOpenData
+                    : CurbL10n.t.inspectorConfidence(_e.ruleCount),
+                CurbColors.allowed
+              );
     return Chip(avatar: Icon(icon, size: 16, color: color), label: Text(text));
   }
 
@@ -157,12 +195,19 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
       children: [
         Row(children: [
-          Icon(CurbColors.iconForVerdict(v.verdict), color: color, size: 30, semanticLabel: CurbColors.labelForVerdict(v.verdict)),
+          Icon(CurbColors.iconForVerdict(v.verdict),
+              color: color,
+              size: 30,
+              semanticLabel: CurbColors.labelForVerdict(v.verdict)),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(seg.displayName, style: theme.textTheme.titleLarge),
-              Text(CurbL10n.t.inspectorCurbDistance(seg.sideName, DisplayFormat.distance(_e.distanceM)), style: theme.textTheme.bodySmall),
+              Text(
+                  CurbL10n.t.inspectorCurbDistance(
+                      seg.sideName, DisplayFormat.distance(_e.distanceM)),
+                  style: theme.textTheme.bodySmall),
             ]),
           ),
         ]),
@@ -171,50 +216,91 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
           verdict: v,
           notes: [
             if (v.moveBy != null) CurbL10n.t.inspectorMoveBy(_fmt(v.moveBy!)),
-            if (v.graceUntil != null) CurbL10n.t.inspectorGraceUntil(_fmt(v.graceUntil!)),
+            if (v.graceUntil != null)
+              CurbL10n.t.inspectorGraceUntil(_fmt(v.graceUntil!)),
           ],
         ),
+        TransitNotesView(
+            controller: widget.controller, lat: seg.lat, lng: seg.lng),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           Chip(
-            avatar: Icon(v.fits ? Icons.straighten : Icons.warning_amber, size: 16, color: v.fits ? CurbColors.allowed : CurbColors.forbidden),
-            label: Text(CurbL10n.t.inspectorFit(DisplayFormat.length(v.usableFeet), DisplayFormat.length(v.requiredFeet))),
+            avatar: Icon(v.fits ? Icons.straighten : Icons.warning_amber,
+                size: 16,
+                color: v.fits ? CurbColors.allowed : CurbColors.forbidden),
+            label: Text(CurbL10n.t.inspectorFit(
+                DisplayFormat.length(v.usableFeet),
+                DisplayFormat.length(v.requiredFeet))),
           ),
-          if (v.sweeperMythLocked) Chip(avatar: const Icon(Icons.cleaning_services, size: 16), label: Text(CurbL10n.t.inspectorSweeperMyth)),
+          if (v.sweeperMythLocked)
+            Chip(
+                avatar: const Icon(Icons.cleaning_services, size: 16),
+                label: Text(CurbL10n.t.inspectorSweeperMyth)),
           Chip(label: Text(widget.controller.mission.label)),
           _confidenceChip(),
           for (final r in _reports)
-            Chip(avatar: Icon(Icons.groups, size: 16, color: CurbColors.restricted), label: Text(CurbL10n.t.inspectorReporters(r.label, r.count.toString()))),
-          ActionChip(avatar: const Icon(Icons.flag_outlined, size: 16), label: Text(CurbL10n.t.inspectorReport), onPressed: _report),
-          ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 16), label: Text(CurbL10n.t.inspectorReport311), onPressed: () => showReport311Sheet(context, seg)),
+            Chip(
+                avatar:
+                    Icon(Icons.groups, size: 16, color: CurbColors.restricted),
+                label: Text(CurbL10n.t
+                    .inspectorReporters(r.label, r.count.toString()))),
+          ActionChip(
+              avatar: const Icon(Icons.flag_outlined, size: 16),
+              label: Text(CurbL10n.t.inspectorReport),
+              onPressed: _report),
+          ActionChip(
+              avatar: const Icon(Icons.campaign_outlined, size: 16),
+              label: Text(CurbL10n.t.inspectorReport311),
+              onPressed: () => showReport311Sheet(context, seg)),
         ]),
         for (final cl in _e.closures) _closureCard(context, cl),
         if (_risk != null) _riskCard(context, _risk!),
         LikelihoodCard(controller: widget.controller, eval: _e),
-        if (v.verdict != Verdict.allowed) GarageFallbackCard(garages: _garages, lat: seg.lat, lng: seg.lng, reason: CurbL10n.t.inspectorGarageReason),
+        if (v.verdict != Verdict.allowed)
+          GarageFallbackCard(
+              garages: _garages,
+              lat: seg.lat,
+              lng: seg.lng,
+              reason: CurbL10n.t.inspectorGarageReason),
         if (v.meterPlan != null) ...[
           const SizedBox(height: 12),
           _meterCard(context, v.meterPlan!),
           const SizedBox(height: 8),
-          PayForParkingSection(loadZone: widget.controller.db.meterForSegment, segmentId: seg.segmentId),
+          PayForParkingSection(
+              loadZone: widget.controller.db.meterForSegment,
+              segmentId: seg.segmentId),
         ],
         const SizedBox(height: 16),
-        Semantics(header: true, child: Text(CurbL10n.t.inspectorDetails, style: theme.textTheme.titleSmall)),
+        Semantics(
+            header: true,
+            child: Text(CurbL10n.t.inspectorDetails,
+                style: theme.textTheme.titleSmall)),
         const SizedBox(height: 6),
-        for (final f in [...v.hard, ...v.soft, ...v.findings.where((f) => f.severity == FindingSeverity.info)]) _finding(context, f),
+        for (final f in [
+          ...v.hard,
+          ...v.soft,
+          ...v.findings.where((f) => f.severity == FindingSeverity.info)
+        ])
+          _finding(context, f),
         if (_garages.isNotEmpty && v.verdict == Verdict.allowed) ...[
           const SizedBox(height: 16),
-          Text(CurbL10n.t.inspectorGaragesNearby, style: theme.textTheme.titleSmall),
+          Text(CurbL10n.t.inspectorGaragesNearby,
+              style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           for (final g in _garages.take(3))
             ListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              leading: Icon(Icons.local_parking, color: g.heightOk == false ? CurbColors.forbidden : CurbColors.accent),
+              leading: Icon(Icons.local_parking,
+                  color: g.heightOk == false
+                      ? CurbColors.forbidden
+                      : CurbColors.accent),
               title: Text(g.garage.name),
               subtitle: Text([
                 DisplayFormat.distance(g.distanceM),
-                if (g.garage.maxHeightFt != null) CurbL10n.t.inspectorClearance(g.garage.maxHeightFt!.toStringAsFixed(1)),
+                if (g.garage.maxHeightFt != null)
+                  CurbL10n.t.inspectorClearance(
+                      g.garage.maxHeightFt!.toStringAsFixed(1)),
                 if (g.heightOk == false) CurbL10n.t.inspectorTooTall,
                 if (g.suvSurchargeLikely) CurbL10n.t.inspectorSuvSurcharge,
               ].join(' · ')),
@@ -223,7 +309,12 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
         const SizedBox(height: 18),
         Row(children: [
           if (seg.oppositeSegmentId != null)
-            Expanded(child: OutlinedButton.icon(onPressed: _flip, icon: const Icon(Icons.swap_horiz), label: Text(CurbL10n.t.inspectorOtherSide(seg.oppositeSideName)))),
+            Expanded(
+                child: OutlinedButton.icon(
+                    onPressed: _flip,
+                    icon: const Icon(Icons.swap_horiz),
+                    label: Text(
+                        CurbL10n.t.inspectorOtherSide(seg.oppositeSideName)))),
           if (seg.oppositeSegmentId != null) const SizedBox(width: 10),
           Expanded(
             child: FilledButton.icon(
@@ -239,24 +330,51 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
 
   Widget _finding(BuildContext context, Finding f) {
     final (color, icon, word) = switch (f.severity) {
-      FindingSeverity.hard => (CurbColors.forbidden, Icons.block, CurbL10n.t.findingWordHard),
-      FindingSeverity.soft => (CurbColors.restricted, Icons.schedule, CurbL10n.t.findingWordSoft),
-      FindingSeverity.info => (CurbColors.accent, Icons.info_outline, CurbL10n.t.findingWordInfo),
+      FindingSeverity.hard => (
+          CurbColors.forbidden,
+          Icons.block,
+          CurbL10n.t.findingWordHard
+        ),
+      FindingSeverity.soft => (
+          CurbColors.restricted,
+          Icons.schedule,
+          CurbL10n.t.findingWordSoft
+        ),
+      FindingSeverity.info => (
+          CurbColors.accent,
+          Icons.info_outline,
+          CurbL10n.t.findingWordInfo
+        ),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Semantics(
         container: true,
-        label: '$word: ${f.title}. ${f.detail}${f.citation == null ? '' : ' ${f.citation}'}',
+        label:
+            '$word: ${f.title}. ${f.detail}${f.citation == null ? '' : ' ${f.citation}'}',
         excludeSemantics: true,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 4, height: 44, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
-          Padding(padding: const EdgeInsets.only(right: 8, top: 2), child: Icon(icon, size: 18, color: color)),
+          Container(
+              width: 4,
+              height: 44,
+              margin: const EdgeInsets.only(right: 10),
+              decoration: BoxDecoration(
+                  color: color, borderRadius: BorderRadius.circular(2))),
+          Padding(
+              padding: const EdgeInsets.only(right: 8, top: 2),
+              child: Icon(icon, size: 18, color: color)),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(f.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(f.title,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
               Text(f.detail, style: Theme.of(context).textTheme.bodyMedium),
-              if (f.citation != null) Text(f.citation!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70)),
+              if (f.citation != null)
+                Text(f.citation!,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: Colors.white70)),
             ]),
           ),
         ]),
@@ -268,24 +386,32 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
         color: CurbColors.surfaceHi,
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               const Icon(Icons.payments_outlined, size: 18),
               const SizedBox(width: 8),
-              Text(CurbL10n.t.inspectorMeter, style: Theme.of(context).textTheme.titleSmall),
+              Text(CurbL10n.t.inspectorMeter,
+                  style: Theme.of(context).textTheme.titleSmall),
             ]),
             const SizedBox(height: 6),
             Text(m.rateCentsPerHour != null
-                ? CurbL10n.t.inspectorMeterMaxStayRate(m.maxStayMin.toString(), (m.rateCentsPerHour! / 100).toStringAsFixed(2))
+                ? CurbL10n.t.inspectorMeterMaxStayRate(m.maxStayMin.toString(),
+                    (m.rateCentsPerHour! / 100).toStringAsFixed(2))
                 : CurbL10n.t.inspectorMeterMaxStay(m.maxStayMin.toString())),
-            Text(CurbL10n.t.inspectorMeterRegulated(_fmt(m.windowStart), _fmt(m.windowEnd))),
+            Text(CurbL10n.t.inspectorMeterRegulated(
+                _fmt(m.windowStart), _fmt(m.windowEnd))),
             if (m.canPayAhead) Text(CurbL10n.t.inspectorMeterPayAhead),
-            Text(CurbL10n.t.inspectorMeterPayByPlate(CurbL10n.isolate(widget.controller.profile.payByPlate)), style: Theme.of(context).textTheme.bodySmall),
+            Text(
+                CurbL10n.t.inspectorMeterPayByPlate(
+                    CurbL10n.isolate(widget.controller.profile.payByPlate)),
+                style: Theme.of(context).textTheme.bodySmall),
           ]),
         ),
       );
 
   static String _fmt(DateTime t) {
-    return CurbL10n.t.whenWeekdayTime(CurbL10n.weekdayShort(t.weekday), DisplayFormat.clock(t));
+    return CurbL10n.t.whenWeekdayTime(
+        CurbL10n.weekdayShort(t.weekday), DisplayFormat.clock(t));
   }
 }

@@ -6,3 +6,4 @@ data.ny.gov  backend ETL subway stations (no user data)
 nyc.gov  backend ETL ASP calendar scrape (no user data)
 maps.apple.com  walk_back.dart: link the user opens in Apple Maps on Walk there; the app never fetches it; contains only the car's destination, no plate/session data
 www.google.com  walk_back.dart: link the user opens in Google Maps on Walk there; the app never fetches it; contains only the car's destination, no plate/session data
+rrgtfsfeeds.s3.amazonaws.com  backend/etl/build_transit_pack.py: build-time download of the MTA GTFS zips (no user data); never called by the app

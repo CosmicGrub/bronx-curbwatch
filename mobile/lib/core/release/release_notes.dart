@@ -21,6 +21,19 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.11.0',
+    build: 15,
+    date: '2026-12-01',
+    headline: 'Subway, Metro-North and bus lines on the map, and honest zones',
+    changes: [
+      Change(ChangeKind.added, 'The Transit button now draws subway, Metro-North and bus lines, named stations and bus stops from MTA open data bundled in the app (no internet needed). Line colours are our own, not MTA artwork.'),
+      Change(ChangeKind.added, 'The parked card and curb sheet say how far the nearest station entrance is, and whether a bus stop, bus lane or bus camera route is right there. These are notes only and never change a parking verdict.'),
+      Change(ChangeKind.improved, 'The zones button is now "Zones and bus lanes": zones are named, tap one to read what it means, bus lanes show as orange dashed lines, and a small key explains the colours. Zone outlines are still approximate.'),
+      Change(ChangeKind.improved, 'The Transit button keeps curbs within 600 m of a stop by default (it was 800 m). Change it in Settings > Parking.'),
+      Change(ChangeKind.headsUp, 'MTA data may be incomplete or out of date. A bus stop dot is a point, not the legal no-standing length: read the sign. Bus camera start dates are published dates, not confirmed fine dates. Not tested on a phone yet.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.10.0',
     build: 14,
     date: '2026-12-01',

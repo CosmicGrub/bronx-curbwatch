@@ -38,9 +38,13 @@ import 'map_overlay_layout.dart';
 import 'experience/kerb_layers.dart';
 import 'experience/kerb_renderer.dart';
 import 'experience/draw_signature.dart';
+import 'experience/transit_layers.dart';
+import 'experience/transit_renderer.dart';
+import '../../core/transit/transit_models.dart';
 import 'experience/map_basemap.dart';
 import 'experience/map_camera_presets.dart';
 import 'nearby_list_sheet.dart';
+import 'transit_notes_view.dart';
 import '../../core/l10n/curb_l10n.dart';
 import '../../core/release/whats_new_store.dart';
 import '../settings/settings_registry.dart' show kAppBuildNumber;
@@ -166,7 +170,10 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   Future<void> _loadSpot() async {
     final sid = c.session?.id;
     _spotFor = sid;
-    final e = sid == null ? null : SpotPhotos.latestFor(await c.db.listVault(kinds: {VaultKind.spotPhoto}), sid);
+    final e = sid == null
+        ? null
+        : SpotPhotos.latestFor(
+            await c.db.listVault(kinds: {VaultKind.spotPhoto}), sid);
     if (mounted && _spotFor == sid) setState(() => _spot = e);
     unawaited(_maybePromptPhoto(e));
   }
@@ -177,15 +184,21 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   /// Offer it once per session, and only if the session just started: an old session found on app start must not nag.
   Future<void> _maybePromptPhoto(VaultEntry? existing) async {
     final s = c.session;
-    if (!mounted || s == null || existing != null || s.source == SessionSource.manual || _promptedFor == s.id) return;
+    if (!mounted ||
+        s == null ||
+        existing != null ||
+        s.source == SessionSource.manual ||
+        _promptedFor == s.id) return;
     if (DateTime.now().toUtc().difference(s.startedAt).inMinutes > 30) return;
     if (await c.db.getSetting('spot_prompted') == s.id || !mounted) return;
     _promptedFor = s.id;
-    unawaited(c.db.setSetting('spot_prompted', s.id)); // survives a restart: one prompt per session, ever
+    unawaited(c.db.setSetting('spot_prompted',
+        s.id)); // survives a restart: one prompt per session, ever
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: const Text('Parked automatically. Add a photo of your spot?'),
       duration: const Duration(seconds: 10),
-      action: SnackBarAction(label: 'Add photo', onPressed: () => unawaited(_takeSpotPhoto())),
+      action: SnackBarAction(
+          label: 'Add photo', onPressed: () => unawaited(_takeSpotPhoto())),
     ));
   }
 
@@ -194,7 +207,8 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
       _snack('Tap "I parked here" first, then add the photo.');
       return;
     }
-    final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 85);
+    final x = await _picker.pickImage(
+        source: ImageSource.camera, maxWidth: 1600, imageQuality: 85);
     if (x == null) return;
     try {
       final garage = await _readGarage(x.path);
@@ -205,13 +219,17 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
       }
       await _loadSpot();
       if (garage != null) {
-        _snack('Spot photo saved. I read "$garage" from it; check it against the photo.');
+        _snack(
+            'Spot photo saved. I read "$garage" from it; check it against the photo.');
         return;
       }
-      _snack(c.settings.value.geotagPhotos ? 'Spot photo saved with this parking session.' : 'Spot photo saved (location tagging is off in Settings > Privacy).');
+      _snack(c.settings.value.geotagPhotos
+          ? 'Spot photo saved with this parking session.'
+          : 'Spot photo saved (location tagging is off in Settings > Privacy).');
     } catch (e, st) {
       CrashLog.recordError('spot photo', e, st);
-      _snack('Could not save the photo. Details are in Settings > Diagnostics.');
+      _snack(
+          'Could not save the photo. Details are in Settings > Diagnostics.');
     }
   }
 
@@ -220,7 +238,8 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   Future<String?> _readGarage(String path) async {
     final ocr = ReceiptOcrService();
     try {
-      final r = await ocr.recognizeFile(path).timeout(const Duration(seconds: 8));
+      final r =
+          await ocr.recognizeFile(path).timeout(const Duration(seconds: 8));
       return GarageNote.parse(r.text);
     } catch (e, st) {
       CrashLog.recordError('spot photo: garage text', e, st);
@@ -239,10 +258,20 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         contentPadding: const EdgeInsets.all(12),
-        content: SecureImage(path: e!.imagePath!, width: 300, fit: BoxFit.contain, semanticLabel: 'Photo of where you parked'),
+        content: SecureImage(
+            path: e!.imagePath!,
+            width: 300,
+            fit: BoxFit.contain,
+            semanticLabel: 'Photo of where you parked'),
         actions: [
-          TextButton(onPressed: () { Navigator.pop(ctx); unawaited(_takeSpotPhoto()); }, child: const Text('Retake')),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                unawaited(_takeSpotPhoto());
+              },
+              child: const Text('Retake')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
         ],
       ),
     );
@@ -251,11 +280,13 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   void _onChanged() {
     if (!mounted) return;
     if (c.session?.id != _spotFor) {
-      _spot = null; // never show the previous session's photo on a new card while the read runs
+      _spot =
+          null; // never show the previous session's photo on a new card while the read runs
       unawaited(_loadSpot());
     }
     setState(() {});
     _redraw();
+    unawaited(_updateTransit());
     _disc.refreshLayer();
   }
 
@@ -265,6 +296,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   List<Circle> _drawnCircles = const [];
   List<Symbol> _drawnSymbols = const [];
   List<Fill> _drawnFills = const [];
+  final Map<String, OverlayZone> _fillToZone = {};
   final DrawSignature _drawSig = DrawSignature();
   int _styleGen =
       0; // bumps on every style (re)load so an in-flight redraw can tell its objects are stale
@@ -332,6 +364,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
         oldSymbols = _drawnSymbols,
         oldFills = _drawnFills;
     final newToSegment = <String, String>{};
+    final newFillToZone = <String, OverlayZone>{};
     final circles = <Circle>[];
     final symbols = <Symbol>[];
     final fills = <Fill>[];
@@ -389,17 +422,21 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
             circleStrokeWidth: 4)));
       }
       if (zones.isNotEmpty) {
-        fills.addAll(await m.addFills([
+        final added = await m.addFills([
           for (final z in zones)
             FillOptions(
               geometry: [
                 [for (final p in z.polygon) LatLng(p.lat, p.lng)]
               ],
-              fillColor: z.kind == 'STADIUM' ? '#D64545' : '#4DA3FF',
+              fillColor: z.kind == 'STADIUM' ? '#D64545' : '#2EC4B6',
               fillOpacity: 0.18,
               fillOutlineColor: '#FFFFFF',
             ),
-        ]));
+        ]);
+        fills.addAll(added);
+        for (var i = 0; i < added.length && i < zones.length; i++) {
+          newFillToZone[added[i].id] = zones[i];
+        }
       }
     } catch (_) {
       // silent-ok: the error is rethrown below after cleanup, so it is not swallowed.
@@ -416,6 +453,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     if (gen != _styleGen)
       return; // the style reloaded mid-draw: these objects belong to the old style
     // 3. Only now remove the previous picture.
+    _fillToZone
+      ..clear()
+      ..addAll(newFillToZone);
     _circleToSegment
       ..clear()
       ..addAll(newToSegment);
@@ -483,22 +523,129 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     final shown = on
         ? c.overlays.where((o) => o.kind == 'IBZ' || o.kind == 'STADIUM').length
         : 0;
+    unawaited(_updateTransit());
     _snack(!on
-        ? 'Zone outlines off'
-        : (shown == 0
-            ? 'Zone outlines on. None to show here.'
-            : 'Zone outlines on: stadium areas and industrial business zones show as tinted shapes where they are on the map.'));
+        ? 'Zones off'
+        : (shown == 0 && c.transitPack == null
+            ? 'Zones on. None to show here.'
+            : 'Zones on: named stadium and industrial areas (tap one for what it means) and bus lanes as orange dashed lines. See the key at the top.'));
   }
 
   void _toggleTransit() {
     final on = !c.transitOnly;
     c.setTransitOnly(on);
     final n = c.filteredNearby.length;
+    unawaited(_updateTransit());
     _snack(!on
-        ? 'Showing all curbs'
+        ? 'Showing all curbs, transit lines hidden'
         : (n == 0
-            ? 'Transit only is on, but no curbs here are near a stop. Move the map or tap again.'
-            : 'Transit only: $n curbs near a stop'));
+            ? 'Transit is on, but no curbs here are within ${c.settings.value.transitRadius.label} of a stop. Move the map or tap again.'
+            : 'Transit: subway, Metro-North and bus lines and stops are drawn, and only the $n curbs within ${c.settings.value.transitRadius.label} of a stop are shown (change the distance in Settings > Parking).'));
+  }
+
+  // ---- transit and zone layers (separate from the verdict dots) ----
+  TransitRenderer? _transit;
+  int _transitRun = 0;
+
+  /// Redraws lines, stations, bus stops, bus lanes and zone labels for what is on screen. Best effort: errors are logged and
+  /// the dots are never affected.
+  bool _transitBusy = false;
+  bool _transitAgain = false;
+
+  /// Runs one update at a time; a request that arrives meanwhile runs once more afterwards, so source writes never interleave.
+  Future<void> _updateTransit() async {
+    if (_transitBusy) {
+      _transitAgain = true;
+      return;
+    }
+    _transitBusy = true;
+    try {
+      do {
+        _transitAgain = false;
+        await _updateTransitOnce();
+      } while (_transitAgain && mounted);
+    } finally {
+      _transitBusy = false;
+    }
+  }
+
+  Future<void> _updateTransitOnce() async {
+    final t = _transit;
+    final pack = c.transitPack;
+    if (t == null || !_styleReady || !mounted) return;
+    final run = ++_transitRun;
+    final showT = c.transitOnly && pack != null;
+    final showZ = c.showAce;
+    try {
+      final lat = c.viewCenter.lat, lng = c.viewCenter.lng;
+      final lines = showT ? await c.transitLines() : const <TransitLine>[];
+      final stations = showT
+          ? await pack.stationsNear(lat, lng, 3500)
+          : const <TransitStation>[];
+      final stops =
+          showT ? await pack.busStopsNear(lat, lng, 1200) : const <BusStop>[];
+      final lanes = showZ && pack != null
+          ? await pack.busLanesNear(lat, lng, 3500)
+          : const <BusLane>[];
+      final zones = showZ
+          ? c.overlays
+              .where((o) => o.kind == 'IBZ' || o.kind == 'STADIUM')
+              .toList()
+          : const <OverlayZone>[];
+      if (!mounted || run != _transitRun)
+        return; // a newer update superseded this one
+      await t.update(
+          showTransit: showT,
+          showZones: showZ,
+          lines: lines,
+          stations: stations,
+          busStops: stops,
+          busLanes: lanes,
+          zones: zones);
+    } catch (e, st) {
+      CrashLog.recordError('transit layer update', e, st);
+    }
+  }
+
+  /// Tap on the map: if zones are on and the tap is inside a zone (and not on a curb dot, which has its own handler), explain it.
+  bool _zoneSheetOpen = false;
+
+  /// Explains a zone in plain words. One sheet at a time, so a fill tap and a map tap for the same touch cannot stack two.
+  void _showZone(OverlayZone z) {
+    if (_zoneSheetOpen || !mounted) return;
+    _zoneSheetOpen = true;
+    final info = ZoneInfo.of(z);
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(info.title, style: Theme.of(ctx).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text(info.body),
+              ]),
+        ),
+      ),
+    ).whenComplete(() => _zoneSheetOpen = false);
+  }
+
+  void _onMapTap(math.Point<double> point, LatLng ll) {
+    if (!c.showAce) return;
+    for (final e in c.filteredNearby) {
+      if (haversineM(ll.latitude, ll.longitude, e.segment.lat, e.segment.lng) <
+          14) return; // a curb dot was tapped
+    }
+    for (final z in c.overlays) {
+      if ((z.kind == 'IBZ' || z.kind == 'STADIUM') &&
+          z.contains(ll.latitude, ll.longitude)) {
+        _showZone(z);
+        return;
+      }
+    }
   }
 
   /// Flat -> Tilt -> Drive -> Flat. Tilt only changes the camera pitch of the same tiles; nothing about verdicts changes.
@@ -535,6 +682,13 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     _map = ctl;
     _kerb = KerbRenderer(ctl,
         dark: CurbColors.palette.brightness == Brightness.dark);
+    _transit = TransitRenderer(ctl,
+        dark: CurbColors.palette.brightness == Brightness.dark);
+    // Zones are fill annotations, and a tap on a fill is reported here, not to onMapClick.
+    ctl.onFillTapped.add((fill) {
+      final z = _fillToZone[fill.id];
+      if (z != null) _showZone(z);
+    });
     ctl.onCircleTapped.add((circle) {
       final id = _circleToSegment[circle.id];
       final e = id == null ? null : _bySegment[id];
@@ -576,12 +730,14 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     if (fix != null) AppHaptics.confirm();
     if (fix != null) await _cam(fix.lat, fix.lng, 17.5);
     if (!mounted) return;
-    final msg = c.statusMessage.isEmpty ? CurbL10n.t.hudParked : c.statusMessage;
+    final msg =
+        c.statusMessage.isEmpty ? CurbL10n.t.hudParked : c.statusMessage;
     if (fix != null && c.session != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(msg),
         duration: const Duration(seconds: 8),
-        action: SnackBarAction(label: 'Add photo', onPressed: () => unawaited(_takeSpotPhoto())),
+        action: SnackBarAction(
+            label: 'Add photo', onPressed: () => unawaited(_takeSpotPhoto())),
       ));
     } else {
       _snack(msg);
@@ -620,9 +776,15 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                   dark: CurbColors.palette.brightness ==
                       Brightness
                           .dark); // a (re)loaded style has none of our runtime layers
+            if (ctl != null) {
+              _transit = TransitRenderer(ctl,
+                  dark: CurbColors.palette.brightness == Brightness.dark);
+              unawaited(_updateTransit());
+            }
             _redraw();
           },
           onCameraIdle: _onCameraIdle,
+          onMapClick: _onMapTap,
           myLocationEnabled: true,
           compassEnabled: false,
           attributionButtonMargins: const math.Point(8, 8),
@@ -640,11 +802,17 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                 onVault: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                        builder: (_) => ReceiptVaultScreen(controller: c))).then((_) => _loadSpot())), // a photo deleted in the vault must leave the parked card
+                        builder: (_) =>
+                            ReceiptVaultScreen(controller: c))).then((_) =>
+                    _loadSpot())), // a photo deleted in the vault must leave the parked card
             const SizedBox(height: 8),
             _MissionChips(controller: c),
             const SizedBox(height: 8),
             _OverrideBanner(controller: c),
+            if (c.showAce || c.transitOnly)
+              _MapKey(
+                  zones: c.showAce,
+                  transit: c.transitOnly && c.transitPack != null),
             if (c.packIsSynthetic)
               _DemoBanner(
                   onTap: () => Navigator.push(
@@ -984,7 +1152,12 @@ class _CountdownState extends State<_Countdown> {
 }
 
 class _SessionCard extends StatelessWidget {
-  const _SessionCard({required this.controller, required this.onEnd, this.spot, this.onPhoto, this.onShowPhoto});
+  const _SessionCard(
+      {required this.controller,
+      required this.onEnd,
+      this.spot,
+      this.onPhoto,
+      this.onShowPhoto});
   final SessionController controller;
   final VoidCallback onEnd;
   final VaultEntry? spot;
@@ -1040,7 +1213,19 @@ class _SessionCard extends StatelessWidget {
                   target: v!.moveBy!,
                   color: color,
                   big: controller.drivingMode),
-            if (controller.session != null) _CarDistance(controller: controller, carLat: controller.session!.lat, carLng: controller.session!.lng, metersPerMinute: controller.settings.value.walkSpeed.metersPerMinute),
+            if (controller.session != null)
+              TransitNotesView(
+                  controller: controller,
+                  lat: controller.session!.lat,
+                  lng: controller.session!.lng,
+                  maxNotes: 3),
+            if (controller.session != null)
+              _CarDistance(
+                  controller: controller,
+                  carLat: controller.session!.lat,
+                  carLng: controller.session!.lng,
+                  metersPerMinute:
+                      controller.settings.value.walkSpeed.metersPerMinute),
             if (controller.session?.paidUntil != null)
               Text(
                   CurbL10n.t.hudPaidUntil(
@@ -1067,14 +1252,22 @@ class _SessionCard extends StatelessWidget {
                     label: 'Show the photo of where you parked',
                     child: InkWell(
                       onTap: onShowPhoto,
-                      child: ClipRRect(borderRadius: BorderRadius.circular(8), child: SecureImage(path: spot!.imagePath!, width: 56, height: 56, cacheWidth: 112, semanticLabel: 'Photo of where you parked')),
+                      child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SecureImage(
+                              path: spot!.imagePath!,
+                              width: 56,
+                              height: 56,
+                              cacheWidth: 112,
+                              semanticLabel: 'Photo of where you parked')),
                     ),
                   ),
                   const SizedBox(width: 8),
                 ],
                 ActionChip(
                   avatar: const Icon(Icons.add_a_photo, size: 18),
-                  label: Text(spot == null ? 'Photo of my spot' : 'Retake photo'),
+                  label:
+                      Text(spot == null ? 'Photo of my spot' : 'Retake photo'),
                   onPressed: onPhoto,
                 ),
               ]),
@@ -1093,7 +1286,11 @@ class _SessionCard extends StatelessWidget {
 /// "Your car is 320 m NE, about 4 min walk" with a button that opens walking directions. Reads a quiet position every 30 s
 /// while the parked card is on screen and the map is the visible page; hidden when you are at the car or no position is available.
 class _CarDistance extends StatefulWidget {
-  const _CarDistance({required this.controller, required this.carLat, required this.carLng, required this.metersPerMinute});
+  const _CarDistance(
+      {required this.controller,
+      required this.carLat,
+      required this.carLng,
+      required this.metersPerMinute});
   final SessionController controller;
   final double carLat;
   final double carLng;
@@ -1114,18 +1311,27 @@ class _CarDistanceState extends State<_CarDistance> {
   }
 
   Future<void> _tick() async {
-    if (!mounted || !TickerMode.of(context)) return; // another page is covering the map: skip the GPS read
+    if (!mounted || !TickerMode.of(context))
+      return; // another page is covering the map: skip the GPS read
     // Never read GPS while the app is in the background (Dart timers keep firing there, and the app holds background location).
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+      return;
     final p = await WalkBack.quickPosition();
     if (!mounted) return;
-    setState(() => _wb = p == null ? null : WalkBack.from(lat: p.lat, lng: p.lng, carLat: widget.carLat, carLng: widget.carLng));
+    setState(() => _wb = p == null
+        ? null
+        : WalkBack.from(
+            lat: p.lat,
+            lng: p.lng,
+            carLat: widget.carLat,
+            carLng: widget.carLng));
   }
 
   @override
   void didUpdateWidget(covariant _CarDistance old) {
     super.didUpdateWidget(old);
-    if (old.carLat != widget.carLat || old.carLng != widget.carLng) unawaited(_tick()); // re-parked or flipped
+    if (old.carLat != widget.carLat || old.carLng != widget.carLng)
+      unawaited(_tick()); // re-parked or flipped
   }
 
   @override
@@ -1142,7 +1348,8 @@ class _CarDistanceState extends State<_CarDistance> {
       return Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CarMissingScreen(controller: widget.controller))),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => CarMissingScreen(controller: widget.controller))),
           icon: const Icon(Icons.search_off, size: 18),
           label: const Text('Car not there?'),
         ),
@@ -1153,8 +1360,14 @@ class _CarDistanceState extends State<_CarDistance> {
       child: Row(children: [
         const Icon(Icons.directions_walk, size: 18),
         const SizedBox(width: 6),
-        Expanded(child: Text('Car: ${w.distanceText} ${w.compass} · about ${w.minutes(widget.metersPerMinute)} min walk', style: Theme.of(context).textTheme.bodySmall)),
-        TextButton(onPressed: () => WalkBack.openDirections(widget.carLat, widget.carLng), child: const Text('Walk there')),
+        Expanded(
+            child: Text(
+                'Car: ${w.distanceText} ${w.compass} · about ${w.minutes(widget.metersPerMinute)} min walk',
+                style: Theme.of(context).textTheme.bodySmall)),
+        TextButton(
+            onPressed: () =>
+                WalkBack.openDirections(widget.carLat, widget.carLng),
+            child: const Text('Walk there')),
         PopupMenuButton<Object>(
           tooltip: 'Other ways to get to the car',
           icon: const Icon(Icons.more_horiz),
@@ -1162,15 +1375,23 @@ class _CarDistanceState extends State<_CarDistance> {
             if (v is TravelMode) {
               WalkBack.openDirections(widget.carLat, widget.carLng, mode: v);
             } else if (v == 'guide') {
-              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FindCarScreen(controller: widget.controller)));
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) =>
+                      FindCarScreen(controller: widget.controller)));
             } else {
-              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CarMissingScreen(controller: widget.controller)));
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) =>
+                      CarMissingScreen(controller: widget.controller)));
             }
           },
           itemBuilder: (_) => [
-            const PopupMenuItem<Object>(value: 'guide', child: Text('Guide me with a compass arrow')),
-            for (final m in TravelMode.values) PopupMenuItem<Object>(value: m, child: Text('${m.label} to the car')),
-            const PopupMenuItem<Object>(value: 'missing', child: Text('Car not there?')),
+            const PopupMenuItem<Object>(
+                value: 'guide', child: Text('Guide me with a compass arrow')),
+            for (final m in TravelMode.values)
+              PopupMenuItem<Object>(
+                  value: m, child: Text('${m.label} to the car')),
+            const PopupMenuItem<Object>(
+                value: 'missing', child: Text('Car not there?')),
           ],
         ),
       ]),
@@ -1295,3 +1516,52 @@ typedef MissionChipsForTest = _MissionChips;
 typedef MiniFabForTest = _MiniFab;
 @visibleForTesting
 typedef ShuffleAssistantForTest = _ShuffleAssistant;
+
+/// A small key for the optional layers, so every colour on the map is explained while it is on screen. Text plus colour swatch
+/// (never colour alone) and one spoken label for screen readers.
+class _MapKey extends StatelessWidget {
+  const _MapKey({required this.zones, required this.transit});
+  final bool zones;
+  final bool transit;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(Color, String)>[
+      if (zones) (const Color(0xFFD64545), 'Stadium area'),
+      if (zones) (const Color(0xFF2EC4B6), 'Industrial zone'),
+      if (zones) (const Color(0xFFFF5A36), 'Bus lane (dashed)'),
+      if (transit) (const Color(0xFFFFFFFF), 'Station'),
+      if (transit) (const Color(0xFFE69F00), 'Subway line'),
+      if (transit) (const Color(0xFF2E9BFF), 'Select bus'),
+      if (transit) (const Color(0xFF7A8BA6), 'Local bus'),
+    ];
+    return Semantics(
+      container: true,
+      label: 'Map key: ${items.map((e) => e.$2).join(', ')}',
+      child: ExcludeSemantics(
+        child: Container(
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+              color: CurbColors.surface.withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(8)),
+          child: Wrap(spacing: 10, runSpacing: 2, children: [
+            for (final i in items)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                        color: i.$1,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.black54, width: 1))),
+                const SizedBox(width: 4),
+                Text(i.$2,
+                    style: const TextStyle(fontSize: 10, color: Colors.white)),
+              ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}

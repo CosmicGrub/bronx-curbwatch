@@ -2,6 +2,30 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.11.0 · 2026-12-01 · Transit pack, honest zones and bus lanes (builds on `3a4abb5`)
+Implements Masterfile 27.3 items A-C in their foreground, offline form. Transit is information only: it never changes a parking verdict. No device test; unit tests only.
+
+### Added
+- [DATA] **Standalone transit pack** `mobile/assets/db/bronx_transit.db` (1.04 MB, rev `1-live-bronx-transit-2026-12-01`), built by `backend/etl/build_transit_pack.py` (30 tests) from MTA GTFS and data.ny.gov and NYC Open Data: 135 stations (112 subway, 23 Metro-North), 441 entrances, 567 line shapes, 3,272 bus stops, 644 bus lanes, 41 camera (ACE) routes. Separate from the curb seed DB so it cannot alter a verdict. Box lat 40.78..40.92, lng -73.94..-73.74 (padded for stations/stops).
+- [MAP] **Transit layers** (`core/transit/*`, `features/map/experience/transit_*.dart`): subway, Metro-North and bus lines (own colour set, no MTA bullets or map), named stations, bus stops from zoom 15.5, rebuilt on every style load, separate from the curb dots.
+- [MAP] **Transit here notes** (`TransitNotesView`, `SessionController.transitNotesFor`) on the parked card and curb sheet: nearest entry entrance and walking minutes (straight line), bus stop within 25 m (No Standing; length is on the sign), bus lane within 20 m, camera route status.
+- [MAP] **Zone tap sheet and map key**: tap a zone for what it means; a key lists the colours in use. Stadium red, industrial teal (was blue), bus lanes orange dashed.
+- [SETTINGS] `transitRadius` (400/600/800/1200 m, Settings > Parking).
+
+### Changed
+- [MAP] Buttons renamed "Zones and bus lanes" and "Transit lines and stops" (all 7 languages, guide text, settings text). Transit radius default 600 m (was a fixed 800 m).
+- [UI] `transitOnly` now uses the setting instead of the 800 m constant.
+
+### Fixed during audit (Team H)
+- Tapping a zone: zones are fill annotations whose taps do not reach the map-click handler, so `onFillTapped` is now registered and mapped to the zone (one sheet at a time). Transit layer updates are serialised, and a rebuilt pack of the same size now replaces the copy on disk.
+- Accepted: bus-lane proximity uses the lane's vertices within 20 m, so a long sparse lane can be missed (notes are informational).
+
+### Known limits (honest)
+- Camera status is derived at run time from the published implementation date (the dataset has no fines date), assuming fines from date + 60 days, so a shipped pack does not go stale. This conflicted with the MTA page read on 2026-12-01 (Bx21 showed warning; the pack says fining), so the app words it as "fines likely but not confirmed". Verify before relying on it.
+- Zone outlines are still the hand-drawn approximate shapes; official IBZ boundaries not found/loaded. Not built: live alerts, events/film overlays, park-here-ride-there, offline stadium schedule, line-layer taps.
+- Metro-North ADA unknown. Not real time. Label font `Noto Sans Regular` untested on device. MTA terms on bundling simplified shapes unconfirmed: email opendata@mtahq.org.
+- Files touched were run through `dart format` this build, so the diff for session_controller, app_settings, settings_registry, bronx_map_screen, curb_inspector_sheet and map_guide includes formatting changes.
+
 ## 0.10.0 · 2026-12-01 · Guide me to the car, Car not there?, garage level (builds on `efb286b`)
 Implements the foreground-safe part of Masterfile 26.1 (items 5 compass arrow with haptics/voice, 10 car-missing flow, 8 garage level, 11 screen-reader announcements, 4 honest accuracy, 16 leave-by text). No device test; unit tests only. Everything needing background location, a new data pipeline or a hosted service is NOT built (see Masterfile 26.2).
 

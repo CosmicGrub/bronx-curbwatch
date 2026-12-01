@@ -1,3 +1,4 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
 import 'dart:async';
 import 'dart:convert';
 
@@ -35,6 +36,9 @@ import '../sync/curbwatch_api.dart';
 import '../sync/freshness_guard.dart';
 import '../sync/manifest_signature.dart';
 import '../sync/nyc_open_data.dart';
+import '../transit/transit_context.dart';
+import '../transit/transit_models.dart';
+import '../transit/transit_pack.dart';
 import 'arrival_plan.dart';
 import 'closures_service.dart';
 import 'community_reports_service.dart';
@@ -42,7 +46,12 @@ import 'pack_sync_service.dart';
 import 'paper_sign_rules.dart';
 
 class CurbEval {
-  const CurbEval({required this.segment, required this.distanceM, required this.verdict, this.ruleCount = -1, this.closures = const []});
+  const CurbEval(
+      {required this.segment,
+      required this.distanceM,
+      required this.verdict,
+      this.ruleCount = -1,
+      this.closures = const []});
 
   /// Active street-work closures on this block (informational; the rule engine is unchanged).
   final List<NycClosure> closures;
@@ -83,16 +92,59 @@ class SessionController extends ChangeNotifier {
   /// Opt-in automation (motion parking detection, "Park here?" prompts, plate watch).
   /// "Park here?" prompts honour quiet hours only when the user switched that on (default off = unchanged behaviour).
   late final AutomationService automation = AutomationService(this,
-      notifier: QuietAwarePromptNotifier(quiet: () => quietHours, applies: () => settings.value.quietAppliesToPrompts));
+      notifier: QuietAwarePromptNotifier(
+          quiet: () => quietHours,
+          applies: () => settings.value.quietAppliesToPrompts));
 
   static const _uuid = Uuid();
   static const bronxCenter = GeoPoint(40.8448, -73.8648);
+
+  /// Default straight-line distance for the Transit button (the setting `transitRadius` overrides it).
   static const feederRadiusM = 800.0;
+
+  /// The bundled transit pack (stations, entrances, lines, bus stops, bus lanes, camera routes). Null when it could not be
+  /// opened: transit drawing and notes then stay off, and nothing else changes.
+  TransitPack? transitPack;
+  List<TransitLine>? _transitLines;
+  List<AceRoute>? _aceRoutes;
+
+  /// All lines, loaded once.
+  Future<List<TransitLine>> transitLines() async =>
+      _transitLines ??= await transitPack?.allLines() ?? const [];
+
+  Future<List<AceRoute>> aceRoutes() async =>
+      _aceRoutes ??= await transitPack?.aceRoutes() ?? const [];
+
+  /// Plain-language transit notes for a place (nearest station and walk, bus stop, bus lane, camera status). Never affects a
+  /// verdict. Empty when the pack is missing or nothing is near.
+  Future<List<TransitNote>> transitNotesFor(double lat, double lng) async {
+    final pack = transitPack;
+    if (pack == null) return const [];
+    try {
+      return TransitContext.compute(
+        lat: lat,
+        lng: lng,
+        stations:
+            await pack.stationsNear(lat, lng, TransitContext.stationRadiusM),
+        entrances:
+            await pack.entrancesNear(lat, lng, TransitContext.stationRadiusM),
+        busStops:
+            await pack.busStopsNear(lat, lng, TransitContext.aceRouteRadiusM),
+        busLanes: await pack.busLanesNear(lat, lng, 60),
+        ace: await aceRoutes(),
+        metersPerMinute: settings.value.walkMetersPerMinute,
+      );
+    } catch (e, st) {
+      CrashLog.recordError('transit notes', e, st);
+      return const [];
+    }
+  }
 
   VehicleProfile profile = VehicleProfile.civilianDefault;
   bool profileLocked = false;
   Mission mission = Mission.parkUnattended;
-  late OverrideState overrides = OverrideState.offlineFallback(NycClock.nowWall());
+  late OverrideState overrides =
+      OverrideState.offlineFallback(NycClock.nowWall());
   ParkingSession? session;
   CurbVerdict? sessionVerdict;
   CurbSegment? sessionSegment;
@@ -111,7 +163,8 @@ class SessionController extends ChangeNotifier {
 
   // Extracted services (audit item A2). The public API below is unchanged; these hold the logic.
   late final ClosuresService _closuresService = ClosuresService(db: db);
-  late final CommunityReportsService _reports = CommunityReportsService(db: db, api: api);
+  late final CommunityReportsService _reports =
+      CommunityReportsService(db: db, api: api);
   late final PackSyncService _packSync = PackSyncService(db: db, api: api);
 
   /// NYC Open Data client (closures, plate lookup, 311 status).
@@ -123,7 +176,8 @@ class SessionController extends ChangeNotifier {
 
   /// Typed, versioned user settings (theme, units, lead times, walking speed...). Changes apply live: see
   /// [_onSettingsChanged]. Persisted as namespaced `s1.*` rows in the existing settings table.
-  late final SettingsController settings = SettingsController(store: FnSettingsStore(read: db.getSetting, write: db.setSetting));
+  late final SettingsController settings = SettingsController(
+      store: FnSettingsStore(read: db.getSetting, write: db.setSetting));
   AppearanceNotifier? appearanceTarget;
   AppSettings _appliedSettings = AppSettings.defaults;
 
@@ -157,12 +211,22 @@ class SessionController extends ChangeNotifier {
     final now = settings.value;
     final changed = now.changedFrom(_appliedSettings);
     _appliedSettings = now;
-    applyGlobalSettings(now); // palette first, so listeners notified below read the new brightness
+    applyGlobalSettings(
+        now); // palette first, so listeners notified below read the new brightness
     (appearanceTarget ?? AppearanceNotifier.instance).value = now;
     voice.rate = now.speechRate;
-    if (changed.contains('defaultArrivalMin')) arrival.setOffset(now.defaultArrivalMin);
+    if (changed.contains('defaultArrivalMin'))
+      arrival.setOffset(now.defaultArrivalMin);
     if (changed.contains('vehicleLengthOverrideFt')) unawaited(refreshNearby());
-    const alarmFields = {'meterWarnLeadMin', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'timeFormat', 'langOverride'};
+    const alarmFields = {
+      'meterWarnLeadMin',
+      'quietHoursEnabled',
+      'quietStartMin',
+      'quietEndMin',
+      'quietAppliesToCritical',
+      'timeFormat',
+      'langOverride'
+    };
     if (changed.any(alarmFields.contains) && session != null) {
       unawaited(_replan().catchError((Object e, StackTrace st) {
         CrashLog.recordError('alarm re-plan', e, st);
@@ -185,11 +249,15 @@ class SessionController extends ChangeNotifier {
     await refreshNearby(notify: true);
   }
 
-  Future<String?> reportCurb(String segmentId, String kind) => _reports.report(segmentId, kind);
+  Future<String?> reportCurb(String segmentId, String kind) =>
+      _reports.report(segmentId, kind);
+
   /// Asks the server for a block's recent reports, but only when the person opted in to sharing (the request itself tells the
   /// server which block they looked at).
   Future<List<CommunityReport>> communityReports(String segmentId) async =>
-      settings.value.shareDepartures ? _reports.forSegment(segmentId) : const <CommunityReport>[];
+      settings.value.shareDepartures
+          ? _reports.forSegment(segmentId)
+          : const <CommunityReport>[];
   final VoiceReadout voice = VoiceReadout();
 
   Future<void> setVoiceEnabled(bool v) async {
@@ -204,8 +272,10 @@ class SessionController extends ChangeNotifier {
     final v = sessionVerdict, seg = sessionSegment;
     if (!voiceEnabled || v == null || seg == null) return;
     final mb = v.moveBy;
-    await voice.speak('Parked on ${seg.displayName}, ${seg.sideName} side. ${v.headline}.${mb == null ? '' : ' Move by ${_hm(mb)}.'}');
+    await voice.speak(
+        'Parked on ${seg.displayName}, ${seg.sideName} side. ${v.headline}.${mb == null ? '' : ' Move by ${_hm(mb)}.'}');
   }
+
   int alertLeadMin = 60; // first "move soon" alert
   int alertFinalMin = 15; // last-chance alert
 
@@ -218,9 +288,11 @@ class SessionController extends ChangeNotifier {
       alertFinalMin = finalLead;
       await db.setSetting('alert_final_min', '$finalLead');
     }
-    if (session != null) await _replan(); // re-plan alarms with the new lead times
+    if (session != null)
+      await _replan(); // re-plan alarms with the new lead times
     _notify();
   }
+
   Map<String, String> packInfo = const {};
 
   Future<void> setDrivingMode(bool v) async {
@@ -230,12 +302,14 @@ class SessionController extends ChangeNotifier {
   }
 
   /// True when the loaded pack was built from synthetic fixture data, not NYC Open Data.
-  bool get packIsSynthetic => (packInfo['source'] ?? 'fixture-synthetic').contains('synthetic');
+  bool get packIsSynthetic =>
+      (packInfo['source'] ?? 'fixture-synthetic').contains('synthetic');
 
   List<OverlayZone> _overlays = const [];
   List<OverlayZone> get overlays => _overlays;
   List<TransitStop> transit = const [];
-  DateTime? _pendingReceiptExpiry; // armed receipt waiting for the next park action
+  DateTime?
+      _pendingReceiptExpiry; // armed receipt waiting for the next park action
   DateTime? _pendingReceiptAt;
   Timer? _ticker;
   StreamSubscription<BtEvent>? _btSub;
@@ -258,8 +332,10 @@ class SessionController extends ChangeNotifier {
     drivingMode = (await db.getSetting('driving_mode')) == '1';
     voiceEnabled = (await db.getSetting('voice')) == '1';
     plateLookupConsent = (await db.getSetting('plate_lookup_ok')) == '1';
-    alertLeadMin = int.tryParse(await db.getSetting('alert_lead_min') ?? '') ?? 60;
-    alertFinalMin = int.tryParse(await db.getSetting('alert_final_min') ?? '') ?? 15;
+    alertLeadMin =
+        int.tryParse(await db.getSetting('alert_lead_min') ?? '') ?? 60;
+    alertFinalMin =
+        int.tryParse(await db.getSetting('alert_final_min') ?? '') ?? 15;
     session = await db.activeSession();
     if (session != null) await _refreshSessionVerdict();
 
@@ -282,7 +358,8 @@ class SessionController extends ChangeNotifier {
       await automation.init();
     } catch (e, st) {
       CrashLog.recordError('automation init', e, st);
-      debugPrint('automation init failed: $e'); // opt-in extras must never block startup
+      debugPrint(
+          'automation init failed: $e'); // opt-in extras must never block startup
     }
 
     unawaited(_loadCachedOverrides().then((_) => refreshOverrides()));
@@ -290,7 +367,8 @@ class SessionController extends ChangeNotifier {
     _ticker = Timer.periodic(const Duration(seconds: 60), (_) {
       if (_disposed) return;
       refreshNearby(notify: true).catchError((Object e, StackTrace st) {
-        CrashLog.recordError('nearby refresh', e, st); // a failed tick must not become an unhandled async error
+        CrashLog.recordError('nearby refresh', e,
+            st); // a failed tick must not become an unhandled async error
       });
     });
     await refreshNearby();
@@ -315,7 +393,8 @@ class SessionController extends ChangeNotifier {
   // Profile / mission
   // ----------------------------------------------------------------------------------------------
 
-  Future<RuleLockInReceipt> lockProfile(VehicleProfile p, {bool replace = false}) async {
+  Future<RuleLockInReceipt> lockProfile(VehicleProfile p,
+      {bool replace = false}) async {
     final r = await profileRepo.lock(p, replace: replace);
     profile = r.profile;
     profileLocked = true;
@@ -351,7 +430,10 @@ class SessionController extends ChangeNotifier {
   // ----------------------------------------------------------------------------------------------
 
   Future<void> _loadCachedOverrides() async {
-    final cached = OverrideState.tryDecodeCached(await db.getSetting('overrides_json'), NycClock.nowWall(), DateTime.now().toUtc());
+    final cached = OverrideState.tryDecodeCached(
+        await db.getSetting('overrides_json'),
+        NycClock.nowWall(),
+        DateTime.now().toUtc());
     if (cached != null) {
       overrides = cached;
       _notify();
@@ -363,14 +445,19 @@ class SessionController extends ChangeNotifier {
       final j = await api.fetchOverridesJson();
       overrides = OverrideState.fromServerJson(j, NycClock.nowWall());
       await db.setSetting('overrides_json', jsonEncode(j));
-      statusMessage = overrides.fromServer ? 'Live overrides updated' : statusMessage;
+      statusMessage =
+          overrides.fromServer ? 'Live overrides updated' : statusMessage;
     } catch (e, st) {
       CrashLog.recordError('overrides refresh', e, st);
       // A document that failed verification is not "offline": say so, and really drop back to the statutory calendar
       // (no earlier live overrides are kept, since the failure may mean someone is feeding the phone old or forged ones).
-      final rejected = e is ManifestSignatureException || e is FreshnessException;
-      if (rejected) overrides = OverrideState.offlineFallback(NycClock.nowWall());
-      statusMessage = rejected ? 'Live overrides could not be verified: using statutory holiday calendar' : 'Offline: using statutory holiday calendar';
+      final rejected =
+          e is ManifestSignatureException || e is FreshnessException;
+      if (rejected)
+        overrides = OverrideState.offlineFallback(NycClock.nowWall());
+      statusMessage = rejected
+          ? 'Live overrides could not be verified: using statutory holiday calendar'
+          : 'Offline: using statutory holiday calendar';
     }
     await refreshNearby(notify: false);
     _notify();
@@ -383,24 +470,36 @@ class SessionController extends ChangeNotifier {
   /// Reads the vault ONCE and returns the dated paper-sign rules in force at [wallNow] (per segment id).
   /// Callers that evaluate many curbs at the same time (destination ranking, likelihood layer) build this once and
   /// pass it to [evaluateSegment] as `tempRules`, instead of re-reading the vault for every curb.
-  Future<Map<String, List<SignRule>>> buildTempRules(DateTime wallNow, Duration horizon) async =>
-      PaperSignRules.build(await db.listVault(kinds: {VaultKind.paperSign}), wallNow, horizon);
+  Future<Map<String, List<SignRule>>> buildTempRules(
+          DateTime wallNow, Duration horizon) async =>
+      PaperSignRules.build(
+          await db.listVault(kinds: {VaultKind.paperSign}), wallNow, horizon);
 
-  List<OverlayZone> _overlaysAt(double lat, double lng) => _overlays.where((o) => o.contains(lat, lng)).toList();
+  List<OverlayZone> _overlaysAt(double lat, double lng) =>
+      _overlays.where((o) => o.contains(lat, lng)).toList();
 
   /// Evaluate one curb. Pass a pin for hydrant-distance and 7-day/commercial-cap timing.
   ///
   /// Pass [tempRules] (from [buildTempRules]) to skip the per-call vault read when evaluating many curbs at one time.
-  Future<CurbVerdict> evaluateSegment(CurbSegment seg, {double? pinLat, double? pinLng, DateTime? parkedSinceWall, DateTime? nowWall, Map<String, List<SignRule>>? tempRules}) async {
+  Future<CurbVerdict> evaluateSegment(CurbSegment seg,
+      {double? pinLat,
+      double? pinLng,
+      DateTime? parkedSinceWall,
+      DateTime? nowWall,
+      Map<String, List<SignRule>>? tempRules}) async {
     final now = nowWall ?? NycClock.nowWall();
     // Local, never shared: a shared map was overwritten by concurrent evaluations at a different time (a later arrival),
     // so a map refresh could mix paper-sign rules computed for another moment.
     final temp = tempRules ?? await buildTempRules(now, mission.horizon);
-    final rules = [...await db.rulesFor(seg.segmentId), ...?temp[seg.segmentId]];
+    final rules = [
+      ...await db.rulesFor(seg.segmentId),
+      ...?temp[seg.segmentId]
+    ];
     final meter = await db.meterForSegment(seg.segmentId);
     final permits = await db.permitsFor(seg.segmentId, endingAfter: now);
     double? hydrant;
-    if (pinLat != null && pinLng != null) hydrant = await db.nearestHydrantFt(pinLat, pinLng);
+    if (pinLat != null && pinLng != null)
+      hydrant = await db.nearestHydrantFt(pinLat, pinLng);
     return RuleEvaluator.evaluate(EvalInput(
       segment: seg,
       rules: rules,
@@ -418,12 +517,14 @@ class SessionController extends ChangeNotifier {
 
   int _nearbyGen = 0;
 
-  Future<void> refreshNearby({double? lat, double? lng, bool notify = true}) async {
+  Future<void> refreshNearby(
+      {double? lat, double? lng, bool notify = true}) async {
     if (lat != null && lng != null) viewCenter = GeoPoint(lat, lng);
     final gen = ++_nearbyGen;
     final now = NycClock.nowWall();
     final tempRules = await buildTempRules(now, mission.horizon);
-    final near = await db.segmentsNear(viewCenter.lat, viewCenter.lng, radiusM: 300, limit: 40);
+    final near = await db.segmentsNear(viewCenter.lat, viewCenter.lng,
+        radiusM: 300, limit: 40);
     final ids = near.map((n) => n.segment.segmentId).toList();
     final rules = await db.rulesForSegments(ids);
     final permits = await db.permitsForSegments(ids, now);
@@ -447,10 +548,16 @@ class SessionController extends ChangeNotifier {
         ruleCount: (rules[s.segmentId] ?? const []).length,
         closures: closures.isEmpty
             ? const []
-            : ClosureMatcher.affecting(segmentStreet: s.street, lat: s.lat, lng: s.lng, closures: closures, wallNow: now),
+            : ClosureMatcher.affecting(
+                segmentStreet: s.street,
+                lat: s.lat,
+                lng: s.lng,
+                closures: closures,
+                wallNow: now),
       ));
     }
-    if (gen != _nearbyGen) return; // a newer refresh (map moved, settings changed) started: never overwrite it with stale data
+    if (gen != _nearbyGen)
+      return; // a newer refresh (map moved, settings changed) started: never overwrite it with stale data
     nearby = out;
     if (session != null) await _refreshSessionVerdict();
     unawaited(_pushCar());
@@ -460,9 +567,15 @@ class SessionController extends ChangeNotifier {
   /// Nearby curbs after the map filters (feeder / spot-sniper ordering) are applied.
   List<CurbEval> get filteredNearby {
     var l = nearby;
-    if (transitOnly) l = l.where((e) => (e.segment.feederM ?? double.infinity) <= feederRadiusM).toList();
+    if (transitOnly)
+      l = l
+          .where((e) =>
+              (e.segment.feederM ?? double.infinity) <=
+              settings.value.transitRadius.meters)
+          .toList();
     if (mission == Mission.spotSniper) {
-      int rank(Verdict v) => v == Verdict.allowed ? 0 : (v == Verdict.restricted ? 1 : 2);
+      int rank(Verdict v) =>
+          v == Verdict.allowed ? 0 : (v == Verdict.restricted ? 1 : 2);
       l = [...l]..sort((a, b) {
           final c = rank(a.verdict.verdict).compareTo(rank(b.verdict.verdict));
           return c != 0 ? c : a.distanceM.compareTo(b.distanceM);
@@ -483,7 +596,9 @@ class SessionController extends ChangeNotifier {
   Future<T> _exclusive<T>(Future<T> Function() body) {
     final run = _lockTail.then((_) => body());
     // The caller gets the error through [run]; the queue itself must keep moving.
-    _lockTail = run.then<void>((_) {}, onError: (Object _) {}); // silent-ok: error is delivered to the caller via `run`
+    _lockTail = run.then<void>((_) {},
+        onError: (Object
+            _) {}); // silent-ok: error is delivered to the caller via `run`
     return run;
   }
 
@@ -497,7 +612,9 @@ class SessionController extends ChangeNotifier {
     if (seg == null) return;
     sessionSegment = seg;
     sessionVerdict = await evaluateSegment(seg,
-        pinLat: s.lat, pinLng: s.lng, parkedSinceWall: NycClock.toWall(s.startedAt));
+        pinLat: s.lat,
+        pinLng: s.lng,
+        parkedSinceWall: NycClock.toWall(s.startedAt));
   }
 
   /// Resolve the current position without starting a session (map recentre).
@@ -513,7 +630,8 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Resolve where the car is (GPS + RF fusion) and park there.
-  Future<FusedFix?> parkAtCurrentLocation({SessionSource source = SessionSource.manual}) async {
+  Future<FusedFix?> parkAtCurrentLocation(
+      {SessionSource source = SessionSource.manual}) async {
     final fix = await fusion.resolve();
     if (fix == null) {
       statusMessage = 'No location fix. Allow location access and try again.';
@@ -528,12 +646,20 @@ class SessionController extends ChangeNotifier {
     }
     var chosen = fix.segment!;
     String? sideNote;
-    if (fix.ambiguous && settings.value.autoSide && chosen.oppositeSegmentId != null) {
+    if (fix.ambiguous &&
+        settings.value.autoSide &&
+        chosen.oppositeSegmentId != null) {
       final heading = await travelHeading.recentHeading();
-      final opp = heading == null ? null : await db.segment(chosen.oppositeSegmentId!);
+      final opp =
+          heading == null ? null : await db.segment(chosen.oppositeSegmentId!);
       if (heading != null && opp != null) {
         final aIsRight = SideInference.rightCurbIsA(
-            headingDeg: heading, axisDeg: chosen.axisDeg ?? opp.axisDeg, aLat: chosen.lat, aLng: chosen.lng, bLat: opp.lat, bLng: opp.lng);
+            headingDeg: heading,
+            axisDeg: chosen.axisDeg ?? opp.axisDeg,
+            aLat: chosen.lat,
+            aLng: chosen.lng,
+            bLat: opp.lat,
+            bLng: opp.lng);
         if (aIsRight != null) {
           chosen = aIsRight ? chosen : opp;
           sideNote = 'right side of the way you were driving';
@@ -541,20 +667,38 @@ class SessionController extends ChangeNotifier {
       }
     }
     await parkHere(chosen.segmentId,
-        lat: fix.lat, lng: fix.lng, source: source, meta: ParkMeta(accuracyM: fix.accuracyM, method: fix.method.name, ambiguous: fix.ambiguous, sideNote: sideNote));
+        lat: fix.lat,
+        lng: fix.lng,
+        source: source,
+        meta: ParkMeta(
+            accuracyM: fix.accuracyM,
+            method: fix.method.name,
+            ambiguous: fix.ambiguous,
+            sideNote: sideNote));
     if (sideNote != null) {
-      statusMessage = 'Two curbs were equally likely, so I picked the ${chosen.sideName} curb: the $sideNote. Tap Flip if that is wrong.';
+      statusMessage =
+          'Two curbs were equally likely, so I picked the ${chosen.sideName} curb: the $sideNote. Tap Flip if that is wrong.';
     } else if (fix.ambiguous) {
-      statusMessage = 'Two curbs are equally likely. Tap Flip if this is the wrong side.';
+      statusMessage =
+          'Two curbs are equally likely. Tap Flip if this is the wrong side.';
     }
     _notify();
     return fix;
   }
 
-  Future<ParkingSession> parkHere(String segmentId, {double? lat, double? lng, SessionSource source = SessionSource.manual, ParkMeta? meta}) =>
-      _exclusive(() => _parkHereLocked(segmentId, lat: lat, lng: lng, source: source, meta: meta));
+  Future<ParkingSession> parkHere(String segmentId,
+          {double? lat,
+          double? lng,
+          SessionSource source = SessionSource.manual,
+          ParkMeta? meta}) =>
+      _exclusive(() => _parkHereLocked(segmentId,
+          lat: lat, lng: lng, source: source, meta: meta));
 
-  Future<ParkingSession> _parkHereLocked(String segmentId, {double? lat, double? lng, SessionSource source = SessionSource.manual, ParkMeta? meta}) async {
+  Future<ParkingSession> _parkHereLocked(String segmentId,
+      {double? lat,
+      double? lng,
+      SessionSource source = SessionSource.manual,
+      ParkMeta? meta}) async {
     final seg = await db.segment(segmentId);
     if (seg == null) throw StateError('Unknown segment $segmentId');
     if (session != null) await _endSessionLocked(pulse: false);
@@ -567,7 +711,10 @@ class SessionController extends ChangeNotifier {
       source: source,
       plate: profile.hasPlate ? profile.licensePlate : null,
     );
-    if (_pendingReceiptExpiry != null && _pendingReceiptAt != null && DateTime.now().difference(_pendingReceiptAt!) < const Duration(minutes: 30)) {
+    if (_pendingReceiptExpiry != null &&
+        _pendingReceiptAt != null &&
+        DateTime.now().difference(_pendingReceiptAt!) <
+            const Duration(minutes: 30)) {
       s.paidUntil = _pendingReceiptExpiry;
       s.paidZoneLat = s.lat;
       s.paidZoneLng = s.lng;
@@ -582,7 +729,8 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Saves the "parking record" (what the app knew when you parked) to the vault. Never blocks or fails parking.
-  Future<void> _saveParkRecord(ParkingSession s, ParkMeta? meta, {String? replaceId, bool flipped = false, DateTime? capturedAt}) async {
+  Future<void> _saveParkRecord(ParkingSession s, ParkMeta? meta,
+      {String? replaceId, bool flipped = false, DateTime? capturedAt}) async {
     try {
       final data = ParkRecord.dataFor(
         session: s,
@@ -595,9 +743,15 @@ class SessionController extends ChangeNotifier {
         flippedAt: flipped ? DateTime.now().toUtc() : null,
         dataRevision: await db.getSetting('seed_rev') ?? 'unknown',
       );
-      await db.putVault(VaultEntry(id: replaceId ?? _uuid.v4(), kind: VaultKind.parkRecord, capturedAt: capturedAt ?? DateTime.now().toUtc(), rawText: '', data: data));
+      await db.putVault(VaultEntry(
+          id: replaceId ?? _uuid.v4(),
+          kind: VaultKind.parkRecord,
+          capturedAt: capturedAt ?? DateTime.now().toUtc(),
+          rawText: '',
+          data: data));
     } catch (e, st) {
-      CrashLog.recordError('park record', e, st); // the record is a convenience; parking itself must not fail
+      CrashLog.recordError('park record', e,
+          st); // the record is a convenience; parking itself must not fail
     }
   }
 
@@ -608,15 +762,24 @@ class SessionController extends ChangeNotifier {
     final seg = sessionSegment;
     final v = sessionVerdict;
     if (seg != null && v != null) {
-      final permits = await db.permitsFor(s.segmentId, endingAfter: NycClock.nowWall());
+      final permits =
+          await db.permitsFor(s.segmentId, endingAfter: NycClock.nowWall());
       final plan = quietHours.apply(AlarmPlanner.plan(
-          session: s, verdict: v, permits: permits, wallNow: NycClock.nowWall(), streetName: seg.displayName,
-          leadMin: alertLeadMin, finalMin: alertFinalMin, meterLeadMin: settings.value.meterWarnLeadMin));
+          session: s,
+          verdict: v,
+          permits: permits,
+          wallNow: NycClock.nowWall(),
+          streetName: seg.displayName,
+          leadMin: alertLeadMin,
+          finalMin: alertFinalMin,
+          meterLeadMin: settings.value.meterWarnLeadMin));
       await alarms.schedule(s.id, plan);
       final mb = v.moveBy;
       await alarms.showOngoing(
         mb == null ? 'Parked at ${seg.displayName}' : 'Move by ${_hm(mb)}',
-        mb == null ? '${seg.sideName} curb: ${v.headline}' : '${seg.displayName}: ${v.governing?.title ?? v.headline}',
+        mb == null
+            ? '${seg.sideName} curb: ${v.headline}'
+            : '${seg.displayName}: ${v.governing?.title ?? v.headline}',
       );
     }
     if (s.paidUntil != null && s.paidZoneLat != null && s.paidZoneLng != null) {
@@ -628,14 +791,26 @@ class SessionController extends ChangeNotifier {
 
   static String _hm(DateTime t) => DisplayFormat.clock(t);
 
-  Future<int> armHearingReminders(String summons, DateTime hearingWall) async => !settings.value.hearingReminders
-      ? 0 // the user turned hearing reminders off in Settings
-      : alarms.schedule('hearing:$summons', quietHours.apply(AlarmPlanner.planHearing(summons: summons, hearingWall: hearingWall, wallNow: NycClock.nowWall())));
+  Future<int> armHearingReminders(String summons, DateTime hearingWall) async =>
+      !settings.value.hearingReminders
+          ? 0 // the user turned hearing reminders off in Settings
+          : alarms.schedule(
+              'hearing:$summons',
+              quietHours.apply(AlarmPlanner.planHearing(
+                  summons: summons,
+                  hearingWall: hearingWall,
+                  wallNow: NycClock.nowWall())));
 
   /// Schedule 14/3/1-day reminders for a scanned summons.
-  Future<int> armTicketReminders(String summons, DateTime issuedWall) async => !settings.value.ticketReminders
-      ? 0 // the user turned ticket reminders off in Settings
-      : alarms.schedule('ticket:$summons', quietHours.apply(AlarmPlanner.planTicket(summons: summons, issuedWall: issuedWall, wallNow: NycClock.nowWall())));
+  Future<int> armTicketReminders(String summons, DateTime issuedWall) async =>
+      !settings.value.ticketReminders
+          ? 0 // the user turned ticket reminders off in Settings
+          : alarms.schedule(
+              'ticket:$summons',
+              quietHours.apply(AlarmPlanner.planTicket(
+                  summons: summons,
+                  issuedWall: issuedWall,
+                  wallNow: NycClock.nowWall())));
 
   /// Cancel the deadline and hearing reminders armed for [summons] (the ticket was deleted, paid or dismissed).
   Future<void> cancelTicketReminders(String summons) async {
@@ -661,16 +836,25 @@ class SessionController extends ChangeNotifier {
     await db.saveSession(s);
     await _afterSessionChange();
     if (settings.value.parkRecord) {
-      final prev = ParkRecord.latestFor(await db.listVault(kinds: {VaultKind.parkRecord}), s.id);
+      final prev = ParkRecord.latestFor(
+          await db.listVault(kinds: {VaultKind.parkRecord}), s.id);
       final pd = prev?.data ?? const <String, Object?>{};
       // One record per session. Keep the ORIGINAL capture time and fix details (it is evidence of what the app saw when you
       // parked); only the side, verdict and a "flipped" marker change.
-      await _saveParkRecord(s, ParkMeta(accuracyM: (pd['accuracyM'] as num?)?.toDouble(), method: pd['method'] as String?, ambiguous: pd['ambiguous'] == true),
-          replaceId: prev?.id, flipped: true, capturedAt: prev?.capturedAt);
+      await _saveParkRecord(
+          s,
+          ParkMeta(
+              accuracyM: (pd['accuracyM'] as num?)?.toDouble(),
+              method: pd['method'] as String?,
+              ambiguous: pd['ambiguous'] == true),
+          replaceId: prev?.id,
+          flipped: true,
+          capturedAt: prev?.capturedAt);
     }
   }
 
-  Future<void> endSession({bool pulse = true}) => _exclusive(() => _endSessionLocked(pulse: pulse));
+  Future<void> endSession({bool pulse = true}) =>
+      _exclusive(() => _endSessionLocked(pulse: pulse));
 
   Future<void> _endSessionLocked({bool pulse = true}) async {
     final s = session;
@@ -680,7 +864,8 @@ class SessionController extends ChangeNotifier {
     await alarms.cancelForSession(s.id);
     await alarms.clearOngoing();
     await drift.disarm();
-    if (pulse && settings.value.shareDepartures) unawaited(api.postDeparture(s.segmentId)); // opt-in only
+    if (pulse && settings.value.shareDepartures)
+      unawaited(api.postDeparture(s.segmentId)); // opt-in only
     session = null;
     sessionVerdict = null;
     sessionSegment = null;
@@ -706,7 +891,8 @@ class SessionController extends ChangeNotifier {
     } else {
       _pendingReceiptExpiry = instant;
       _pendingReceiptAt = DateTime.now();
-      statusMessage = 'Receipt armed: it will attach to your next parking spot.';
+      statusMessage =
+          'Receipt armed: it will attach to your next parking spot.';
       _notify();
     }
   }
@@ -718,10 +904,12 @@ class SessionController extends ChangeNotifier {
   Future<void> _carParkHere(String segmentId) async {
     final seg = await db.segment(segmentId);
     if (seg == null) return;
-    await parkHere(segmentId, lat: seg.lat, lng: seg.lng, source: SessionSource.carAction);
+    await parkHere(segmentId,
+        lat: seg.lat, lng: seg.lng, source: SessionSource.carAction);
   }
 
-  Future<void> _carFlip(String segmentId, String? oppositeId, String mode) async {
+  Future<void> _carFlip(
+      String segmentId, String? oppositeId, String mode) async {
     if (mode == 'session' && session != null) {
       await flipSessionSide();
     } else {
@@ -738,15 +926,20 @@ class SessionController extends ChangeNotifier {
     automation.onBluetoothEvent(e);
     if (e.type == BtEventType.disconnected) {
       // Queued while the app was not running and replayed much later: the car is long gone from that spot.
-      if (DateTime.now().toUtc().difference(e.at.toUtc()) > const Duration(minutes: 30)) return;
-      final fix = await fusion.resolve(lat: e.lat, lng: e.lng, accuracyM: e.accuracyM);
+      if (DateTime.now().toUtc().difference(e.at.toUtc()) >
+          const Duration(minutes: 30)) return;
+      final fix =
+          await fusion.resolve(lat: e.lat, lng: e.lng, accuracyM: e.accuracyM);
       if (fix?.segment == null) return;
       lastFix = fix;
       final cur = session;
       // The stereo dropping while the car sits at the pinned spot (engine off, phone leaves) is the same parking:
       // re-parking would reset the 7-day timer and discard an armed meter receipt.
-      if (cur != null && cur.endedAt == null && haversineM(fix!.lat, fix.lng, cur.lat, cur.lng) <= 25) return;
-      await parkHere(fix!.segment!.segmentId, lat: fix.lat, lng: fix.lng, source: SessionSource.bluetooth);
+      if (cur != null &&
+          cur.endedAt == null &&
+          haversineM(fix!.lat, fix.lng, cur.lat, cur.lng) <= 25) return;
+      await parkHere(fix!.segment!.segmentId,
+          lat: fix.lat, lng: fix.lng, source: SessionSource.bluetooth);
       await alarms.showNow(
         'Parked: ${fix.segment!.displayName}',
         '${fix.segment!.sideName} curb. ${sessionVerdict?.headline ?? ''}${fix.ambiguous ? '  Wrong side? Open the app and tap Flip.' : ''}',
@@ -759,11 +952,14 @@ class SessionController extends ChangeNotifier {
         if (_disposed) return;
         try {
           final fix = await fusion.gps.currentFix();
-          if (fix != null && session?.id == s.id && haversineM(fix.lat, fix.lng, s.lat, s.lng) > 25) {
+          if (fix != null &&
+              session?.id == s.id &&
+              haversineM(fix.lat, fix.lng, s.lat, s.lng) > 25) {
             await endSession();
           }
         } catch (e, st) {
-          CrashLog.recordError('bluetooth reconnect check', e, st); // never an unhandled error from a bare Timer
+          CrashLog.recordError('bluetooth reconnect check', e,
+              st); // never an unhandled error from a bare Timer
         }
       });
     }
@@ -790,7 +986,8 @@ class SessionController extends ChangeNotifier {
           oppositeSideName: e.segment.oppositeSideName,
         ),
     ];
-    await bridge.pushCurbs(cars, userLat: viewCenter.lat, userLng: viewCenter.lng);
+    await bridge.pushCurbs(cars,
+        userLat: viewCenter.lat, userLng: viewCenter.lng);
     final s = session, seg = sessionSegment, v = sessionVerdict;
     if (s != null && seg != null) {
       await bridge.pushSession(CarSessionPayload(
@@ -801,7 +998,11 @@ class SessionController extends ChangeNotifier {
         statusLine: v?.headline ?? '',
         lat: s.lat,
         lng: s.lng,
-        expiresAtMs: sessionDeadline(paidUntil: s.paidUntil, moveByInstant: v?.moveBy == null ? null : NycClock.toInstant(v!.moveBy!))?.millisecondsSinceEpoch,
+        expiresAtMs: sessionDeadline(
+                paidUntil: s.paidUntil,
+                moveByInstant:
+                    v?.moveBy == null ? null : NycClock.toInstant(v!.moveBy!))
+            ?.millisecondsSinceEpoch,
       ));
     }
   }
