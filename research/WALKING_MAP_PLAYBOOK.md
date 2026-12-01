@@ -21,7 +21,7 @@ Left: the first walk prototype. Next three: the upgraded one in overcast, indoor
 
 | # | Do this | Realism | Cost on Fold 5 | Risk |
 |---|---|---|---|---|
-| 1 | Real sidewalk, curb, roadbed and crosswalk geometry from the city's planimetric layers, instead of the flat photo | Very high | Low | Med: layer is a map download, not a row API (size unverified) |
+| 1 | Real sidewalk, curb, roadbed and crosswalk geometry from the city's planimetric layers, instead of the flat photo | Very high | Low | Low to med: live row API (ids 52n9-sdep sidewalk, 5xvt-8cbk curbs, i36f-5ih7 roadbed); needs a Bronx-only query and simplification |
 | 2 | Real sun and analytic sky, soft shadows near the camera, baked ambient occlusion on buildings | Very high | Low to med | Low |
 | 3 | Grammar-based facade generator driven by building year, class and floors (PLUTO), with PBR material sets | Very high | Low | Med: repetition; label "illustrative" |
 | 4 | Legible real sign meshes from the sign data, never generated or "fixed" text | High, product-critical | Low | Low |
@@ -67,14 +67,15 @@ Left: the first walk prototype. Next three: the upgraded one in overcast, indoor
 
 ## What was verified and what was not
 
-- **Verified live:** NYS 2024 aerial service (about 12 in, contact nysgis@its.ny.gov, terms unconfirmed); NYC Open Data footprints, trees and pedestrian-ramp locations (fields include ramp width, slopes and condition); the planimetric sidewalk and roadbed layers exist as map assets on NYC Open Data, but their row API returns empty, so the geometry needs a file download (size not checked).
+- **Verified live (I re-checked):** the planimetric sidewalk (52n9-sdep), curb (5xvt-8cbk) and roadbed (i36f-5ih7) layers return real geometry rows; PLUTO (64uk-42ks); footprints, trees (85,203 in the Bronx) and pedestrian ramps (29,316 citywide, with widths, slopes, condition). NYS 2024 aerial (cached tiles stop at zoom 19, about 0.30 m per pixel; terms unconfirmed, contact nysgis@its.ny.gov).
+- **Verified by the data team:** the city 3D Building Model is a 2014 citywide file (257 MB multipatch, 916 MB CityGML; headers only, not opened), LiDAR 2017 is about 180 GB, the elevation model 26.6 GB. No street-light, sidewalk-width, crosswalk-line or median datasets were found. No usable street-level photos: Mapillary needs a token and its coverage is unmeasured, KartaView is restricted, no city street-level program found.
 - **Verified:** Mapillary's API needs an access token; the Flutter GPU API is early preview; Spark (splat renderer) is MIT.
 - **From the research team's knowledge, not re-checked today:** most licences, all performance and pack-size numbers, Mapillary's CC BY-SA 4.0 terms. Check each licence file, and measure on a real Fold 5.
-- **Not done:** any device test, any glare measurement, any contrast check on the walk view, the planimetric download, the 3D Building Model format check.
+- **Not done:** any device test, any glare measurement, any contrast check on the walk view, opening the 3D Building Model, measuring Mapillary coverage. Full inventory: research/street/DATA_SOURCES.md.
 
 ## Next steps
 
-1. Download the planimetric sidewalk and roadbed layers for the Bronx and render real curbs and sidewalks.
+1. Query the sidewalk, curb and roadbed layers for the Bronx and render real curbs and sidewalks (replacing the flat photo underfoot). Street lights and crosswalk lines have no dataset, so those stay procedural or come from the aerial photo.
 2. Add PLUTO year, class and floors to the facade generator.
 3. Email nysgis@its.ny.gov for imagery terms and ask opendata@mtahq.org about bundling terms (already open).
 4. Decide whether to chase licensed street photos (Mapillary) or capture a hero block yourself.
