@@ -1,0 +1,433 @@
+{
+  "@@locale": "en",
+  "appName": "Bronx CurbWatch",
+  "@appName": {
+    "description": "Brand name. Never translate.",
+    "x-keep-english": true
+  },
+  "languageTitle": "Language",
+  "languageDescription": "Choose the language for the app, alerts and voice.",
+  "languageDevice": "Use device language",
+  "languageSimpleEnglish": "Simple English",
+  "languageSimpleHint": "Shorter words and short sentences. Same rules.",
+  "badgeOriginal": "Original text",
+  "badgeDictionaryChecked": "Dictionary-checked machine translation",
+  "badgePreview": "Preview",
+  "badgePreviewCaution": "Preview translation: quality is not verified. Check the sign and the English text.",
+  "@badgePreviewCaution": {
+    "x-safety": true
+  },
+  "languagePickerNotice": "Translations are machine-made and not certified. English is correct if they differ.",
+  "@languagePickerNotice": {
+    "x-safety": true
+  },
+  "aboutLanguagesTitle": "Languages",
+  "aboutLanguagesBody": "CurbWatch is written in English. Other languages are machine translations made by an AI model (Claude). They were not made by certified translators and may contain mistakes. The English text is the official wording for parking rules, tickets, fines and deadlines. If a translation and the English text disagree, follow the English. Check the posted sign and the NYC Department of Finance for the official rule.",
+  "@aboutLanguagesBody": {
+    "x-safety": true
+  },
+  "englishGovernsNote": "Machine translation. If it differs from the English, the English is correct.",
+  "@englishGovernsNote": {
+    "x-safety": true
+  },
+  "languageVoiceUnavailable": "Voice readout is not available in this language on this phone.",
+  "durationHours": "{count, plural, =1{1 hour} other{{count} hours}}",
+  "@durationHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
+  "@durationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "yourCar": "your car",
+  "@yourCar": {
+    "description": "Fallback noun phrase when no street name is known."
+  },
+  "restrictionDefault": "A parking restriction",
+  "@restrictionDefault": {
+    "x-safety": true
+  },
+  "permitPurposeDefault": "DOT construction permit",
+  "@permitPurposeDefault": {
+    "description": "DOT is the NYC Department of Transportation. Keep DOT."
+  },
+  "alarmTicketDueTitle": "{days, plural, =1{Ticket due tomorrow} other{Ticket due in {days} days}}",
+  "@alarmTicketDueTitle": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmTicketBody": "Summons {summons}: pay or dispute by {date} to avoid the late penalty.",
+  "@alarmTicketBody": {
+    "placeholders": {
+      "summons": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    },
+    "description": "date is already formatted as month/day.",
+    "x-safety": true
+  },
+  "alarmHearingEveTitle": "Dispute hearing tomorrow",
+  "@alarmHearingEveTitle": {
+    "x-safety": true
+  },
+  "alarmHearingMorningTitle": "Dispute hearing today",
+  "@alarmHearingMorningTitle": {
+    "x-safety": true
+  },
+  "alarmHearingBody": "Summons {summons}: bring your evidence and photos.",
+  "@alarmHearingBody": {
+    "placeholders": {
+      "summons": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMeterWarnTitle": "Meter expires in {minutes} min",
+  "@alarmMeterWarnTitle": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMeterWarnBody": "{hasStreet, select, yes{Re-pay or move {street} before {time}.} other{Re-pay or move your car before {time}.}}",
+  "@alarmMeterWarnBody": {
+    "placeholders": {
+      "hasStreet": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "description": "hasStreet is yes or no. street is a street name: never translate it.",
+    "x-safety": true
+  },
+  "alarmMeter5Title": "Meter expires in 5 min",
+  "@alarmMeter5Title": {
+    "x-safety": true
+  },
+  "alarmMeter5Body": "Last chance to re-pay: expires {time}.",
+  "@alarmMeter5Body": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMeterExpiredTitle": "Meter expired: grace ending",
+  "@alarmMeterExpiredTitle": {
+    "x-safety": true
+  },
+  "alarmMeterExpiredBody": "The 5-minute grace period ends at {time}.",
+  "@alarmMeterExpiredBody": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMoveEveningTitle": "Move your car tomorrow by {time}",
+  "@alarmMoveEveningTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMoveEveningBody": "{hasStreet, select, yes{{label} at {street}. Set your plan tonight.} other{{label} at your car. Set your plan tonight.}}",
+  "@alarmMoveEveningBody": {
+    "placeholders": {
+      "hasStreet": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMoveWarn60Title": "{hasStreet, select, yes{Move {street} within {duration}} other{Move your car within {duration}}}",
+  "@alarmMoveWarn60Title": {
+    "placeholders": {
+      "hasStreet": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmRestrictionStartsBody": "{label} starts {time}.",
+  "@alarmRestrictionStartsBody": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMoveWarn15Title": "Move now: {minutes} minutes left",
+  "@alarmMoveWarn15Title": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmMoveNowTitle": "Restriction starting",
+  "@alarmMoveNowTitle": {
+    "x-safety": true
+  },
+  "alarmMoveNowBody": "{label} starts now. Grace ends {time}.",
+  "@alarmMoveNowBody": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmPermitNightTitle": "Street work tomorrow at {place}",
+  "@alarmPermitNightTitle": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmPermitNightBody": "{purpose} starts {time}. Move your car tonight.",
+  "@alarmPermitNightBody": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmPermitWarn60Title": "Construction starts in 1 hour",
+  "@alarmPermitWarn60Title": {
+    "x-safety": true
+  },
+  "alarmPermitWarn60Body": "{hasStreet, select, yes{Move {street} before {time}.} other{Move your car before {time}.}}",
+  "@alarmPermitWarn60Body": {
+    "placeholders": {
+      "hasStreet": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmDay6Title": "Parked 6 days",
+  "@alarmDay6Title": {
+    "x-safety": true
+  },
+  "alarmDay6Body": "{hasStreet, select, yes{Move {street} within 24 hours (7-day vehicle guard).} other{Move your car within 24 hours (7-day vehicle guard).}}",
+  "@alarmDay6Body": {
+    "placeholders": {
+      "hasStreet": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "alarmFinalTitle": "Parked almost 7 days",
+  "@alarmFinalTitle": {
+    "x-safety": true
+  },
+  "alarmFinalBody": "{hasStreet, select, yes{Move {street} now to stay under the 7-day limit.} other{Move your car now to stay under the 7-day limit.}}",
+  "@alarmFinalBody": {
+    "placeholders": {
+      "hasStreet": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "promptParkHereTitle": "{verdict, select, allowed{Park here? Parking looks OK here} restricted{Park here? Parking here has limits} other{Park here? No parking here}}",
+  "@promptParkHereTitle": {
+    "placeholders": {
+      "verdict": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "promptParkHereLead": "{street}, {side} curb. {headline}",
+  "@promptParkHereLead": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      },
+      "side": {
+        "type": "String"
+      },
+      "headline": {
+        "type": "String"
+      }
+    },
+    "description": "street is a street name: never translate. side and headline come from the rule engine.",
+    "x-safety": true
+  },
+  "promptMoveBy": "Move by {time}.",
+  "@promptMoveBy": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "promptSideUncertain": "Side is uncertain: check the sign.",
+  "@promptSideUncertain": {
+    "x-safety": true
+  },
+  "promptEstimateNote": "estimate, not live availability",
+  "@promptEstimateNote": {
+    "description": "Keep the idea: this is a guess, not live data."
+  },
+  "promptOdds": "Odds of finding a spot here: {likelihood} ({note}).",
+  "@promptOdds": {
+    "placeholders": {
+      "likelihood": {
+        "type": "String"
+      },
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "promptNearestLegal": "Nearest legal curb: {street}, {walk}, {likelihood} ({note}).",
+  "@promptNearestLegal": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      },
+      "walk": {
+        "type": "String"
+      },
+      "likelihood": {
+        "type": "String"
+      },
+      "note": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "promptNoVerdictTitle": "Park here?",
+  "promptNoVerdictBody": "It looks like you just parked. Tap Park here to check the rules and start your move-by alerts.",
+  "promptEndTitle": "Leaving {street}?",
+  "@promptEndTitle": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    }
+  },
+  "promptEndBodyReconnected": "Your car reconnected and you are moving. End your parking session?",
+  "promptEndBodyDriving": "It looks like you are driving again. End your parking session?",
+  "promptSummonsOneTitle": "New open summons on your plate",
+  "@promptSummonsOneTitle": {
+    "x-safety": true
+  },
+  "promptSummonsOneBody": "Summons {summons}: {what}. {due}Open the app to review or dispute.",
+  "@promptSummonsOneBody": {
+    "placeholders": {
+      "summons": {
+        "type": "String"
+      },
+      "what": {
+        "type": "String"
+      },
+      "due": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "promptAmountDue": "Amount due {amount}.",
+  "@promptAmountDue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "promptViolationDefault": "a violation",
+  "@promptViolationDefault": {
+    "x-safety": true
+  },
+  "promptSummonsManyTitle": "{count, plural, =1{1 new open summons on your plate} other{{count} new open summonses on your plate}}",
+  "@promptSummonsManyTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "x-safety": true
+  },
+  "promptSummonsManyBody": "Total due {amount}. Open the app to review or dispute. Check the city site for the authoritative record.",
+  "@promptSummonsManyBody": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  }
+}
