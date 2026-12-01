@@ -19,10 +19,11 @@ import 'privacy_section.dart';
 import 'settings_widgets.dart';
 import '../../core/l10n/curb_l10n.dart';
 import 'language_picker.dart';
+import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.6.0';
-const String kAppBuildNumber = '6';
+const String kAppVersionName = '0.7.0';
+const String kAppBuildNumber = '7';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -783,6 +784,7 @@ class _AboutBlock extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.info_outline), title: Text('Bronx CurbWatch'), subtitle: Text('Offline-first NYC curb rules. Zero paywall.')),
       Text('Version $kAppVersionName (build $kAppBuildNumber)', key: const ValueKey('about-version')),
+      Align(alignment: Alignment.centerLeft, child: TextButton.icon(style: TextButton.styleFrom(minimumSize: const Size(48, 48)), onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const WhatsNewScreen())), icon: const Icon(Icons.new_releases_outlined), label: const Text('What\'s new'))),
       const SizedBox(height: 8),
       Text('Data sources and credits', style: t.titleSmall),
       const Text('Curb rules, meters, permits, closures and ticket data: NYC Open Data (data.cityofnewyork.us), published by the City of New York.\n'

@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: [main]
+    tags: ['v*']          # a release tag is built and signed like main (and needs the same secrets)
   pull_request:
   workflow_dispatch:
 
@@ -93,6 +94,7 @@ jobs:
         run: |
           # Secrets are passed through env (never interpolated into the script text).
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_KEYPASS" ]; then
+            echo "::add-mask::$KS_PASS"; echo "::add-mask::$KS_KEYPASS"; echo "::add-mask::$KS_ALIAS"   # mask BEFORE the values reach any later step
             (umask 077; printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks")
             echo "have_key=true" >> "$GITHUB_OUTPUT"
             {
@@ -101,7 +103,6 @@ jobs:
               echo "CURBWATCH_KEY_ALIAS=$KS_ALIAS"
               echo "CURBWATCH_KEY_PASSWORD=$KS_KEYPASS"
             } >> "$GITHUB_ENV"
-            echo "::add-mask::$KS_PASS"; echo "::add-mask::$KS_KEYPASS"; echo "::add-mask::$KS_ALIAS"
           elif [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; then
             # Pushes to main, tags and manual runs must be release-signed. Failing here is deliberate: a green
             # build with a debug-signed APK is how a wrong-key release slips out.

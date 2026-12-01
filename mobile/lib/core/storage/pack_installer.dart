@@ -95,6 +95,7 @@ class PackInstaller {
     await closeLive();
     final live = File(livePath);
     final bak = File(bakPath);
+    final hadLive = live.existsSync();
     var movedOld = false;
     try {
       await _deleteQuietly(bak);
@@ -106,7 +107,19 @@ class PackInstaller {
       await _rename(candidate, livePath);
       await openLive();
     } catch (e) {
-      // 3. Roll back: discard whatever sits at livePath, put the previous pack back, reopen it.
+      // 3a. The very first rename failed: the previous pack is still at livePath and untouched. Never delete it; just reopen it.
+      if (hadLive && !movedOld) {
+        await _deleteQuietly(candidate);
+        try {
+          await openLive();
+        } catch (e2) {
+          // silent-ok: falls through to the bundled-seed last resort; both reasons end up in the thrown message.
+          await _deleteQuietly(live);
+          await _lastResort('install failed ($e), reopening the untouched pack failed ($e2)');
+        }
+        throw PackInstallException('Pack install failed ($e); the previous pack is unchanged.', rolledBack: true);
+      }
+      // 3b. Roll back: discard whatever sits at livePath, put the previous pack back, reopen it.
       await _deleteQuietly(live);
       await _deleteQuietly(candidate);
       await _clearSidecars(livePath);

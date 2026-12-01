@@ -238,6 +238,11 @@ kb=$(grep -E "^const (int|String) kAppBuildNumber *=" mobile/lib/features/settin
 vbad=""
 [[ -n "$pv" && "$pv" == "$cv" && "$pv" == "$kv" && "$pv" == "$mv" ]] || vbad+="pubspec=$pv CHANGELOG_top=$cv kAppVersionName=$kv Masterfile_header=$mv; "
 [[ -z "$kb" || "$bn" == "$kb" ]] || vbad+="pubspec build +$bn vs kAppBuildNumber $kb; "
+# What's new standing rule: the newest in-app release note must be this version and build
+rn=mobile/lib/core/release/release_notes.dart
+rnv=$(grep -m1 -E "^\s*version: '" "$rn" 2>/dev/null | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)
+rnb=$(grep -m1 -E "^\s*build: [0-9]+" "$rn" 2>/dev/null | grep -oE "[0-9]+" || true)
+[[ "$rnv" == "$pv" && "$rnb" == "$bn" ]] || vbad+="in-app What's new newest entry is $rnv+$rnb, expected $pv+$bn (add a ReleaseNote in $rn); "
 if [[ -z "$vbad" ]]; then pass "version agreement" "$pv+$bn in pubspec, CHANGELOG, settings_registry, Masterfile"; else fail "version agreement" "$vbad"; fi
 
 # ---------------------------------------------------------------- 11. cross-team consistency (cheap static)

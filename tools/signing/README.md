@@ -16,11 +16,30 @@ If the key leaks, anyone can ship a malicious "update". Treat the keystore like 
 `tools/signing/verify_apk.sh app-release.apk` checks the signature and compares the certificate SHA-256 with
 `release-cert.sha256` (pinned, public). A debug-signed or wrongly-signed APK fails.
 
-## CI (GitHub Actions)
-Add repository secrets: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 curbwatch.jks`), `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Pushes to `main`, tags and manual runs REQUIRE the secrets (the job fails without them) and produce a release-signed APK that is
-verified against the pinned fingerprint. Pull requests from forks have no secrets, so they build with
-`allowDebugSigning` and the artifact is named `...-DEBUGSIGNED-NOT-FOR-RELEASE`.
+## CI (GitHub Actions): exactly what the owner must add
+Settings > Secrets and variables > Actions. **Four repository secrets** (all four are required; a missing or empty one fails the run):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 your-release.jks` (one line, no newline) |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore (store) password |
+| `ANDROID_KEY_ALIAS` | the key alias inside that keystore (the sandbox key uses `curbwatch`) |
+| `ANDROID_KEY_PASSWORD` | the key password |
+
+**Two repository variables** (not secrets; they are public values baked into the APK; empty is allowed but switches the feature off):
+
+| Variable | Value | If empty |
+|---|---|---|
+| `CURBWATCH_API` | `https://<your hosted backend>` | the APK is offline-only (no server calls) |
+| `CURBWATCH_MANIFEST_PUBKEY` | base64 public key from `python -m api.manifest_signing keygen` | the app verifies no manifest signature |
+
+Optional, not needed for the APK: secret `SOCRATA_APP_TOKEN` (reliable ETL runs), secret `CURBWATCH_MANIFEST_SIGNING_KEY` (private key; signs the weekly pack manifest in `etl-refresh`), variable `ETL_PUBLISH_RELEASE=true` (publish the weekly pack as a GitHub Release).
+
+Behaviour (read from `.github/workflows/build.yml`, never run on GitHub): pushes to `main`, pushes of `v*` tags and manual runs REQUIRE all four secrets: the `Decode release keystore` step exits 1 with an `::error::` annotation naming them, so `android-apk` (and `android-smoke`) fail closed by design. A pull request never receives the secrets (the workflow passes empty values for `pull_request`, and GitHub withholds them from fork PRs anyway); it builds with `ALLOW_DEBUG_SIGNING=1` and uploads `bronx-curbwatch-apk-DEBUGSIGNED-NOT-FOR-RELEASE`. With the secrets set, the job signs, then runs `tools/signing/verify_apk.sh`, which compares the APK certificate with `release-cert.sha256`.
+
+**The pinned fingerprint must match the key you upload.** `release-cert.sha256` holds the certificate of the sandbox-generated key. If you put your own keystore in the secrets, `Verify signing (pinned certificate)` fails until you replace the fingerprint (`keytool -list -v -keystore your-release.jks -alias <alias>`, copy the `SHA256:` line, update the file in the same commit). Conversely, if you upload the sandbox key, the pin matches but that key lives beside its password in the sandbox: see the custody checklist.
+
+Recommended repository settings (not enforceable from the repo): protect `main` and `v*` tags, and put the four secrets in a GitHub Environment (for example `release`) with a required reviewer so that `workflow_dispatch` on an arbitrary branch cannot read them. Actions are pinned to major tags (`@v4`), not commit SHAs; pin SHAs (or enable Dependabot for `github-actions`) before relying on the secrets with third-party actions (`subosito/flutter-action`, `reactivecircus/android-emulator-runner`).
 
 ## Key custody checklist (owner)
 1. Keep at least two encrypted copies of the keystore in different places (for example a password manager attachment

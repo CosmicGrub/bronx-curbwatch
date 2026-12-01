@@ -4,28 +4,28 @@ Offline-first curb-rule engine for the Bronx. It answers one question: **can I l
 
 ## Status: read this first
 
-Version in `mobile/pubspec.yaml` is 0.6.0+6 (git tag `v0.6.0`, local only: the push of the tag was rejected by the proxy; CI on `main` is red, see `docs/CHANGELOG.md` 0.6.0 post-ship notes). Work after the tag is uncommitted and targets 0.7.0. The full ledger of what is verified and what is not is `docs/MASTERFILE.md` (sections 6 and 16).
+Version in `mobile/pubspec.yaml` is 0.6.0+6 (git tag `v0.6.0`, local only: the push of the tag was rejected by the proxy; CI on `main` is red, see `docs/CHANGELOG.md` 0.6.0 post-ship notes). Work after the tag is committed locally as `d270d6b` ("v0.7.0 work in progress"; whether it is pushed and whether CI is green on it were not verified) and targets 0.7.0; `docs/CHANGELOG.md` has an "Unreleased 0.7.0" section. The full ledger of what is verified and what is not is `docs/MASTERFILE.md` (sections 6 and 16).
 
 | Area | State |
 |---|---|
-| Backend (FastAPI, ETL, pack manifest) | <!--count:pytest-->135<!--/count--> pytest tests pass in the working tree on 2026-12-01 (70 at tag v0.6.0; other teams were adding tests concurrently; generated: `tools/audit/counts.sh`; `tools/verify_all.sh` fails if this drifts). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
-| Flutter app (`mobile/lib`) | `flutter analyze` is clean and <!--count:dart-->655<!--/count--> Dart tests pass at tag v0.6.0 (the working tree has 613, of which 2 localisation tests were red mid-edit on 2026-12-01; update this number from `tools/audit/counts.sh` when the tree is green) (rule engine, parsers, auditor, discovery, automation, widget layout tests). **Nothing has been run on a device or emulator.** |
+| Backend (FastAPI, ETL, pack manifest) | <!--count:pytest-->141<!--/count--> pytest tests pass in the working tree on 2026-12-01 (70 at tag v0.6.0; the count grew with the 0.7.0 work; generated: `tools/audit/counts.sh`; `tools/verify_all.sh` fails if this drifts). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
+| Flutter app (`mobile/lib`) | `flutter analyze` is clean and <!--count:dart-->665<!--/count--> Dart tests pass at tag v0.6.0 (the working tree has 613, of which 2 localisation tests were red mid-edit on 2026-12-01; update this number from `tools/audit/counts.sh` when the tree is green) (rule engine, parsers, auditor, discovery, automation, widget layout tests). **Nothing has been run on a device or emulator.** |
 | Android native (Kotlin, Android Auto, activity receivers) | A signed 0.6.0+6 release APK built locally (pre-flight, 458 s); the same build has never gone green on GitHub CI. Nothing has run on a device. |
 | iOS and CarPlay (Swift) | Never compiled. CarPlay needs Apple's parking entitlement (`com.apple.developer.carplay-parking`). |
-| `mobile/assets/db/bronx_curbs_seed.db` | **Real Bronx pack** (schema v3, built 2026-12-01 from NYC Open Data): 12,104 curb segments, 49,752 parsed sign rules, plus meters, hydrants, permits, LinkNYC anchors, garages and per-street ticket statistics. About 17% of usable signs are not understood by the parser (the verdict can miss a rule). |
+| `mobile/assets/db/bronx_curbs_seed.db` | **Real Bronx pack** (schema v3, built 2026-12-01 from NYC Open Data): 12,104 curb segments, 49,752 parsed sign rules, plus meters, hydrants, permits, LinkNYC anchors, garages and per-street ticket statistics. About 17% of usable signs yield no rule in this pack (most are bus panels and info signs; the 2026-12-01 measurement is in `tools/gaps/GAPS.md` K1). The 0.7.0 sign classifier and 40 new reserved-space rules are in the code but this pack was NOT rebuilt, so the verdict can still miss a rule and no screen warns about unreadable signs yet. |
 | Networking default | `CURBWATCH_API` is empty by default: the app is offline-first and makes no server calls unless you build with `--dart-define=CURBWATCH_API=https://...`. Closures and plate lookup go directly to NYC Open Data. |
 | Statutes, fines, clocks | Unverified defaults. Not legal advice. |
 
-Features in the working tree: verdict map with 1-tap side flip, countdown and alarms, ASP shuffle assistant, paper-sign and receipt vault, ticket defect auditor and dispute export, street closures, plate lookup, spot-likelihood estimate with map layer, destination search ranked by legality and likelihood, garage fallback with SpotHero/ParkWhiz links, opt-in motion-based "Park here?" prompts and plate watch, 311 tracker, signed pack manifests (server side only; the app does not verify signatures yet).
+Features in the working tree: verdict map with 1-tap side flip, countdown and alarms, ASP shuffle assistant, paper-sign and receipt vault, ticket defect auditor and dispute export, street closures, plate lookup, spot-likelihood estimate with map layer, destination search ranked by legality and likelihood, garage fallback with SpotHero/ParkWhiz links, opt-in motion-based "Park here?" prompts and plate watch, 311 tracker, six machine-translated languages (Spanish, Chinese Simplified/Traditional, French, Russian, Korean; English governs; not native-reviewed), Ed25519-signed pack manifests (the app verifies them only when a public key is pinned at build time; the signed overrides document is NOT verified by the app).
 
 ## Architecture
 
 ```
 NYC Open Data (Socrata) ──► backend/etl/ingest_and_parse.py ──► bronx_curbs_seed.db (SQLite pack)
                                                                        │
-                              backend/api (FastAPI)  ◄── manifest/delta ┘
+                              backend/api (FastAPI)  ◄── manifest ┘
   /v1/status/overrides  holidays + ASP calendar + NWS alerts + Yankees lockout
-  /v1/packs/*           pack manifest, download, delta
+  /v1/packs/*           pack manifest, download (GET /v1/curbs/delta answers 501: full packs only)
   /v1/pulse/departures  anonymous "a spot just opened" signal
                               │
                               ▼

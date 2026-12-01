@@ -277,7 +277,7 @@ void main() {
     await pumpHub(tester);
     await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Version 0.6.0 (build 6)'), findsWidgets);
+    expect(find.textContaining('Version 0.7.0 (build 7)'), findsWidgets);
     expect(find.textContaining('NYC Open Data'), findsWidgets);
     await tester.ensureVisible(find.text('Read the honest limitations'));
     await tester.tap(find.text('Read the honest limitations'));

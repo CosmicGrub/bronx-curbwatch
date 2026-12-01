@@ -53,6 +53,54 @@
       }
     },
     {
+      "name": "overrides_with_freshness",
+      "canonical": "{\"asp\":{\"holiday_type\":\"ASP_ONLY\",\"meters_suspended\":false,\"name\":\"Test Day\",\"source\":\"statutory+operator-calendar\",\"suspended\":true,\"upcoming_7d\":[{\"date\":\"2026-12-08\",\"name\":\"Other\",\"type\":\"ASP_ONLY\"}]},\"calendar_days_remaining\":395,\"generated_at\":\"2026-12-01T15:00:00Z\",\"nyc_local_date\":\"2026-12-01\",\"school\":{\"in_session\":true,\"source\":\"heuristic+operator-calendar\"},\"serial\":1796223600,\"stadium\":{\"active\":null,\"event_lockout_active\":false,\"next\":null,\"source_ok\":true,\"tfr_active\":false},\"ttl_seconds\":300,\"valid_until\":\"2026-12-01T15:10:00Z\",\"weather\":{\"alerts\":[],\"flood_warning\":false,\"ok\":true,\"snow_emergency_possible\":false}}",
+      "signed": {
+        "generated_at": "2026-12-01T15:00:00Z",
+        "nyc_local_date": "2026-12-01",
+        "serial": 1796223600,
+        "valid_until": "2026-12-01T15:10:00Z",
+        "ttl_seconds": 300,
+        "calendar_days_remaining": 395,
+        "asp": {
+          "suspended": true,
+          "holiday_type": "ASP_ONLY",
+          "name": "Test Day",
+          "meters_suspended": false,
+          "upcoming_7d": [
+            {
+              "date": "2026-12-08",
+              "name": "Other",
+              "type": "ASP_ONLY"
+            }
+          ],
+          "source": "statutory+operator-calendar"
+        },
+        "school": {
+          "in_session": true,
+          "source": "heuristic+operator-calendar"
+        },
+        "weather": {
+          "ok": true,
+          "snow_emergency_possible": false,
+          "flood_warning": false,
+          "alerts": []
+        },
+        "stadium": {
+          "source_ok": true,
+          "event_lockout_active": false,
+          "tfr_active": false,
+          "active": null,
+          "next": null
+        },
+        "signature": {
+          "alg": "ed25519",
+          "key_id": "56475aa75463474c",
+          "value": "UY8gv9JZzhS0kE+BBDMcnlSTXuFrmy5mnlOnr6eppRvjMKMYO+Bckqx319ly5Wai0VVNHwNL7Bp6WLkkfrdoDw=="
+        }
+      }
+    },
+    {
       "name": "key_order_and_nesting",
       "canonical": "{\"a\":{\"x\":\"\\u00ff\\u0000\\u001f\\u007f\",\"y\":[3,2,{\"a\":null,\"b\":1}]},\"packs\":[],\"z\":1}",
       "signed": {

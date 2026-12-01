@@ -57,6 +57,14 @@ void main() {
     expect(safeErrorText(StateError('boom')), contains('boom'));
   });
 
+  test('X-app: sqflite exception text (sql + bound args holding a plate or a location) is redacted', () {
+    const e = "DatabaseException(UNIQUE constraint failed: sessions.id) sql 'INSERT INTO sessions (id, plate, lat, lng) VALUES (?, ?, ?, ?)' args [s1, SECRET77, 40.8448, -73.8648]";
+    final out = safeErrorText(e);
+    expect(out, isNot(contains('SECRET77')));
+    expect(out, isNot(contains('40.8448')));
+    expect(out, contains('UNIQUE constraint failed'));
+  });
+
   test('plate watch: a plate-bearing ClientException never reaches the log', () async {
     final env = _Env(http.ClientException('plate lookup 500', plateUri));
     expect(await PlateWatchRunner(env).run(), PlateWatchOutcome.failed);

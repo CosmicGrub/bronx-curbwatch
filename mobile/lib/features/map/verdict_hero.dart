@@ -74,7 +74,7 @@ class VerdictHero extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       container: true,
-      label: '${CurbL10n.t.verdictQuestion} ${s.answer}. ${CurbColors.labelForVerdict(s.verdict)}. ${CurbL10n.t.verdictWhyLabel} ${s.reason}${notes.isEmpty ? '' : ' ${notes.join('. ')}.'}',
+      label: '${CurbL10n.t.verdictQuestion} ${s.answer}. ${CurbColors.labelForVerdict(s.verdict)}. ${CurbL10n.t.verdictWhyLabel} ${s.reason}${notes.isEmpty ? '' : ' ${notes.join('. ')}.'}${CurbL10n.isTranslated ? ' ${CurbL10n.t.englishGovernsNote} ${CurbL10n.forTag('en').englishGovernsNote}' : ''}',
       excludeSemantics: true,
       child: Container(
         key: const ValueKey('verdict-hero'),

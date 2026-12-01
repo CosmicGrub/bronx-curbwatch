@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:bronx_curbwatch/core/engine/rule_evaluator.dart';
+import 'package:bronx_curbwatch/core/l10n/curb_l10n.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
 import 'package:bronx_curbwatch/core/models/vehicle_profile.dart';
 import 'package:bronx_curbwatch/core/theme/app_theme.dart';
@@ -119,6 +120,18 @@ void main() {
         expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).data, e.value);
       });
     }
+
+    testWidgets('X-app: TalkBack hears the "English governs" note when a translation is active (and nothing extra in English)', (t) async {
+      final v = eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60)]);
+      final handle = t.ensureSemantics();
+      addTearDown(() => CurbL10n.configure(''));
+      await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12))));
+      expect(find.bySemanticsLabel(RegExp('Machine translation')), findsNothing, reason: 'English users hear no change');
+      CurbL10n.configure('es');
+      await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12))));
+      expect(find.bySemanticsLabel(RegExp('Machine translation. If it differs from the English, the English is correct.')), findsOneWidget);
+      handle.dispose();
+    });
 
     testWidgets('long "Until Thu 8:00 AM" wraps at 1.6x on a narrow screen', (t) async {
       final v = eval([rule(RuleCategory.noParking, start: 8 * 60, end: 10 * 60, days: 1 << 3)]);

@@ -10,7 +10,7 @@ Every NYC DOT sign text falls in exactly one class:
   verify_on_sign       regulatory or unreadable, and NOT represented as a rule: the app must say "verify on the sign"
 
 Unknown stays unknown: anything not matched by an explicit pattern below falls into `verify_on_sign`, never into
-`informational`. Patterns are anchored on real texts from `nfid-uabd` (see backend/tests/fixtures/real_sign_texts.json).
+`informational`. Patterns are anchored on real texts from `nfid-uabd` (see backend/tests/real_sign_texts.json).
 
 `notice_for()` additionally returns a short user-facing note for signs that need one even though the sign was parsed
 (seasonal signs are stored as year-round: the pack has no calendar months).
@@ -42,6 +42,11 @@ _INFORMATIONAL = re.compile(
     r"^HUNTS POINT MARKET KEEP RIGHT$|^BJK TENNIS CENTER .* USE EXIT|^CURBSIDE EV CHARGING SIGN W/ INFORMATION$|"
     r"^NAVILENS BUS STOP|^FORDHAM PLAZA SIGN \(INFORMATIONAL\)$|^SIDEWALK CLOSED$"
 )
+# Defence in depth: several _INFORMATIONAL patterns are unanchored (PANEL, DELINEATOR, O'CLOCK ARROW...). If the text ALSO carries
+# regulatory vocabulary that the parser did not turn into a rule, it is not informational: it falls to verify_on_sign.
+_REGULATORY_WORDS = re.compile(
+    r"\b(PARKING|STANDING|STOPPING|TAXI|LOADING|UNLOADING|HANDICAP\w*|DISABLED|PERMIT|AUTHORIZED|EXCEPT|"
+    r"TOW(ED|ING)?|HYDRANT|FIRE ZONE|ANYTIME|RESERVED|LAYOVER|\d+\s*(AM|PM|HR|HRS|HOUR|HOURS|MIN|MINUTE|MINUTES))\b")
 _OTHER_VEHICLE = re.compile(r"^SHARED E-SCOOTER (PARKING|PROGRAM|PILOT) SIGN$")
 _COVERED = re.compile(r"^TRUCK OR TRAILER PARKING PROHIBITED 9PM-5AM$")
 _ORIENTATION = re.compile(
@@ -80,7 +85,7 @@ def classify_sign(text: Optional[str]) -> SignClass:
         return SignClass(OTHER_VEHICLE, "shared e-scooter program sign")
     if _ORIENTATION.search(core):
         return SignClass(ORIENTATION, "angle / parallel parking requirement")
-    if _INFORMATIONAL.search(core):
+    if _INFORMATIONAL.search(core) and not _REGULATORY_WORDS.search(core):
         return SignClass(INFORMATIONAL, "no curb regulation in the text")
     if core == "DESCRIPTION NOT AVAILABLE":
         return SignClass(VERIFY, "city data has no text for this sign")

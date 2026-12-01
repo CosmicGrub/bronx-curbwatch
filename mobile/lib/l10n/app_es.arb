@@ -151,7 +151,7 @@
   "ruleConstructionSoonTitle": "La obra empieza {time}",
   "ruleConstructionSoonDetail": "{purpose}. Mueva el auto antes de las {time}.",
   "ruleStadiumNowTitle": "Cierre por evento en el Yankee Stadium",
-  "ruleStadiumNowDetail": "La acera está cerrada alrededor del estadio hasta {end}.",
+  "ruleStadiumNowDetail": "El borde de la calzada está cerrado alrededor del estadio hasta {end}.",
   "ruleStadiumSoonTitle": "El cierre del estadio empieza {time}",
   "ruleStadiumSoonDetail": "Salga del perímetro del estadio antes del cierre por el evento.",
   "ruleSnowTitle": "Alerta de clima invernal",

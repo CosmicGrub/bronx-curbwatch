@@ -108,7 +108,10 @@ class TTLCache:
             if hit and hit[0] > time.monotonic():
                 return hit[1]
             val = await producer()
-            self._d[key] = (time.monotonic() + ttl, val)
+            now = time.monotonic()
+            for k in [k for k, (exp, _) in self._d.items() if exp <= now]:     # drop expired entries (keys include a date)
+                del self._d[k]
+            self._d[key] = (now + ttl, val)
             return val
 
 
@@ -390,7 +393,10 @@ async def compute_overrides(now_utc: datetime) -> dict[str, Any]:
 @app.get("/v1/status/overrides")
 async def overrides() -> JSONResponse:
     now = datetime.now(timezone.utc)
-    data = await cache.get_or_set("overrides", OVERRIDES_TTL, lambda: compute_overrides(now))
+    # Keyed by the NYC calendar date: a document cached at 23:58 must not be served after midnight (it would describe
+    # yesterday's ASP status, and its valid_until + the clients' clock-skew allowance would still accept it).
+    key = "overrides:" + now.astimezone(NYC).date().isoformat()
+    data = await cache.get_or_set(key, OVERRIDES_TTL, lambda: compute_overrides(now))
     return JSONResponse(data, headers={"Cache-Control": f"public, max-age={OVERRIDES_TTL}"})
 
 
@@ -404,7 +410,7 @@ async def manifest(request: Request) -> dict[str, Any]:
 def _pack_path(boro: str) -> Path:
     boro = boro.upper()
     if boro not in PACK_FILENAMES:
-        raise HTTPException(404, f"unknown borough '{boro}'; expected one of {sorted(PACK_FILENAMES)}")
+        raise HTTPException(404, f"unknown borough; expected one of {sorted(PACK_FILENAMES)}")   # never echo the input
     p = PACKS_DIR / PACK_FILENAMES[boro]
     if not p.exists():
         raise HTTPException(404, f"{BORO_NAMES[boro]} pack has not been built yet")

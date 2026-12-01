@@ -73,3 +73,15 @@ def test_ordinary_rules_and_informational_signs_have_no_notice():
 def test_overnight_truck_sign_is_covered_by_engine_not_a_rule():
     t = "TRUCK OR TRAILER PARKING PROHIBITED 9PM-5AM"
     assert etl.parse_sign_rules(t) == [] and S.classify_sign(t).kind == S.COVERED
+
+
+@pytest.mark.parametrize("text", [
+    "HANDICAPPED PARKING ONLY YELLOW DELINEATOR",
+    "RESERVED FOR DISABLED PERMIT HOLDERS (LOCATION PANEL)",
+    "TOW AWAY ZONE W/ 3 O'CLOCK ARROW",
+])
+def test_unanchored_informational_words_never_hide_regulatory_text(text):
+    # X-ops: PANEL / DELINEATOR / O'CLOCK ARROW patterns are unanchored; regulatory vocabulary in the same text must win.
+    assert etl.parse_sign_rules(text) == []
+    assert S.classify_sign(text).kind == S.VERIFY
+    assert S.notice_for(text)[0] == S.VERIFY

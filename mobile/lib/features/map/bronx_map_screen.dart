@@ -26,6 +26,9 @@ import 'likelihood_widgets.dart';
 import 'map_overlay_layout.dart';
 import 'nearby_list_sheet.dart';
 import '../../core/l10n/curb_l10n.dart';
+import '../../core/release/whats_new_store.dart';
+import '../settings/settings_registry.dart' show kAppBuildNumber;
+import '../settings/whats_new_screen.dart';
 
 /// Main screen: live curb-verdict map, HUD (Pay-by-Plate + mission), 1-tap flip, ASP shuffle assistant.
 class BronxMapScreen extends StatefulWidget {
@@ -40,6 +43,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   SessionController get c => widget.controller;
 
   MapLibreMapController? _map;
+  final _whatsNewStore = WhatsNewStore();
   final Map<String, CurbEval> _bySegment = {};
   final Map<String, String> _circleToSegment = {};
   Timer? _debounce;
@@ -60,8 +64,12 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     _mapSig = _settingsMapSig();
     c.settings.addListener(_onSettingsForMap); // density, extra layers and palette redraw live
     _disc.addListener(_redraw);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!c.profileLocked && mounted) showProfileLockSheet(context, c);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!c.profileLocked && mounted) await showProfileLockSheet(context, c);
+      // One-time "What's new" after an update (standing rule: every build explains what changed). Shown after the lock sheet so two dialogs never stack.
+      if (mounted) {
+        await showWhatsNewIfNeeded(context, currentBuild: int.tryParse(kAppBuildNumber) ?? 0, lastSeen: _whatsNewStore.lastSeenBuild, markSeen: _whatsNewStore.markSeen);
+      }
     });
   }
 

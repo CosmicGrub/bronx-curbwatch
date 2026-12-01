@@ -193,3 +193,35 @@ async def _compute_offline(m):
         return await _compute(m, datetime(2026, 12, 1, 20, tzinfo=timezone.utc))
     finally:
         m.fetch_nws, m.fetch_yankee_games = orig
+
+
+def test_overrides_cache_does_not_cross_nyc_midnight(monkeypatch, tmp_path):
+    """X-ops: a document cached before NYC midnight must not be served after it (it would carry yesterday's ASP flag)."""
+    m = _app(monkeypatch, tmp_path, SEED_B64)
+    real = datetime
+    clock = {"now": datetime(2026, 12, 2, 4, 58, 0, tzinfo=timezone.utc)}      # 23:58 EST on Dec 1
+
+    class FakeDT(real):
+        @classmethod
+        def now(cls, tz=None):
+            return clock["now"].astimezone(tz) if tz else clock["now"]
+
+    monkeypatch.setattr(m, "datetime", FakeDT)
+    with TestClient(m.app) as c:
+        a = c.get("/v1/status/overrides").json()
+        clock["now"] = datetime(2026, 12, 2, 5, 1, 0, tzinfo=timezone.utc)     # 00:01 EST on Dec 2, inside the 300 s TTL
+        b = c.get("/v1/status/overrides").json()
+    assert a["nyc_local_date"] == "2026-12-01" and b["nyc_local_date"] == "2026-12-02"
+    assert ms.verify_document(b, PUB, require_fresh=True, now=clock["now"]) == (True, "ok")
+
+
+def test_unknown_borough_error_does_not_echo_input(monkeypatch, tmp_path):
+    m = _app(monkeypatch, tmp_path)
+    with TestClient(m.app) as c:
+        r = c.get("/v1/packs/download/<script>alert(1)</script>")
+    assert r.status_code == 404 and "script" not in r.text
+
+
+def test_metrics_report_ready_bucket_rate_limits(monkeypatch, tmp_path):
+    from api import hardening
+    assert 'bucket="ready"' in hardening.Metrics().render()

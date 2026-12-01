@@ -253,7 +253,7 @@ class Metrics:
             out.append(f'curbwatch_http_request_duration_seconds_count{{route="{esc(r)}"}} {self.duration_count[r]}')
         out += ["# HELP curbwatch_rate_limited_total Requests rejected with 429 by the rate limiter.",
                 "# TYPE curbwatch_rate_limited_total counter"]
-        for b in ("get", "download", "pulse", "reports", "post"):
+        for b in ("get", "download", "pulse", "reports", "post", "ready"):
             out.append(f'curbwatch_rate_limited_total{{bucket="{b}"}} {self.rate_limited.get(b, 0)}')
         out += ["# HELP curbwatch_body_too_large_total Requests rejected with 413.",
                 "# TYPE curbwatch_body_too_large_total counter",

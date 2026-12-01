@@ -121,6 +121,25 @@ void main() {
       expect(opened, 'OLD');
     });
 
+    test('X-app: the FIRST rename (live -> .bak) fails: the untouched live pack is kept and reopened, never deleted', () async {
+      var bundled = 0;
+      final i = make(
+        restoreBundled: () async {
+          bundled++;
+          File(live).writeAsStringSync('BUNDLED');
+        },
+        rename: (f, to) async {
+          if (f.path == live) throw const FileSystemException('rename failed');
+          await f.rename(to);
+        },
+      );
+      await expectLater(i.install(download('GOOD')), throwsA(isA<PackInstallException>().having((e) => e.rolledBack, 'rolledBack', isTrue)));
+      expect(File(live).readAsStringSync(), 'OLD', reason: 'the live pack must survive a failed first rename');
+      expect(bundled, 0, reason: 'no need to fall back to the bundled seed');
+      expect(opened, 'OLD');
+      expect(File('$live.new').existsSync(), isFalse);
+    });
+
     test('rollback copy also fails to open: bundled seed is the last resort, never no database', () async {
       failNextOpen = 2;
       var bundled = 0;
