@@ -197,7 +197,7 @@ else
     pdf=docs/$pair.pdf; md=docs/$pair.md
     [[ -f $pdf ]] || { docs_bad+="missing $pdf"$'\n'; continue; }
     want=$(sha256sum "$md" | cut -c1-12)
-    txt=$(pdftotext "$pdf" - 2>/dev/null | tr -s '[:space:]' ' ' || true)
+    txt=$(pdftotext "$pdf" - 2>/dev/null | sed 's/ﬀ/ff/g' | tr -s '[:space:]' ' ' || true) # PDF fonts may render the hex pair "ff" as one ligature glyph
     got=$(grep -oE 'src:[0-9a-f]{12}' <<<"$txt" | head -1 | cut -d: -f2 || true)
     [[ "$got" == "$want" ]] || docs_bad+="$pdf was not built from the current $pair.md (pdf src:${got:-none}, md src:$want): run tools/audit/build_docs_pdf.sh"$'\n'
     grep -qF "$pubv" <<<"$txt" || docs_bad+="$pdf text does not contain pubspec version $pubv"$'\n'
