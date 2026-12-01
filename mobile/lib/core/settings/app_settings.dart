@@ -154,6 +154,8 @@ class AppSettings {
     this.kerbLines = false,
     this.shareDepartures = false,
     this.geotagPhotos = true,
+    this.parkRecord = true,
+    this.autoSide = true,
     this.mapDensity = MapDensity.standard,
     this.units = UnitSystem.standard,
     this.timeFormat = TimeFormat.h12,
@@ -209,6 +211,8 @@ class AppSettings {
 
   /// Default ON. Photos taken with the camera inside the app record where they were taken, on the phone only (see PhotoGeotag).
   final bool geotagPhotos;
+  final bool parkRecord;
+  final bool autoSide;
   final MapDensity mapDensity;
   final UnitSystem units;
   final TimeFormat timeFormat;
@@ -246,10 +250,10 @@ class AppSettings {
   /// The fields that belong to each hub section (used by per-section reset). Automation, data, privacy, diagnostics and
   /// about hold no [AppSettings] fields: their toggles live in the services that own them.
   static const Map<SettingsSection, List<String>> fieldsBySection = {
-    SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed'],
+    SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed', 'autoSide'],
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
     SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'kerbLines', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
-    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos'],
+    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord'],
     SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
     SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
   };
@@ -278,6 +282,8 @@ class AppSettings {
     bool? kerbLines,
     bool? shareDepartures,
     bool? geotagPhotos,
+    bool? parkRecord,
+    bool? autoSide,
     MapDensity? mapDensity,
     UnitSystem? units,
     TimeFormat? timeFormat,
@@ -314,6 +320,8 @@ class AppSettings {
         kerbLines: kerbLines ?? this.kerbLines,
         shareDepartures: shareDepartures ?? this.shareDepartures,
         geotagPhotos: geotagPhotos ?? this.geotagPhotos,
+        parkRecord: parkRecord ?? this.parkRecord,
+        autoSide: autoSide ?? this.autoSide,
         mapDensity: mapDensity ?? this.mapDensity,
         units: units ?? this.units,
         timeFormat: timeFormat ?? this.timeFormat,
@@ -351,6 +359,8 @@ class AppSettings {
         kerbLines: kerbLines,
         shareDepartures: shareDepartures,
         geotagPhotos: geotagPhotos,
+        parkRecord: parkRecord,
+        autoSide: autoSide,
         mapDensity: mapDensity,
         units: units,
         timeFormat: timeFormat,
@@ -394,6 +404,8 @@ class AppSettings {
         'kerbLines': kerbLines,
         'shareDepartures': shareDepartures,
         'geotagPhotos': geotagPhotos,
+        'parkRecord': parkRecord,
+        'autoSide': autoSide,
         'mapDensity': mapDensity.name,
         'units': units.name,
         'timeFormat': timeFormat.name,
@@ -489,6 +501,8 @@ class AppSettings {
       kerbLines: b('kerbLines', base.kerbLines),
       shareDepartures: b('shareDepartures', base.shareDepartures),
       geotagPhotos: b('geotagPhotos', base.geotagPhotos),
+      parkRecord: b('parkRecord', base.parkRecord),
+      autoSide: b('autoSide', base.autoSide),
       mapDensity: e('mapDensity', MapDensity.values, base.mapDensity),
       units: e('units', UnitSystem.values, base.units),
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),

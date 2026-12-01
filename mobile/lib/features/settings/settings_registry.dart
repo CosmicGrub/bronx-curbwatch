@@ -23,8 +23,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.9.2';
-const String kAppBuildNumber = '12';
+const String kAppVersionName = '0.9.3';
+const String kAppBuildNumber = '13';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -304,6 +304,12 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
               onReset: () => c.setPlateLookupConsent(false),
             ),
         ['plate', 'ticket lookup', 'consent', 'open data']),
+    e('privacy.parkrecord', SettingsSection.privacy, 'Save a parking record', 'On by default. Each time you park, the app saves what it read about your spot (street, side, verdict, rules in force, how accurate the location was) in your vault, so you can look back at it, for example when checking a ticket. Stays on this phone.',
+        (_) => sw('Save a parking record', 'Each time you park, the app saves what it read about your spot (street, side, verdict, rules in force, how accurate the location was). Stays on this phone, is included in your export and erased with it, and is never sent anywhere. Turning it off does not delete records already saved; delete those in Vault > My spots.', env.v.parkRecord, d.parkRecord, (s, x) => s.copyWith(parkRecord: x)),
+        ['record', 'evidence', 'snapshot', 'ticket', 'dispute', 'history', 'park', 'vault']),
+    e('parking.autoside', SettingsSection.parking, 'Guess the curb side from my driving direction', 'On by default. When GPS cannot tell the two sides of a street apart, the app picks the curb on the right of the way you were driving, and says so. Flip is always one tap away.',
+        (_) => sw('Guess the curb side from my driving direction', 'When GPS cannot tell the two sides of a street apart, the app picks the curb on the right of the way you were just driving and says so. It can be wrong on one-way streets where left-side parking is allowed. Flip is always one tap away. Uses only the phone\'s last known direction; nothing is stored or sent.', env.v.autoSide, d.autoSide, (s, x) => s.copyWith(autoSide: x)),
+        ['side', 'curb', 'flip', 'direction', 'heading', 'wrong side', 'street']),
     e('privacy.geotag', SettingsSection.privacy, 'Remember where photos were taken', 'On by default. Photos you take with the camera in the app are tagged with where you were, so the vault can show where a sign, receipt or ticket was. The place stays on this phone with the photo and is never sent anywhere.',
         (_) => sw('Remember where photos were taken', 'Photos taken with the camera in the app are tagged with where you were (and the street, when the GPS is accurate), so the vault can show it. Stays on this phone with the photo, is included in your export and erased with it, and is never sent anywhere. Photos picked from your gallery are not tagged. Uses the location permission only if it is already allowed (it never asks while you are taking a photo); without it photos are simply saved without a place.', env.v.geotagPhotos, d.geotagPhotos, (s, x) => s.copyWith(geotagPhotos: x)),
         ['geotag', 'location', 'photo', 'photos', 'gps', 'where', 'camera', 'tag']),

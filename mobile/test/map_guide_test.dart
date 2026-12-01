@@ -20,6 +20,7 @@ void main() {
       'Icons.settings_outlined': 'settings',
       'Icons.swap_horiz': 'session',
       'Icons.add_a_photo': 'spotphoto',
+      'Icons.directions_walk': 'walkback',
     };
     final ids = kGuideItems.map((e) => e.id).toSet();
     icons.forEach((icon, id) {

@@ -149,6 +149,14 @@ const List<GuideItem> kGuideItems = [
     note: 'The photo stays on your phone like the rest of the vault, and you can delete it any time.',
   ),
   GuideItem(
+    id: 'walkback',
+    icon: Icons.directions_walk,
+    title: 'Walk back to the car',
+    where: 'On the parked card, under the verdict',
+    does: 'Shows how far the car is from you, which way, and about how long it takes to walk. Walk there opens turn-by-turn walking directions to the car in your maps app (Apple Maps on iPhone, Google Maps otherwise); the three dots offer Transit, Bike and Drive.',
+    see: 'A line like "Car: 300 m NE, about 4 min walk". It hides when you are at the car or the phone has no position. The app reads your position about every 30 seconds while this card is on screen; nothing is stored or sent. The car location goes to your maps app only when you tap Walk there. CurbWatch itself draws a distance and direction, not turn-by-turn.',
+  ),
+  GuideItem(
     id: 'session',
     icon: Icons.swap_horiz,
     title: 'Session card (I left, flip side)',
@@ -167,7 +175,7 @@ const List<GuideItem> kGuideItems = [
 ];
 
 const _kTourOrder = [
-  'dots', 'profile', 'vault', 'settings', 'missions', 'search', 'likelihood', 'zones', 'transit', 'locate', 'theme', 'view', 'nearby', 'park', 'spotphoto', 'session', 'demo',
+  'dots', 'profile', 'vault', 'settings', 'missions', 'search', 'likelihood', 'zones', 'transit', 'locate', 'theme', 'view', 'nearby', 'park', 'spotphoto', 'walkback', 'session', 'demo',
 ];
 
 GuideItem guideItem(String id) => kGuideItems.firstWhere((e) => e.id == id);
@@ -398,14 +406,14 @@ class _MapMock extends StatelessWidget {
                           ),
                       ])),
                     ),
-                    if (_on('session') || _on('demo') || _on('spotphoto'))
+                    if (_on('session') || _on('demo') || _on('spotphoto') || _on('walkback'))
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: glow(highlight!, Container(
                           height: 18,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(color: CurbColors.surface, borderRadius: BorderRadius.circular(8)),
-                          child: Text(_on('demo') ? 'Demo data' : (_on('spotphoto') ? 'Parked  -  Photo of my spot' : 'Parked  -  I left'), style: const TextStyle(fontSize: 8, color: Colors.white)),
+                          child: Text(_on('demo') ? 'Demo data' : (_on('spotphoto') ? 'Parked  -  Photo of my spot' : (_on('walkback') ? 'Car: 300 m NE, 4 min walk' : 'Parked  -  I left')), style: const TextStyle(fontSize: 8, color: Colors.white)),
                         )),
                       ),
                   ]),

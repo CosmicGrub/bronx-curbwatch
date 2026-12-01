@@ -16,6 +16,7 @@ import '../../core/theme/app_theme.dart';
 import 'dispute_exporter.dart';
 import 'sr311_tracker_screen.dart';
 import '../../core/diagnostics/crash_log.dart';
+import '../../core/vault/park_record.dart';
 import '../../core/vault/photo_fix.dart';
 import '../../core/vault/photo_geotag.dart';
 import '../../core/privacy/photo_vault.dart';
@@ -169,7 +170,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         _list(_of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}), 'No receipts yet. Scan a muni-meter or ParkNYC receipt to arm expiry alerts and keep proof of payment.'),
         _list(_of({VaultKind.paperSign}), 'No temporary signs. Scan a paper "No Parking" sign to apply it to your curb verdicts on its dates.'),
         _ticketsTab(),
-        _list(_of({VaultKind.spotPhoto}), 'No spot photos yet. After you tap "I parked here", use "Photo of my spot" on the parked card.'),
+        _list(_of({VaultKind.spotPhoto, VaultKind.parkRecord}), 'Nothing here yet. Each time you park, a parking record is saved (what the app read about your spot). Add a photo with "Photo of my spot" on the parked card.'),
       ]),
     );
   }
@@ -195,6 +196,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       VaultKind.summons => 'Summons ${(d['ticket'] as Map?)?['summonsNumber'] ?? ''}',
       VaultKind.muniReceipt => 'Meter receipt',
       VaultKind.spotPhoto => 'Photo of my spot',
+      VaultKind.parkRecord => 'Parking record',
     };
     final lines = <String>[
       if (exp != null) 'Expires ${exp.replaceFirst('T', ' ').substring(0, exp.length < 16 ? exp.length : 16)}',
@@ -207,15 +209,52 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       child: ListTile(
         leading: e.imagePath != null
             ? ClipRRect(borderRadius: BorderRadius.circular(8), child: SecureImage(path: e.imagePath!, width: 48, height: 48, cacheWidth: 96, semanticLabel: 'Photo of $title'))
-            : const Icon(Icons.receipt_long),
+            : Icon(e.kind == VaultKind.parkRecord ? Icons.fact_check_outlined : Icons.receipt_long),
         title: Text(title),
         subtitle: Text([
+          if (e.kind == VaultKind.parkRecord) ParkRecord.summary(e) else
           lines.isEmpty ? 'Captured ${e.capturedAt.toLocal().toString().substring(0, 16)}' : lines.join(' · '),
           if (PhotoGeotag.of(e) != null) PhotoGeotag.of(e)!.label,
         ].join('\n')),
         isThreeLine: PhotoGeotag.of(e) != null,
         trailing: IconButton(tooltip: 'Delete $title', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(e)),
-        onTap: () => e.kind == VaultKind.spotPhoto ? _showSpot(e) : _showRaw(e),
+        onTap: () => switch (e.kind) { VaultKind.spotPhoto => _showSpot(e), VaultKind.parkRecord => _showRecord(e), _ => _showRaw(e) },
+      ),
+    );
+  }
+
+  void _showRecord(VaultEntry e) {
+    final d = e.data;
+    String t(String k) => d[k] == null ? '' : '${d[k]}';
+    final rows = <(String, String)>[
+      ('Saved', e.capturedAt.toLocal().toString().substring(0, 16)),
+      if (t('street').isNotEmpty) ('Where', '${t('street')} (${t('side')} curb)'),
+      if (t('verdict').isNotEmpty) ('What the app read', '${t('verdict')}: ${t('headline')}'),
+      if (t('moveBy').isNotEmpty) ('Move by', t('moveBy').replaceFirst('T', ' ').substring(0, 16)),
+      if (d['accuracyM'] is num) ('Location accuracy', 'about ${(d['accuracyM'] as num).round()} m'),
+      if (t('sideNote').isNotEmpty) ('Side chosen', t('sideNote')),
+      if (d['ambiguous'] == true) ('Note', 'Two curbs were equally likely when you parked'),
+      ('Data version', t('dataRevision')),
+    ];
+    final findings = d['findings'] is List ? (d['findings'] as List).whereType<Map>().toList() : const <Map>[];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.65,
+        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.all(20), children: [
+          Text('Parking record', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('What the app read about your spot when you parked. It is the app\'s own reading of NYC open data and posted rules at that moment, not proof that the sign said the same.', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 12),
+          for (final r in rows) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text.rich(TextSpan(children: [TextSpan(text: '${r.$1}: ', style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: r.$2)]))),
+          if (findings.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Rules in force', style: Theme.of(context).textTheme.titleSmall),
+            for (final f in findings) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${f['title']}\n${f['detail']}')),
+          ],
+        ]),
       ),
     );
   }

@@ -16,7 +16,7 @@ Effective date: [date of first Play release]. Contact: [your support email]. Ope
   you installed has one configured.
 
 ## What stays on your phone
-Vehicle profile and plate, parking sessions and locations, the vault (ticket photos, paper-sign photos, receipts, "Photo of my spot" pictures), alarms,
+Vehicle profile and plate, parking sessions and locations, the vault (ticket photos, paper-sign photos, receipts, "Photo of my spot" pictures, and a "parking record" of what the app read about each spot you parked at), alarms,
 settings, a diagnostic log (technical errors only; plates and coordinates are removed before they are written), and the
 language and "What's new" state. Photos taken with the in-app camera also keep where they were taken (a position, and the street when the GPS is accurate), unless you turn off Settings > Privacy > Remember where photos were taken; that place stays with the photo, is included in your export and is erased with it. Photos are encrypted on the phone when secure storage is available; the Privacy screen
 tells you which applies. **Settings > Privacy** lets you export a copy or delete everything at any time.
@@ -56,3 +56,5 @@ Verdicts are an aid based on public sign data and rules and can be wrong or out 
 
 ## Changes
 We will update this page and the date above when practice changes, and explain material changes in the app's "What's new".
+
+**Walking back to your car (0.9.3).** While the parked card is on screen the app reads your position about every 30 seconds to show how far the car is. That reading is used on the spot and not stored or sent. When you tap "Walk there" (or another travel mode) the car's location is passed to your maps app (Apple Maps or Google Maps) so it can give directions; that app's own privacy policy then applies. The app also uses the phone's last known driving direction, when available, to guess which side of a street you parked on; it is not stored or sent.

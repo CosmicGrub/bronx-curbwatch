@@ -13,6 +13,9 @@ import '../location/geo_utils.dart';
 import '../location/meter_drift_guard.dart';
 import '../location/positioning_fusion_engine.dart';
 import '../models/curb_models.dart';
+import '../location/side_inference.dart';
+import '../location/travel_heading.dart';
+import '../vault/park_record.dart';
 import '../models/override_state.dart';
 import '../models/vehicle_profile.dart';
 import '../notifications/alarm_scheduler.dart';
@@ -73,6 +76,9 @@ class SessionController extends ChangeNotifier {
   final CurbWatchApi api;
   final BluetoothAutoPinService bluetooth;
   final GeoFencedMeterDriftGuard drift;
+
+  /// Source of the last driving heading, used only to break a tie between the two curbs of a street (see [SideInference]).
+  TravelHeadingSource travelHeading = const GeolocatorTravelHeading();
 
   /// Opt-in automation (motion parking detection, "Park here?" prompts, plate watch).
   /// "Park here?" prompts honour quiet hours only when the user switched that on (default off = unchanged behaviour).
@@ -520,18 +526,35 @@ class SessionController extends ChangeNotifier {
       _notify();
       return fix;
     }
-    await parkHere(fix.segment!.segmentId, lat: fix.lat, lng: fix.lng, source: source);
-    if (fix.ambiguous) {
+    var chosen = fix.segment!;
+    String? sideNote;
+    if (fix.ambiguous && settings.value.autoSide && chosen.oppositeSegmentId != null) {
+      final heading = await travelHeading.recentHeading();
+      final opp = heading == null ? null : await db.segment(chosen.oppositeSegmentId!);
+      if (heading != null && opp != null) {
+        final aIsRight = SideInference.rightCurbIsA(
+            headingDeg: heading, axisDeg: chosen.axisDeg ?? opp.axisDeg, aLat: chosen.lat, aLng: chosen.lng, bLat: opp.lat, bLng: opp.lng);
+        if (aIsRight != null) {
+          chosen = aIsRight ? chosen : opp;
+          sideNote = 'right side of the way you were driving';
+        }
+      }
+    }
+    await parkHere(chosen.segmentId,
+        lat: fix.lat, lng: fix.lng, source: source, meta: ParkMeta(accuracyM: fix.accuracyM, method: fix.method.name, ambiguous: fix.ambiguous, sideNote: sideNote));
+    if (sideNote != null) {
+      statusMessage = 'Two curbs were equally likely, so I picked the ${chosen.sideName} curb: the $sideNote. Tap Flip if that is wrong.';
+    } else if (fix.ambiguous) {
       statusMessage = 'Two curbs are equally likely. Tap Flip if this is the wrong side.';
     }
     _notify();
     return fix;
   }
 
-  Future<ParkingSession> parkHere(String segmentId, {double? lat, double? lng, SessionSource source = SessionSource.manual}) =>
-      _exclusive(() => _parkHereLocked(segmentId, lat: lat, lng: lng, source: source));
+  Future<ParkingSession> parkHere(String segmentId, {double? lat, double? lng, SessionSource source = SessionSource.manual, ParkMeta? meta}) =>
+      _exclusive(() => _parkHereLocked(segmentId, lat: lat, lng: lng, source: source, meta: meta));
 
-  Future<ParkingSession> _parkHereLocked(String segmentId, {double? lat, double? lng, SessionSource source = SessionSource.manual}) async {
+  Future<ParkingSession> _parkHereLocked(String segmentId, {double? lat, double? lng, SessionSource source = SessionSource.manual, ParkMeta? meta}) async {
     final seg = await db.segment(segmentId);
     if (seg == null) throw StateError('Unknown segment $segmentId');
     if (session != null) await _endSessionLocked(pulse: false);
@@ -554,7 +577,28 @@ class SessionController extends ChangeNotifier {
     await db.saveSession(s);
     await _afterSessionChange();
     unawaited(announceSession());
+    if (settings.value.parkRecord) await _saveParkRecord(s, meta);
     return s;
+  }
+
+  /// Saves the "parking record" (what the app knew when you parked) to the vault. Never blocks or fails parking.
+  Future<void> _saveParkRecord(ParkingSession s, ParkMeta? meta, {String? replaceId, bool flipped = false, DateTime? capturedAt}) async {
+    try {
+      final data = ParkRecord.dataFor(
+        session: s,
+        segment: sessionSegment,
+        verdict: sessionVerdict,
+        accuracyM: meta?.accuracyM,
+        method: meta?.method,
+        ambiguous: meta?.ambiguous ?? false,
+        sideNote: flipped ? 'you flipped the side' : meta?.sideNote,
+        flippedAt: flipped ? DateTime.now().toUtc() : null,
+        dataRevision: await db.getSetting('seed_rev') ?? 'unknown',
+      );
+      await db.putVault(VaultEntry(id: replaceId ?? _uuid.v4(), kind: VaultKind.parkRecord, capturedAt: capturedAt ?? DateTime.now().toUtc(), rawText: '', data: data));
+    } catch (e, st) {
+      CrashLog.recordError('park record', e, st); // the record is a convenience; parking itself must not fail
+    }
   }
 
   Future<void> _afterSessionChange() async {
@@ -616,6 +660,14 @@ class SessionController extends ChangeNotifier {
     s.sideFlipped = !s.sideFlipped;
     await db.saveSession(s);
     await _afterSessionChange();
+    if (settings.value.parkRecord) {
+      final prev = ParkRecord.latestFor(await db.listVault(kinds: {VaultKind.parkRecord}), s.id);
+      final pd = prev?.data ?? const <String, Object?>{};
+      // One record per session. Keep the ORIGINAL capture time and fix details (it is evidence of what the app saw when you
+      // parked); only the side, verdict and a "flipped" marker change.
+      await _saveParkRecord(s, ParkMeta(accuracyM: (pd['accuracyM'] as num?)?.toDouble(), method: pd['method'] as String?, ambiguous: pd['ambiguous'] == true),
+          replaceId: prev?.id, flipped: true, capturedAt: prev?.capturedAt);
+    }
   }
 
   Future<void> endSession({bool pulse = true}) => _exclusive(() => _endSessionLocked(pulse: pulse));

@@ -21,6 +21,19 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.9.3',
+    build: 13,
+    date: '2026-12-01',
+    headline: 'Walk back to your car, and a record of every park',
+    changes: [
+      Change(ChangeKind.added, 'The parked card now shows how far your car is, which way, and about how many minutes to walk. "Walk there" opens turn-by-turn walking directions in your maps app; the three dots add Transit, Bike and Drive.'),
+      Change(ChangeKind.added, 'Each time you park, a parking record is saved in Vault > My spots: street, side, what the app read, rules in force and how accurate the location was. Turn it off in Settings > Privacy.'),
+      Change(ChangeKind.improved, 'When GPS cannot tell the two sides of a street apart, the app now picks the curb on the right of the way you were driving, and tells you. Flip is still one tap. You can turn this off in Settings > Parking.'),
+      Change(ChangeKind.improved, 'After the app parks for you automatically, it offers to take a photo of your spot.'),
+      Change(ChangeKind.headsUp, 'Not tested on a phone yet. Turn-by-turn comes from your maps app, so it needs that app and a connection. CurbWatch sends the car location to it only when you tap.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.9.2',
     build: 12,
     date: '2026-12-01',

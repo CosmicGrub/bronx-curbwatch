@@ -2,6 +2,23 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.9.3 · 2026-12-01 · Walk back to the car, parking record, auto side-of-street (builds on `2182a95`)
+Implements the first four items of the Masterfile 26 recommendation (1, 2, 4, 16) plus travel modes. No device test; unit tests only.
+
+### Added
+- [MAP] **Walk back to the car** (`core/location/walk_back.dart`, `_CarDistance` on the parked card): distance, compass direction and walking minutes (from the Walking-speed setting), refreshed by a quiet position read every 30 s only while the parked card is on screen and the map page is visible (skipped when another page covers it or the app is in the background). **Walk there** opens turn-by-turn walking directions in the maps app (Apple Maps on iPhone, Google Maps link otherwise); a menu adds Transit, Bike and Drive (`TravelMode`; Apple Maps has no bike flag, so Bike opens walking there). The link contains only the destination. CurbWatch draws distance and direction, not turn-by-turn: there is no routing service, by design, so no location goes to a third party except the maps app the person opens.
+- [SESSION] **Parking record** (`core/vault/park_record.dart`, `VaultKind.parkRecord`, setting `parkRecord`, default ON, Settings > Privacy): at park time the vault stores street, side, verdict, headline, governing rule, up to 6 findings, location accuracy, fix method, whether the fix was ambiguous, how the side was chosen, and the data revision (`seed_rev`). The plate is never copied. A Flip updates the same record. Shown in Vault > My spots (tap for detail).
+- [SESSION] **Auto side-of-street** (`core/location/side_inference.dart`, `travel_heading.dart`, setting `autoSide`, default ON, Settings > Parking): only when the fix is ambiguous (two opposite curbs equally likely) AND a fresh driving heading exists (last known position, under 90 s old, speed at least 2 m/s) AND the heading is within 30 degrees of the street axis, the curb on the right of travel is chosen and the app says so; Flip is one tap. Otherwise behaviour is unchanged.
+- [MAP] After an **automatic** park (Bluetooth, car or motion), a one-time "Add photo" prompt if the session started in the last 30 minutes.
+- [ONBOARDING] Guide entry `walkback` (18 controls); guide test requires its icon.
+- [TEST] `test/geotag_features_test.dart` (side inference geometry, heading acceptance, walk-back maths, directions links per mode and platform, park record, settings defaults/reset).
+
+### Not done / honest limits
+- Not verified on a device: heading from the last known position depends on the phone having had recent location updates while driving; if not, side inference simply does not run. On one-way streets where left parking is legal the guess can be wrong (it says so and Flip fixes it).
+- No in-app turn-by-turn (no routing service). Directions need the maps app; offline behaviour is that app's.
+- No "your car is N minutes away" notification when leaving a place (Masterfile 26 item 1, second half): needs geofencing and a background-location decision.
+- Evidence items still to do: ticket-to-session match (26.5) and a dispute packet that includes the record (26.6).
+
 ## 0.9.2 · 2026-12-01 · Photo of my spot (builds on `2a4d65a`)
 No device test; unit tests only.
 

@@ -22,6 +22,7 @@ import '../../core/util/coalescing_runner.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/privacy/secure_image.dart';
 import '../../core/vault/spot_photo.dart';
+import '../../core/location/walk_back.dart';
 import '../onboarding/map_guide.dart';
 import '../onboarding/profile_lock_sheet.dart';
 import '../settings/settings_screen.dart';
@@ -163,6 +164,25 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     _spotFor = sid;
     final e = sid == null ? null : SpotPhotos.latestFor(await c.db.listVault(kinds: {VaultKind.spotPhoto}), sid);
     if (mounted && _spotFor == sid) setState(() => _spot = e);
+    unawaited(_maybePromptPhoto(e));
+  }
+
+  String? _promptedFor;
+
+  /// After an AUTOMATIC park (Bluetooth, car or motion detection) the person did not tap anything, so nothing offered a photo.
+  /// Offer it once per session, and only if the session just started: an old session found on app start must not nag.
+  Future<void> _maybePromptPhoto(VaultEntry? existing) async {
+    final s = c.session;
+    if (!mounted || s == null || existing != null || s.source == SessionSource.manual || _promptedFor == s.id) return;
+    if (DateTime.now().toUtc().difference(s.startedAt).inMinutes > 30) return;
+    if (await c.db.getSetting('spot_prompted') == s.id || !mounted) return;
+    _promptedFor = s.id;
+    unawaited(c.db.setSetting('spot_prompted', s.id)); // survives a restart: one prompt per session, ever
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('Parked automatically. Add a photo of your spot?'),
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(label: 'Add photo', onPressed: () => unawaited(_takeSpotPhoto())),
+    ));
   }
 
   Future<void> _takeSpotPhoto() async {
@@ -994,6 +1014,7 @@ class _SessionCard extends StatelessWidget {
                   target: v!.moveBy!,
                   color: color,
                   big: controller.drivingMode),
+            if (controller.session != null) _CarDistance(carLat: controller.session!.lat, carLng: controller.session!.lng, metersPerMinute: controller.settings.value.walkSpeed.metersPerMinute),
             if (controller.session?.paidUntil != null)
               Text(
                   CurbL10n.t.hudPaidUntil(
@@ -1040,6 +1061,71 @@ class _SessionCard extends StatelessWidget {
 
   static String _t(DateTime w) {
     return DisplayFormat.clock(w);
+  }
+}
+
+/// "Your car is 320 m NE, about 4 min walk" with a button that opens walking directions. Reads a quiet position every 30 s
+/// while the parked card is on screen and the map is the visible page; hidden when you are at the car or no position is available.
+class _CarDistance extends StatefulWidget {
+  const _CarDistance({required this.carLat, required this.carLng, required this.metersPerMinute});
+  final double carLat;
+  final double carLng;
+  final double metersPerMinute;
+  @override
+  State<_CarDistance> createState() => _CarDistanceState();
+}
+
+class _CarDistanceState extends State<_CarDistance> {
+  Timer? _t;
+  WalkBack? _wb;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_tick());
+    _t = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_tick()));
+  }
+
+  Future<void> _tick() async {
+    if (!mounted || !TickerMode.of(context)) return; // another page is covering the map: skip the GPS read
+    // Never read GPS while the app is in the background (Dart timers keep firing there, and the app holds background location).
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final p = await WalkBack.quickPosition();
+    if (!mounted) return;
+    setState(() => _wb = p == null ? null : WalkBack.from(lat: p.lat, lng: p.lng, carLat: widget.carLat, carLng: widget.carLng));
+  }
+
+  @override
+  void didUpdateWidget(covariant _CarDistance old) {
+    super.didUpdateWidget(old);
+    if (old.carLat != widget.carLat || old.carLng != widget.carLng) unawaited(_tick()); // re-parked or flipped
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = _wb;
+    if (w == null || w.atCar) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        const Icon(Icons.directions_walk, size: 18),
+        const SizedBox(width: 6),
+        Expanded(child: Text('Car: ${w.distanceText} ${w.compass} · about ${w.minutes(widget.metersPerMinute)} min walk', style: Theme.of(context).textTheme.bodySmall)),
+        TextButton(onPressed: () => WalkBack.openDirections(widget.carLat, widget.carLng), child: const Text('Walk there')),
+        PopupMenuButton<TravelMode>(
+          tooltip: 'Other ways to get to the car',
+          icon: const Icon(Icons.more_horiz),
+          onSelected: (m) => WalkBack.openDirections(widget.carLat, widget.carLng, mode: m),
+          itemBuilder: (_) => [for (final m in TravelMode.values) PopupMenuItem(value: m, child: Text('${m.label} to the car'))],
+        ),
+      ]),
+    );
   }
 }
 

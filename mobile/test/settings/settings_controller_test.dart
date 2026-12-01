@@ -153,7 +153,7 @@ void main() {
       expect(keys, AppSettings.allFields.toSet());
       // Only on/off switches may mention tickets, hearings or photos (ticket/hearing reminders; whether photos are geotagged);
       // nothing identifies a plate, a photo, a place or a secret.
-      const allowed = {'ticketReminders', 'hearingReminders', 'geotagPhotos'};
+      const allowed = {'ticketReminders', 'hearingReminders', 'geotagPhotos', 'parkRecord'};
       for (final bad in ['plate', 'photo', 'ticket', 'summons', 'lat', 'lng', 'token', 'secret', 'key', 'vin']) {
         expect(keys.where((k) => !allowed.contains(k) && k.toLowerCase().contains(bad)), isEmpty, reason: bad);
       }
