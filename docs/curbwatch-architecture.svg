@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" font-family="Helvetica,Arial,sans-serif" font-size="13">
-<title>Bronx CurbWatch architecture v0.9.0</title>
+<title>Bronx CurbWatch architecture v0.9.1</title>
 <rect width="1200" height="900" fill="#10151C"/>
-<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.9.0 (0.8.1 shipped at 3429293; 0.8.0 at 7271a92; 0.7.0 at 902a4e2; CI gates green, android-apk needs owner secrets)</text>
+<text x="24" y="34" fill="#fff" font-size="21" font-weight="bold">Bronx CurbWatch architecture · v0.9.1 (0.9.0 shipped at 78836a3; 0.8.1 shipped at 3429293; 0.8.0 at 7271a92; 0.7.0 at 902a4e2; CI gates green, android-apk needs owner secrets)</text>
 <text x="24" y="54" fill="#9fb3c8" font-size="12">Solid box = built and unit-tested, not device-tested. Dashed box = pending or planned. Amber = never run or never built here. Map and sync boxes are beta or inert (see amber).</text>
 
 <!-- ============ left column: backend and external ============ -->
@@ -88,7 +88,7 @@
 <text x="613" y="456">Signing and release</text><text x="613" y="474" fill="#9fb3c8" font-size="11">[SIGNING] release build fails closed,</text>
 <text x="613" y="488" fill="#9fb3c8" font-size="11">pinned cert SHA-256, verify_apk.sh,</text><text x="613" y="502" fill="#9fb3c8" font-size="11">CI secrets via env</text><text x="613" y="522" fill="#f5c04a" font-size="11">sandbox-made key: owner must replace</text>
 <text x="906" y="456">Map experience</text><text x="906" y="474" fill="#9fb3c8" font-size="11">[MAP] kerb lines,</text><text x="906" y="488" fill="#9fb3c8" font-size="11">car halo, Flat/Tilt/</text><text x="906" y="502" fill="#9fb3c8" font-size="11">Drive. Team M, beta</text><text x="906" y="522" fill="#f5c04a" font-size="11">OFF; no axis_deg yet</text>
-<text x="1053" y="456">Settings + i18n</text><text x="1053" y="474" fill="#9fb3c8" font-size="11">[SETTINGS][I18N]</text><text x="1053" y="488" fill="#9fb3c8" font-size="11">7 languages</text><text x="1053" y="502" fill="#9fb3c8" font-size="11">What's new screen</text><text x="1053" y="522" fill="#f5c04a" font-size="11">machine-translated</text>
+<text x="1053" y="456">Settings + i18n + button tour</text><text x="1053" y="474" fill="#9fb3c8" font-size="11">[SETTINGS][I18N]</text><text x="1053" y="488" fill="#9fb3c8" font-size="11">7 languages</text><text x="1053" y="502" fill="#9fb3c8" font-size="11">What's new screen</text><text x="1053" y="522" fill="#f5c04a" font-size="11">machine-translated</text>
 </g>
 
 <!-- native bridge -->
@@ -118,7 +118,7 @@
 <path d="M149 144v16M274 235h26M274 368h26M274 468h26M405 198v12M627 198v12M849 198v12M1071 198v12M442 306v12M739 306v12M1035 306v12M442 422v12M739 422v12M960 422v12M440 538v12M738 538v12M1035 538v12M515 596v14M961 596v14"/>
 </g>
 
-<text x="24" y="826" fill="#9fb3c8" font-size="12">Verification (2026-12-01, 0.9.0): backend pytest 157 pass; Flutter tests 719 pass; flutter analyze clean; verify_all full run recorded in BUILD_REPORT.</text>
+<text x="24" y="826" fill="#9fb3c8" font-size="12">Verification (2026-12-01, 0.9.1): backend pytest 157 pass; Flutter tests 729 pass; flutter analyze clean; verify_all full run recorded in BUILD_REPORT.</text>
 <text x="24" y="846" fill="#9fb3c8" font-size="12">Not verified: any device run, kerb lines or tilt on a phone, a hosted backend or signing key, the freshness check against a real server, CarPlay/Swift, iOS build, translations by native speakers.</text>
 <text x="24" y="866" fill="#9fb3c8" font-size="12">Go-live: 10 gates in Masterfile section 24 (device test, own key, data rebuild, deploy, pin keys, monitoring, privacy/Play listing, 12-tester closed test, permissions, disclaimer).</text>
 </svg>

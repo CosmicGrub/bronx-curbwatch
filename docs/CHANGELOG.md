@@ -2,6 +2,24 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.9.1 · 2026-12-01 · Button tour (first-run onboarding) and map blink fix (builds on `78836a3`)
+No device test; unit and widget tests only.
+
+### Added
+- [ONBOARDING] `features/onboarding/map_guide.dart`: a paged tour shown once on first launch (before the vehicle-lock sheet and What's new). It has a welcome page, one page per control (16 entries in `kGuideItems`: curb dots, vehicle bar, vault, settings, mission chips, search, likelihood chip, zones, transit, locate, day/night, map view, nearby list, I parked here, session card, demo banner) and a cheat sheet. Each page shows a small diagram of the map screen with the control highlighted, where it is, what it does, and what you will see. The first-run flag `guide_seen` is stored up front so the tour never traps anyone. Re-open: **Settings > Map and display > How the buttons work** (`help.guide`).
+- [TEST] `test/map_guide_test.dart`: fails if a button icon on the map screen has no guide entry, checks entries are complete and unique, walks the whole tour, and checks a 320 dp-wide phone has no overflow.
+
+### Fixed
+- [MAP] Tapping map buttons made the map blink and, for several buttons, nothing seemed to change. Cause: every redraw cleared all dots, kerb lines and overlays, then re-added them over several asynchronous platform calls. Now `DrawSignature` skips a redraw whose result would be identical, and a real change adds the new drawing first and removes the old one afterwards (no empty frame). Tests: `test/draw_signature_test.dart`.
+
+### Improved
+- [MAP] Zones, Transit only and Day/night show a short message saying what happened (Zones says so when there is nothing to outline here; Transit only says how many curbs remain).
+
+### Not done / honest limits
+- Not verified on a device. The blink fix is reasoned from the code, not measured; if a button still does nothing on a phone, that needs a screen recording or the on-screen text.
+- The guide is English only (English is authoritative). Map view and Day/night tooltips are still English-only strings.
+- Team H audit of this version: see BOARD.
+
 ## 0.9.0 · 2026-12-01 · Photo geotags (builds on `3429293`)
 No device test; unit tests only.
 

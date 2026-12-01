@@ -13,6 +13,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/settings/display_format.dart';
 import '../../core/settings/storage_usage.dart';
 import '../../core/theme/app_theme.dart';
+import '../onboarding/map_guide.dart';
 import '../onboarding/profile_lock_sheet.dart';
 import 'automation_settings_section.dart';
 import 'privacy_section.dart';
@@ -22,8 +23,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.9.0';
-const String kAppBuildNumber = '10';
+const String kAppVersionName = '0.9.1';
+const String kAppBuildNumber = '11';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -184,6 +185,17 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         ['name', 'label', 'car']),
 
     // ---------------- Map and display ----------------
+    e('help.guide', SettingsSection.map, 'How the buttons work', 'A short tour of every button and icon on the map: where it is, what it does and what you should see.',
+        (ctx) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.help_outline),
+              title: const Text('How the buttons work'),
+              subtitle: const Text('A tour of every button and icon on the map.'),
+              trailing: const Icon(Icons.chevron_right),
+              minVerticalPadding: 12,
+              onTap: () => showMapGuide(ctx),
+            ),
+        ['help', 'tour', 'onboarding', 'buttons', 'guide', 'icons', 'tutorial']),
     e('map.driving', SettingsSection.map, 'Driving mode', 'Larger text and controls on the map HUD.',
         (_) => SwitchSetting(title: 'Driving mode', description: 'Larger text and controls on the map HUD.', value: c.drivingMode, defaultValue: false, onChanged: c.setDrivingMode, onReset: () => c.setDrivingMode(false)),
         ['large', 'hud']),

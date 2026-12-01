@@ -1,6 +1,6 @@
 # Bronx CurbWatch: Masterfile (canonical)
 
-Version 0.9.0 built 2026-12-01 (pubspec 0.9.0+10; previous 0.8.1+9 shipped at `3429293`, 0.8.0+8 at `7271a92`, 0.7.0+7 at `902a4e2`; 0.6.0+6 tag `v0.6.0` = `db0446a`, local only, CI red: section 21) · 2026-12-01 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg` (v0.6.0 labels), `PRIVACY_POLICY.md` (draft for owner review).
+Version 0.9.1 built 2026-12-01 (pubspec 0.9.1+11; previous 0.9.0+10 shipped at `78836a3`, 0.8.1+9 at `3429293`, 0.8.0+8 at `7271a92`, 0.7.0+7 at `902a4e2`; 0.6.0+6 tag `v0.6.0` = `db0446a`, local only, CI red: section 21) · 2026-12-01 · Amend in place. Companion files: `CHANGELOG.md`, `curbwatch-architecture.svg` (v0.6.0 labels), `PRIVACY_POLICY.md` (draft for owner review).
 
 Contents: 1-11 original sections (kept as history, with 0.6.0 amendments marked) · 12 How to resume · 13 Build chronicle · 14 Roadmap ledger · 15 Operations runbook · 16 Known limitations register · 17 Decision log · 18 Repository custody · 19 Team structure and process · 20 Architecture (0.6.0 module map) · 21 Post-ship findings (0.6.0) · 22 v0.7.0 roadmap candidates (ranked master list) · 23 Map experience roadmap (23.7: data finding) · 24 Go-live plan (researched 2026-12-01) · 25 Next steps after 0.8.0.
 
@@ -149,7 +149,8 @@ Sources: store listings, official NYC pages and vendor posts (listed in the chat
 | 0.7.0 (shipped) | 2026-12-01 | `902a4e2` (pushed to `main`; tag `v0.7.0` not pushed: the proxy rejects tag pushes) | Languages es/zh/zh-Hant/fr/ru/ko (machine translation), sign classifier and reserved-space rules (code only), widget deadline fixes (uncompiled), PackInstaller, unified 429, CrashLog queue, quiet-hours-for-prompts opt-in, ETL guards, signed overrides (server side), delta 501, read-only readyz, CI gates and tag trigger, iOS Podfile, release tooling, map scaffold (unwired). See CHANGELOG "Unreleased 0.7.0" |
 | 0.8.0 | 2026-12-01 | `7271a92` (shipped) | Kerb lines (beta) and car halo behind a setting, map-view button (Flat/Tilt/Drive), app-side signature/expiry/rollback check of overrides and manifest (active only with a pinned key), `axis_deg` in the ETL, ops smoke check, privacy-policy draft, go-live plan. Not device-tested |
 | 0.8.1 | 2026-12-01 | `3429293` (shipped) | Departure ping and block-report lookups are opt-in (`shareDepartures`, default OFF); privacy policy and L49 updated. Not device-tested |
-| 0.9.0 | 2026-12-01 | (this build) | Photo geotags: camera-taken vault photos record where they were taken (on the phone only), `geotagPhotos` setting (default on), paper signs filed under the geotag's block. Not device-tested |
+| 0.9.1 | 2026-12-01 | (this build) | First-run button tour (`map_guide.dart`, 16 controls, re-openable in Settings), map blink fix (`DrawSignature`, add-then-remove redraw), feedback messages on Zones/Transit/Day-night. Not device-tested |
+| 0.9.0 | 2026-12-01 | `78836a3` | Photo geotags: camera-taken vault photos record where they were taken (on the phone only), `geotagPhotos` setting (default on), paper signs filed under the geotag's block. Not device-tested |
 
 Note: `/home/claude/out/` also holds `BronxCurbWatch-1.0.0-*.apk` files that match no tag or commit in this repo; treat them as unrelated until the owner confirms.
 

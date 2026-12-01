@@ -21,6 +21,18 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.9.1',
+    build: 11,
+    date: '2026-12-01',
+    headline: 'A tour of every button, and the map no longer blinks',
+    changes: [
+      Change(ChangeKind.added, 'A short tour now opens the first time you start the app. It shows where every button and icon on the map is, what it does and what you should see. Open it again any time: Settings > "How the buttons work".'),
+      Change(ChangeKind.fixed, 'Tapping the map buttons made the whole map blink. The map now redraws only when something actually changed, and never goes blank while it does.'),
+      Change(ChangeKind.improved, 'Zones, Transit only and Day/night now tell you what happened. For example, Zones says when there is nothing to outline around you.'),
+      Change(ChangeKind.headsUp, 'Not tested on a phone yet. If a button still seems to do nothing, tell me which one and what you saw.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.9.0',
     build: 10,
     date: '2026-12-01',
