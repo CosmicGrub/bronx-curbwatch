@@ -36,10 +36,11 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
+from api import hardening
+from api.manifest_signing import sign_if_configured
 from api.pack_manifest_sync import (
     BORO_NAMES, PACK_FILENAMES, build_manifest, compute_delta,
 )
@@ -55,6 +56,36 @@ BRONX_POINT = "40.8448,-73.8648"
 
 SNOW_EVENTS = ("winter storm", "blizzard", "snow", "ice storm", "winter weather")
 FLOOD_EVENTS = ("flood", "flash flood", "coastal flood")
+
+# Storage caps. Both tables take anonymous input, so each has a hard row ceiling on top of its TTL.
+REPORTS_MAX_ROWS = int(os.environ.get("CURBWATCH_REPORTS_MAX_ROWS", "200000"))
+DEPARTURES_MAX_ROWS = int(os.environ.get("CURBWATCH_DEPARTURES_MAX_ROWS", "500000"))
+CLEANUP_INTERVAL_S = int(os.environ.get("CURBWATCH_CLEANUP_INTERVAL_SECONDS", "3600"))
+DEPARTURE_BUCKET_S = 300
+DEPARTURE_KEEP_BUCKETS = 12 * 6          # 6 hours
+
+
+def _connect() -> sqlite3.Connection:
+    """One short-lived connection per operation. busy_timeout makes concurrent writers (2 workers, thread pool) wait
+    instead of failing with 'database is locked'; synchronous=NORMAL is the safe pairing for WAL."""
+    con = sqlite3.connect(PULSE_DB, timeout=10)
+    con.execute("PRAGMA synchronous=NORMAL")
+    return con
+
+
+def cleanup_expired(now: Optional[int] = None) -> tuple[int, int]:
+    """Drop expired reports and departure buckets. Returns (reports_deleted, departures_deleted). Idempotent."""
+    now = int(time.time()) if now is None else now
+    with closing(_connect()) as con:
+        r = con.execute("DELETE FROM reports WHERE created < ?", (now - REPORT_TTL_S,)).rowcount
+        d = con.execute("DELETE FROM departures WHERE bucket < ?", (now // DEPARTURE_BUCKET_S - DEPARTURE_KEEP_BUCKETS,)).rowcount
+        con.commit()
+    return r, d
+
+
+def _table_full(con: sqlite3.Connection, table: str, cap: int) -> bool:
+    """True when `table` already holds `cap` rows. Bounded scan, so it stays cheap at the cap."""
+    return con.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} LIMIT ?)", (cap,)).fetchone()[0] >= cap   # noqa: S608 table is a literal
 
 
 # --------------------------------------------------------------------------------------
@@ -149,7 +180,7 @@ async def fetch_feed_calendar(client: httpx.AsyncClient) -> dict[date, dict[str,
         return {date.fromisoformat(e["date"]): {"name": e.get("name", "ASP suspension"),
                                                  "type": e.get("type", "ASP_ONLY").upper()} for e in r.json()}
     except Exception as e:  # noqa: BLE001
-        print(f"[api] ASP feed failed: {e}")
+        print(f"[api] ASP feed failed: {type(e).__name__}")
         return {}
 
 
@@ -197,7 +228,8 @@ async def fetch_nws(client: httpx.AsyncClient) -> dict[str, Any]:
                            "ends": p.get("ends") or p.get("expires")})
         return {"ok": True, "snow_emergency_possible": snow, "flood_warning": flood, "alerts": alerts}
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": str(e)[:160], "snow_emergency_possible": False, "flood_warning": False,
+        print(f"[api] NWS fetch failed: {type(e).__name__}")
+        return {"ok": False, "error": "upstream unavailable", "snow_emergency_possible": False, "flood_warning": False,
                 "alerts": []}
 
 
@@ -218,7 +250,8 @@ async def fetch_yankee_games(client: httpx.AsyncClient, today: date) -> dict[str
                               "opponent": g["teams"]["away"]["team"].get("name"), "status": g.get("status", {}).get("detailedState")})
         return {"ok": True, "games": games}
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": str(e)[:160], "games": []}
+        print(f"[api] MLB schedule fetch failed: {type(e).__name__}")
+        return {"ok": False, "error": "upstream unavailable", "games": []}
 
 
 def stadium_status(games: dict[str, Any], now_utc: datetime) -> dict[str, Any]:
@@ -254,23 +287,43 @@ def stadium_status(games: dict[str, Any], now_utc: datetime) -> dict[str, Any]:
 http: httpx.AsyncClient
 
 
+async def _cleanup_loop() -> None:
+    """TTL cleanup that does not depend on write traffic (a quiet server would otherwise keep expired rows forever)."""
+    while True:
+        try:
+            await asyncio.to_thread(cleanup_expired)
+        except Exception as e:  # noqa: BLE001
+            print(f"[api] cleanup failed: {type(e).__name__}")
+        await asyncio.sleep(CLEANUP_INTERVAL_S)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global http
     http = httpx.AsyncClient(follow_redirects=True)
     PULSE_DB.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(PULSE_DB)) as con:
+    with closing(_connect()) as con:
+        con.execute("PRAGMA journal_mode=WAL")      # persistent; readers no longer block the writer
         con.execute("CREATE TABLE IF NOT EXISTS departures(segment_id TEXT NOT NULL, bucket INTEGER NOT NULL, "
                     "n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(segment_id, bucket))")
         con.execute("CREATE TABLE IF NOT EXISTS reports(segment_id TEXT NOT NULL, kind TEXT NOT NULL, reporter TEXT NOT NULL, "
                     "created INTEGER NOT NULL, PRIMARY KEY(segment_id, kind, reporter))")
+        # The TTL delete, the per-reporter daily count and the flagged feed all filter on these; without them each is a full scan.
+        con.execute("CREATE INDEX IF NOT EXISTS reports_created ON reports(created)")
+        con.execute("CREATE INDEX IF NOT EXISTS reports_reporter_created ON reports(reporter, created)")
+        con.execute("CREATE INDEX IF NOT EXISTS departures_bucket ON departures(bucket)")
         con.commit()
-    yield
-    await http.aclose()
+    cleaner = asyncio.create_task(_cleanup_loop())
+    try:
+        yield
+    finally:
+        cleaner.cancel()
+        await http.aclose()
 
 
 app = FastAPI(title="Bronx CurbWatch API", version="1.0.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
+# Rate limits, body cap, CORS allowlist, security headers, /readyz, /metrics: see api/hardening.py (env-configured).
+hardening.install(app, packs_dir=lambda: PACKS_DIR, db_path=lambda: PULSE_DB)
 
 
 @app.get("/healthz")
@@ -319,7 +372,8 @@ async def overrides() -> JSONResponse:
 @app.get("/v1/packs/manifest")
 async def manifest(request: Request) -> dict[str, Any]:
     base = str(request.base_url).rstrip("/")
-    return await asyncio.to_thread(build_manifest, PACKS_DIR, base)
+    data = await asyncio.to_thread(build_manifest, PACKS_DIR, base)
+    return sign_if_configured(data)   # unsigned unless CURBWATCH_MANIFEST_SIGNING_KEY is set
 
 
 def _pack_path(boro: str) -> Path:
@@ -360,26 +414,31 @@ class DepartureIn(BaseModel):
 @app.post("/v1/pulse/departures", status_code=202)
 async def post_departure(body: DepartureIn) -> dict[str, str]:
     """Anonymous: only (segment, 5-minute bucket) counters are stored. No IP, device id or plate is recorded."""
-    bucket = int(time.time() // 300)
+    bucket = int(time.time() // DEPARTURE_BUCKET_S)
 
-    def write() -> None:
-        with closing(sqlite3.connect(PULSE_DB)) as con:
+    def write() -> bool:
+        with closing(_connect()) as con:
+            con.execute("DELETE FROM departures WHERE bucket < ?", (bucket - DEPARTURE_KEEP_BUCKETS,))   # takes the write lock
+            if _table_full(con, "departures", DEPARTURES_MAX_ROWS) and con.execute(
+                    "SELECT 1 FROM departures WHERE segment_id=? AND bucket=?", (body.segment_id, bucket)).fetchone() is None:
+                return False            # at the cap: only existing counters may still grow
             con.execute("INSERT INTO departures(segment_id,bucket,n) VALUES(?,?,1) "
                         "ON CONFLICT(segment_id,bucket) DO UPDATE SET n=n+1", (body.segment_id, bucket))
-            con.execute("DELETE FROM departures WHERE bucket < ?", (bucket - 12 * 6,))
             con.commit()
+            return True
 
-    await asyncio.to_thread(write)
+    if not await asyncio.to_thread(write):
+        raise HTTPException(503, "temporarily at capacity")
     return {"status": "accepted"}
 
 
 @app.get("/v1/pulse/departures")
 async def get_departures(segment_id: str = Query(min_length=4, max_length=40, pattern=r"^[A-Za-z0-9_-]+$"),
                          minutes: int = Query(30, ge=5, le=60)) -> dict[str, Any]:
-    now_b = int(time.time() // 300)
+    now_b = int(time.time() // DEPARTURE_BUCKET_S)
 
     def read() -> int:
-        with closing(sqlite3.connect(PULSE_DB)) as con:
+        with closing(_connect()) as con:
             row = con.execute("SELECT COALESCE(SUM(n),0) FROM departures WHERE segment_id=? AND bucket>=?",
                               (segment_id, now_b - minutes // 5)).fetchone()
             return int(row[0])
@@ -391,7 +450,7 @@ async def get_departures(segment_id: str = Query(min_length=4, max_length=40, pa
 # --------------------------------------------------------------------------------------
 # Community curb reports (hydrant blocked, sign missing/damaged, curb blocked)
 # --------------------------------------------------------------------------------------
-REPORT_KINDS = ("hydrant_blocked", "sign_missing", "sign_damaged", "curb_blocked")
+REPORT_KINDS = ("hydrant_blocked", "sign_missing", "sign_damaged", "curb_blocked", "rule_wrong")
 REPORT_TTL_S = 14 * 86400
 REPORT_CONFIRM_AT = 3          # distinct reporters needed before others see a report
 REPORT_DAILY_LIMIT = 20        # per reporter
@@ -411,19 +470,28 @@ class ReportIn(BaseModel):
 
 
 @app.post("/v1/reports", status_code=202)
-async def post_report(body: ReportIn) -> dict[str, str]:
+async def post_report(body: ReportIn, request: Request) -> dict[str, str]:
     """One vote per (segment, kind, install). The install id is a random per-install token, not an identity.
     Free text is deliberately not accepted, so there is nothing to moderate except counts."""
     now = int(time.time())
+    # The reporter id is chosen by the client, so it cannot stop one device minting the 3 "distinct" reporters that confirm
+    # a report. A per-IP daily allowance (kept in memory only, never stored) bounds how many votes one network can cast.
+    hs = request.app.state.hardening
+    if not hs["daily_reports"].hit(hardening.client_ip(request.scope, hs["settings"])):
+        raise HTTPException(429, "daily report limit reached for this network")
     # Hash so raw install tokens are never stored.
     reporter = hashlib.sha256(body.reporter.encode()).hexdigest()[:32]
 
     def write() -> str:
-        with closing(sqlite3.connect(PULSE_DB)) as con:
-            con.execute("DELETE FROM reports WHERE created < ?", (now - REPORT_TTL_S,))
+        with closing(_connect()) as con:
+            con.execute("DELETE FROM reports WHERE created < ?", (now - REPORT_TTL_S,))     # takes the write lock
             n = con.execute("SELECT COUNT(*) FROM reports WHERE reporter=? AND created>=?", (reporter, now - 86400)).fetchone()[0]
             if n >= REPORT_DAILY_LIMIT:
                 return "limited"
+            if _table_full(con, "reports", REPORTS_MAX_ROWS) and con.execute(
+                    "SELECT 1 FROM reports WHERE segment_id=? AND kind=? AND reporter=?",
+                    (body.segment_id, body.kind, reporter)).fetchone() is None:
+                return "full"           # total-row cap: refreshing an existing vote is still allowed
             con.execute("INSERT INTO reports(segment_id,kind,reporter,created) VALUES(?,?,?,?) "
                         "ON CONFLICT(segment_id,kind,reporter) DO UPDATE SET created=excluded.created",
                         (body.segment_id, body.kind, reporter, now))
@@ -433,6 +501,8 @@ async def post_report(body: ReportIn) -> dict[str, str]:
     status = await asyncio.to_thread(write)
     if status == "limited":
         raise HTTPException(429, "daily report limit reached")
+    if status == "full":
+        raise HTTPException(503, "reports temporarily at capacity")
     return {"status": status}
 
 
@@ -441,7 +511,7 @@ async def get_reports(segment_id: str = Query(min_length=4, max_length=40, patte
     cutoff = int(time.time()) - REPORT_TTL_S
 
     def read() -> list[tuple[str, int, int]]:
-        with closing(sqlite3.connect(PULSE_DB)) as con:
+        with closing(_connect()) as con:
             return con.execute("SELECT kind, COUNT(*), MAX(created) FROM reports WHERE segment_id=? AND created>=? GROUP BY kind",
                                (segment_id, cutoff)).fetchall()
 
@@ -450,3 +520,46 @@ async def get_reports(segment_id: str = Query(min_length=4, max_length=40, patte
                  for k, n, t in rows if n >= REPORT_CONFIRM_AT]
     pending = sum(n for _, n, _ in rows if n < REPORT_CONFIRM_AT)
     return {"segment_id": segment_id, "confirmed": confirmed, "pending": pending, "confirm_threshold": REPORT_CONFIRM_AT}
+
+
+# --- BEGIN team C: ETL prioritisation feed (read-only) ----------------------------------
+FLAGGED_KINDS = ("rule_wrong", "sign_missing", "sign_damaged")
+
+
+@app.get("/v1/reports/flagged")
+async def get_flagged_segments(limit: int = Query(default=200, ge=1, le=1000)) -> dict[str, Any]:
+    """Segments where at least REPORT_CONFIRM_AT distinct installs (within the 14-day window) reported that the rule data
+    is wrong or a sign is missing/damaged. Read-only, aggregate counts only: meant to prioritise ETL re-checks, never to
+    change a verdict automatically. Reporter ids are hashed in storage and never returned."""
+    cutoff = int(time.time()) - REPORT_TTL_S
+    marks = ",".join("?" for _ in FLAGGED_KINDS)
+
+    def read() -> list[tuple[str, int, int]]:
+        with closing(_connect()) as con:
+            return con.execute(
+                f"SELECT segment_id, COUNT(DISTINCT reporter) AS n, MAX(created) FROM reports "
+                f"WHERE kind IN ({marks}) AND created>=? GROUP BY segment_id HAVING n>=? ORDER BY n DESC, segment_id LIMIT ?",
+                (*FLAGGED_KINDS, cutoff, REPORT_CONFIRM_AT, limit)).fetchall()
+
+    def kinds(ids: list[str]) -> dict[str, dict[str, int]]:
+        out: dict[str, dict[str, int]] = {i: {} for i in ids}
+        if not ids:
+            return out
+        with closing(_connect()) as con:
+            q = ",".join("?" for _ in ids)
+            for sid, k, n in con.execute(
+                    f"SELECT segment_id, kind, COUNT(*) FROM reports WHERE kind IN ({marks}) AND created>=? AND segment_id IN ({q}) "
+                    f"GROUP BY segment_id, kind", (*FLAGGED_KINDS, cutoff, *ids)):
+                out[sid][k] = n
+        return out
+
+    rows = await asyncio.to_thread(read)
+    by_kind = await asyncio.to_thread(kinds, [r[0] for r in rows])
+    return {
+        "window_days": REPORT_TTL_S // 86400,
+        "confirm_threshold": REPORT_CONFIRM_AT,
+        "kinds": list(FLAGGED_KINDS),
+        "segments": [{"segment_id": sid, "reporters": n, "by_kind": by_kind[sid],
+                      "last_reported": datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} for sid, n, t in rows],
+    }
+# --- END team C -------------------------------------------------------------------------

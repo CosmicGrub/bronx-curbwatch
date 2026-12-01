@@ -182,6 +182,54 @@ def test_community_reports(pack, monkeypatch):
         assert resp.status_code == 429
 
 
+def test_rule_wrong_kind_and_flagged_feed(pack, monkeypatch):
+    import hashlib
+    import sqlite3
+    import time
+
+    import api.main as m
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(m, "PACKS_DIR", pack)
+    db = pack / "flagged.db"
+    monkeypatch.setattr(m, "PULSE_DB", db)
+    assert "rule_wrong" in m.REPORT_KINDS and len(m.REPORT_KINDS) == 5
+
+    def post(c, seg, kind, who):
+        return c.post("/v1/reports", json={"segment_id": seg, "kind": kind, "reporter": who}).status_code
+
+    with TestClient(m.app) as c:
+        assert c.get("/v1/reports/flagged").json()["segments"] == []
+        # seg A: 3 distinct reporters across two flagged kinds -> flagged
+        assert post(c, "segA0001", "rule_wrong", "install-0001") == 202
+        assert post(c, "segA0001", "rule_wrong", "install-0002") == 202
+        assert post(c, "segA0001", "sign_missing", "install-0003") == 202
+        # seg B: only 2 distinct reporters even though 3 rows (one reporter votes two kinds) -> not flagged
+        post(c, "segB0001", "rule_wrong", "install-0001")
+        post(c, "segB0001", "sign_damaged", "install-0001")
+        post(c, "segB0001", "sign_damaged", "install-0002")
+        # seg C: 3 reporters of a non-flagged kind -> not flagged
+        for i in range(3):
+            post(c, "segC0001", "curb_blocked", f"install-010{i}")
+        # seg D: 3 reporters but all older than the 14-day window -> not flagged
+        for i in range(3):
+            post(c, "segD0001", "rule_wrong", f"install-020{i}")
+        old = int(time.time()) - m.REPORT_TTL_S - 3600
+        with sqlite3.connect(db) as con:
+            con.execute("UPDATE reports SET created=? WHERE segment_id='segD0001'", (old,))
+        r = c.get("/v1/reports/flagged").json()
+        assert [s["segment_id"] for s in r["segments"]] == ["segA0001"]
+        a = r["segments"][0]
+        assert a["reporters"] == 3 and a["by_kind"] == {"rule_wrong": 2, "sign_missing": 1}
+        assert r["confirm_threshold"] == m.REPORT_CONFIRM_AT and r["window_days"] == 14
+        # no reporter identifiers leak
+        assert "install-0001" not in c.get("/v1/reports/flagged").text
+        assert hashlib.sha256(b"install-0001").hexdigest()[:32] not in c.get("/v1/reports/flagged").text
+        # public per-segment endpoint also confirms the new kind at 3 votes
+        assert c.get("/v1/reports", params={"segment_id": "segA0001"}).json()["pending"] == 3
+        assert c.get("/v1/reports/flagged", params={"limit": 0}).status_code == 422
+
+
 def test_ticket_risk_helpers(tmp_path):
     import sqlite3
     from etl.add_ticket_risk import aggregate, assign_levels, normalize_street, to_hour, write_tables

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -31,7 +32,7 @@ DELTA_TABLES = {
 }
 
 
-def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
+def _sha256_uncached(path: Path, chunk: int = 1 << 20) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
         while True:
@@ -40,6 +41,32 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
                 break
             h.update(b)
     return h.hexdigest()
+
+
+# Hashing a ~34 MB pack on every /v1/packs/manifest request wasted CPU (limitation L8). Cache the digest keyed on
+# (resolved path, mtime_ns, size, inode): a replaced or rewritten pack changes at least one of them and is re-hashed.
+# Bounded (oldest entry evicted) so a long-running process cannot grow it without limit.
+_HASH_CACHE: dict[tuple[str, int, int, int], str] = {}
+_HASH_CACHE_MAX = 32
+_HASH_LOCK = threading.Lock()
+hash_computations = 0  # how many times a file was actually hashed (exposed for tests)
+
+
+def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
+    global hash_computations
+    st = path.stat()
+    key = (str(path.resolve()), st.st_mtime_ns, st.st_size, st.st_ino)
+    with _HASH_LOCK:
+        hit = _HASH_CACHE.get(key)
+    if hit is not None:
+        return hit
+    digest = _sha256_uncached(path, chunk)
+    with _HASH_LOCK:
+        hash_computations += 1
+        if len(_HASH_CACHE) >= _HASH_CACHE_MAX:
+            _HASH_CACHE.pop(next(iter(_HASH_CACHE)))
+        _HASH_CACHE[key] = digest
+    return digest
 
 
 def read_pack_meta(path: Path) -> dict[str, str]:

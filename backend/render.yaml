@@ -1,0 +1,37 @@
+# Render Blueprint (alternative to Fly). Render > New > Blueprint, point at this repo; render.yaml is read from backend/
+# only if you set the Blueprint path to backend/render.yaml.
+# A persistent disk requires a paid instance (Starter or above); the free plan has no disk, so pulse/reports/packs would
+# be lost on every deploy. A disk also pins the service to one instance: do not scale out.
+services:
+  - type: web
+    name: bronx-curbwatch-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: ohio
+    healthCheckPath: /healthz
+    autoDeploy: false
+    disk:
+      name: curbwatch-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: UVICORN_WORKERS
+        value: "1"
+      - key: CURBWATCH_PACKS_DIR
+        value: /data/packs
+      - key: CURBWATCH_PULSE_DB
+        value: /data/pulse/pulse.db
+      # Render puts a proxy in front. VERIFY after the first deploy that rate limiting is per client: send requests from two
+      # networks and watch curbwatch_rate_limited_total; if every client shares one bucket, adjust CURBWATCH_TRUSTED_PROXY_HOPS.
+      - key: CURBWATCH_TRUST_PROXY
+        value: "1"
+      - key: CURBWATCH_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: NWS_USER_AGENT
+        value: "BronxCurbWatch/1.0 (contact: ops@example.com)"
+      - key: CURBWATCH_METRICS_TOKEN
+        generateValue: true
+      - key: CURBWATCH_MANIFEST_SIGNING_KEY
+        sync: false              # paste the private key in the dashboard; leave empty to serve an unsigned manifest

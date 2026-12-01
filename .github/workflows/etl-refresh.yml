@@ -1,0 +1,155 @@
+name: etl-refresh
+
+# Weekly rebuild of the Bronx curb pack from NYC Open Data.
+#
+# Honest runtime / limits notes:
+#   * Ingest pages through six Socrata datasets (about 600k rows max). Unauthenticated Socrata calls are throttled and can
+#     return 429/503; ingest_and_parse.py retries with backoff. Set the optional repo secret SOCRATA_APP_TOKEN for reliable
+#     runs (the ticket-risk step does not send a token yet and relies on its own retry/backoff).
+#   * Ticket-risk aggregation (add_ticket_risk.py) took about 2 minutes when run live on 2026-12-01. Total job time is
+#     expected to be on the order of 5-15 minutes; timeout is 60 minutes. These are estimates, not measured CI timings,
+#     because this workflow has not run on GitHub yet.
+#   * Scheduled workflows only run from the default branch, and GitHub disables them after 60 days without repo activity.
+#   * A run that produces a suspiciously small pack FAILS (etl/verify_pack.py) instead of publishing it.
+#
+# Outputs: workflow artifact "bronx-curbs-pack" (30 days) containing the pack, manifest.json (SHA-256) and SHA256SUMS.
+# Optional GitHub Release (pack-YYYYMMDD) when the repo variable ETL_PUBLISH_RELEASE=true (scheduled runs) or the manual
+# input publish_release=true. Releases need no extra secret. Least privilege: the `refresh` job (which installs packages and
+# runs the ETL) is read-only; a separate `release` job holds contents: write and runs only `gh release` on the artifact.
+# Optional manifest signing when the secret CURBWATCH_MANIFEST_SIGNING_KEY is set (see backend/README.md). The key is
+# exposed to the signing step only, not to pip, pytest or the ETL.
+#
+# This workflow never deploys. Copying the pack to the server is a manual step (backend/README.md).
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"        # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Also publish the pack as a GitHub Release asset"
+        type: boolean
+        default: false
+      ticket_risk:
+        description: "Run the ticket-risk step (about 2 min)"
+        type: boolean
+        default: true
+      limit:
+        description: "Cap rows per dataset (smoke test only; leave empty for a real build)"
+        type: string
+        default: ""
+
+concurrency:
+  group: etl-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      HAVE_SIGNING_KEY: ${{ secrets.CURBWATCH_MANIFEST_SIGNING_KEY != '' }}     # a boolean only, never the key
+      WITH_TICKET_RISK: ${{ github.event_name == 'schedule' || inputs.ticket_risk }}
+      ROW_LIMIT: ${{ inputs.limit }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+
+      - name: Backend tests (gate)
+        run: python -m pytest -q tests
+
+      - name: Ingest Bronx pack from NYC Open Data
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: |
+          mkdir -p ../out
+          args=(--borough B --out ../out)
+          if [ -n "$ROW_LIMIT" ]; then args+=(--limit "$ROW_LIMIT"); fi
+          python etl/ingest_and_parse.py "${args[@]}"
+
+      - name: Add ticket-risk statistics (about 2 minutes)
+        if: env.WITH_TICKET_RISK == 'true'
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: python -m etl.add_ticket_risk --pack ../out/bronx_curbs_seed.db
+
+      - name: Verify pack is complete
+        run: |
+          flags=()
+          if [ "$WITH_TICKET_RISK" = "true" ]; then flags+=(--require-ticket-risk); fi
+          if [ -n "$ROW_LIMIT" ]; then flags+=(--min-segments 1 --min-rules 1); fi
+          python etl/verify_pack.py ../out/bronx_curbs_seed.db "${flags[@]}"
+
+      - name: Write manifest.json (SHA-256 over the final pack)
+        run: python -m api.pack_manifest_sync ../out
+
+      - name: Sign manifest (only when a signing key secret exists)
+        if: env.HAVE_SIGNING_KEY == 'true'
+        env:
+          CURBWATCH_MANIFEST_SIGNING_KEY: ${{ secrets.CURBWATCH_MANIFEST_SIGNING_KEY }}
+        run: python -m api.manifest_signing sign ../out/manifest.json
+
+      - name: Checksums and summary
+        run: |
+          cd ../out
+          sha256sum bronx_curbs_seed.db manifest.json > SHA256SUMS
+          {
+            echo "### Bronx pack"
+            echo '```'
+            ls -l bronx_curbs_seed.db
+            cat SHA256SUMS
+            echo '```'
+            python - <<'PY'
+          import json; m = json.load(open("manifest.json"))
+          print("signed:", "signature" in m)
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bronx-curbs-pack
+          path: |
+            out/bronx_curbs_seed.db
+            out/manifest.json
+            out/SHA256SUMS
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    needs: refresh
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'schedule' && vars.ETL_PUBLISH_RELEASE == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write           # the only job with write access; no checkout, no package install, no repo code executed
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bronx-curbs-pack
+          path: pack
+      - name: Publish GitHub Release (opt-in)
+        working-directory: pack
+        run: |
+          tag="pack-$(date -u +%Y%m%d)"
+          notes="Automated Bronx pack rebuild from NYC Open Data. Verify with SHA256SUMS / manifest.json."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" bronx_curbs_seed.db manifest.json SHA256SUMS --clobber
+          else
+            gh release create "$tag" bronx_curbs_seed.db manifest.json SHA256SUMS --title "Bronx pack $tag" --notes "$notes" --latest=false
+          fi

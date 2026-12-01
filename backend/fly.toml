@@ -1,0 +1,48 @@
+# Fly.io config for the CurbWatch API. Run all fly commands from backend/ (see README.md, "Deploy on Fly.io").
+# Nothing here is a secret; secrets go through `fly secrets set`.
+#
+# ONE machine only: the pulse/reports SQLite DB and the packs live on a single Fly volume, and a volume attaches to one
+# machine. Do not `fly scale count 2`. In-memory rate limits are also per machine, which is exact with one worker.
+
+app = "bronx-curbwatch-api"        # must be globally unique: change it, or let `fly launch --copy-config --no-deploy` rename it
+primary_region = "iad"             # US East, closest to the Bronx
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8000"
+  UVICORN_WORKERS = "1"
+  CURBWATCH_PACKS_DIR = "/data/packs"
+  CURBWATCH_PULSE_DB = "/data/pulse/pulse.db"
+  CURBWATCH_TRUST_PROXY = "1"          # Fly's edge sets X-Forwarded-For; needed so rate limits are per client, not per edge
+  CURBWATCH_TRUSTED_PROXY_HOPS = "1"
+  CURBWATCH_REQUIRED_PACKS = "B"
+  OVERRIDES_TTL_SECONDS = "300"
+  NWS_USER_AGENT = "BronxCurbWatch/1.0 (contact: ops@example.com)"   # NWS asks for a real contact: edit before deploying
+  # Optional, set as secrets instead of here: CURBWATCH_METRICS_TOKEN, CURBWATCH_MANIFEST_SIGNING_KEY
+  # Optional, only if a browser app (e.g. the Flutter web preview) must call the API:
+  # CURBWATCH_CORS_ORIGINS = "https://<github-user>.github.io"
+
+[mounts]
+  source = "curbwatch_data"            # create first: fly volumes create curbwatch_data --region iad --size 1
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"           # always on: reports and pulse are write traffic, and cold starts hurt the app's sync
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"                     # the pack download streams, but the ETL (if run on the box) wants the headroom
