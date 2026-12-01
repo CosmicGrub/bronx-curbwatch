@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bronx CurbWatch: Data Layers Lab</title>
+<style>
+:root{--bg:#1b2030;--panel:#232a3d;--panel2:#2b3350;--ink:#dfe3ee;--mute:#9aa3bd;--line:#38415f;--acc:#e0b15a;--ok:#7fc29b;--warn:#d9a866;--bad:#d98a8a;--map:#20263a;--road:#394058;--walk:#4a5473;--curb:#8a93b2;--bld:#2d3550;--bldE:#454f73}
+body.day{--bg:#e6e1d5;--panel:#efebe0;--panel2:#e1dccd;--ink:#2d3140;--mute:#5d6377;--line:#c9c3b2;--acc:#8a5f12;--ok:#2f6d4b;--warn:#8a5f12;--bad:#9a3f3f;--map:#dcd7c9;--road:#c4bfae;--walk:#d3cebd;--curb:#7a7f93;--bld:#c9c3b2;--bldE:#b3ad9b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{display:flex;gap:24px;justify-content:center;align-items:flex-start;padding:18px;min-height:100%}
+.side{max-width:330px;font-size:13px;color:var(--mute)}
+.side h1{font-size:18px;color:var(--ink);margin:0 0 6px}.side b{color:var(--ink)}
+.side .note{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+.dev{width:380px;height:780px;background:var(--panel);border:1px solid var(--line);border-radius:34px;overflow:hidden;display:flex;flex-direction:column;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.top{padding:10px 14px 6px;display:flex;gap:8px;align-items:center}
+.pill{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:22px;padding:9px 14px;color:var(--mute)}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn.on{border-color:var(--acc);color:var(--acc)}
+.screen{flex:1;min-height:0;position:relative;display:none}.screen.on{display:flex;flex-direction:column}
+#map{flex:1;min-height:0;position:relative;background:var(--map);touch-action:none}
+#cv{width:100%;height:100%;display:block}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:6px 12px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--panel2);color:var(--mute);border-radius:16px;padding:5px 10px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:center}
+.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}.chip.on{color:var(--ink);border-color:var(--acc)}
+.sheet{position:absolute;left:10px;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 12px;font-size:13px;display:none}
+.sheet.on{display:block}.sheet b{display:block;margin-bottom:2px}.sheet small{color:var(--mute)}
+.tabs{display:flex;border-top:1px solid var(--line);background:var(--panel)}
+.tab{flex:1;padding:10px 0 12px;text-align:center;color:var(--mute);cursor:pointer;font-size:12px}.tab.on{color:var(--acc)}
+.scroll{overflow:auto;padding:10px 14px 16px;flex:1}
+h3{font-size:13px;margin:14px 0 6px;color:var(--mute);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row .n{flex:1;min-width:0}.row .n b{display:block;font-weight:600}.row .n small{color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:11px;border-radius:10px;padding:2px 8px;border:1px solid;white-space:nowrap}
+.b-live{color:var(--ok);border-color:var(--ok)}.b-base{color:var(--warn);border-color:var(--warn)}.b-old{color:var(--bad);border-color:var(--bad)}.b-next{color:var(--mute);border-color:var(--mute)}
+.sw{width:34px;height:20px;border-radius:12px;background:var(--line);position:relative;cursor:pointer;flex:none}.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--mute);transition:transform .25s}.sw.on{background:var(--acc)}.sw.on::after{transform:translateX(14px);background:var(--bg)}
+.bar{height:8px;border-radius:5px;background:var(--panel2);overflow:hidden;margin-top:4px}.bar>i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0}.kv span:first-child{color:var(--mute)}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.pend{border-style:dashed;color:var(--mute)}
+.seg{display:flex;gap:6px;margin:6px 0}.seg .btn{flex:1;text-align:center;padding:7px 4px;font-size:12px}
+.prog{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden}.prog>i{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.ctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.ctl .btn{width:34px;height:34px;padding:0;border-radius:10px}
+.edge{position:absolute;left:50%;transform:translateX(-50%);top:10px;background:var(--panel);border:1px solid var(--acc);color:var(--acc);border-radius:16px;padding:6px 12px;font-size:12px;cursor:pointer;max-width:80%}
+.btn.fol{border-color:var(--acc);color:var(--acc)}
+.src{position:absolute;left:8px;bottom:6px;font-size:10px;color:var(--mute);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:1px 6px;border-radius:6px}
+@media(max-width:760px){.side{display:none}.wrap{padding:0}.dev{width:100%;height:100dvh;border-radius:0;border:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="wrap">
+<div class="side">
+<h1>Data Layers Lab</h1>
+<div>A <b>mockup</b> of how every secured dataset and aggregate would look and refresh inside Bronx CurbWatch. Nothing here is built in the app.</div>
+<div class="note"><b>What is real:</b> the map is drawn from the downloaded NYC Open Data files (roads, sidewalks, curbs, buildings, trees, ramps, hydrants, benches, bike lanes, humps, LinkNYC) for a few Mott Haven blocks. Counts, dates and aggregates come from the verified downloads.</div>
+<div class="note"><b>Try the pinpoint:</b> tap ⇱ to pan far away, then tap ⌖ (or the banner at the top) to snap back to your exact position, with its accuracy circle and what is around you. Long-press ⌖ to follow. The position here is simulated; the app uses real GPS.</div>
+<div class="note"><b>What is mocked:</b> the refresh button (demo unless the browser can reach NYC Open Data), the screens, and the "next to secure" feeds, which are found but not yet downloaded. Ticket and 311 aggregates are waiting on research and show no numbers.</div>
+<div class="note"><b>Freshness rule shown:</b> live and event feeds must be from 2025 or 2026. Base geometry keeps its latest release with an age label, and is replaced as soon as a newer one exists.</div>
+<div style="margin-top:8px"><button class="btn" id="th">Theme: auto</button></div>
+</div>
+<div class="dev" id="dev">
+<div class="top"><div class="pill" id="pill">Search a street or address</div><button class="btn" id="thm" aria-label="theme">◐</button></div>
+<div class="screen on" id="s-map">
+<div class="chips" id="chips"></div>
+<div id="map"><canvas id="cv"></canvas>
+<div class="ctl"><button class="btn" id="zi">+</button><button class="btn" id="zo">−</button><button class="btn" id="zr" title="Reset view">⌂</button><button class="btn" id="loc" title="Pinpoint me (long-press to follow)">⌖</button><button class="btn" id="away" title="Demo: pan far away">⇱</button></div><div class="edge" id="edge" style="display:none"></div>
+<div class="src">Source: NYC Open Data · tap a feature</div>
+<div class="sheet" id="sheet"></div></div>
+</div>
+<div class="screen" id="s-lay"><div class="scroll" id="lay"></div></div>
+<div class="screen" id="s-ins"><div class="scroll" id="ins"></div></div>
+<div class="screen" id="s-feed"><div class="scroll" id="feed"></div></div>
+<div class="tabs" id="tabs"><div class="tab on" data-s="map">Map</div><div class="tab" data-s="lay">Layers</div><div class="tab" data-s="ins">Insights</div><div class="tab" data-s="feed">Feeds</div></div>
+</div></div>
+<script>
+const D=__DATA__, AGG=__AGG__;
+const $=s=>document.querySelector(s);
+const TODAY='2026-12-01';
+// layer registry: key, label, colour, id, bronx rows, upstream date, kind
+const USE={"roadbed": ["Support", "Tells the map where the street is so curb dots sit on the right side"], "sidewalk": ["Support", "Keeps \"walk back to the car\" routes on the sidewalk, not the road"], "curbs": ["Core", "Snaps your position to the right curb edge and side of the street"], "plazas": ["Support", "Marks pedestrian plazas where parking is not possible"], "footprints": ["Support", "Building heights and lots for the walking view and address matching"], "centerline": ["Core", "Street direction, width and speed; decides which side of the street you are on"], "trees": ["Support", "Shade and canopy for the walking view; dead trees flagged for 311 later"], "ramps": ["Core", "Warns before you block a curb ramp (a ticketable spot)"], "hydrants": ["Core", "Warns when you are within 15 ft of a hydrant (no parking there)"], "benches": ["Visual", "Sidewalk realism and walking comfort"], "bikeroutes": ["Core", "Warns about bike lanes you must not park or stop in"], "speedhumps": ["Visual", "Street realism; slow-zone hint for driving"], "linknyc": ["Support", "Position helper: kiosks improve indoor-ish position fixes"]};
+const LAY=[
+ {k:'roadbed',n:'Roadbed',c:'#51597a',id:'i36f-5ih7',rows:16379,up:'2024-04-24',t:'poly',base:1,on:1,d:'Planimetric roadbed polygons'},
+ {k:'sidewalk',n:'Sidewalks',c:'#6d789c',id:'52n9-sdep',rows:7667,up:'2024-04-24',t:'poly',base:1,on:1,d:'Planimetric sidewalk polygons'},
+ {k:'curbs',n:'Curbs',c:'#9aa3c4',id:'5xvt-8cbk',rows:36149,up:'2024-04-24',t:'line',base:1,on:1,d:'Planimetric curb lines'},
+ {k:'plazas',n:'Plazas',c:'#7b8f7e',id:'ue2e-9jm2',rows:408,up:'2024-04-24',t:'poly',base:1,on:1,d:'Public plazas'},
+ {k:'footprints',n:'Buildings',c:'#3a4466',id:'5zhs-2jue',rows:116802,up:'2026-12-01',t:'bld',on:1,d:'Footprints with roof height'},
+ {k:'centerline',n:'Street centerline',c:'#d6b56a',id:'inkn-q76z',rows:18585,up:'2026-11-28',t:'line',on:0,d:'Width, speed, direction'},
+ {k:'trees',n:'Street trees',c:'#6fb08a',id:'hn5i-inap',rows:196814,up:'2026-11-26',t:'pt',on:1,d:'Forestry tree points (current)'},
+ {k:'ramps',n:'Pedestrian ramps',c:'#d98aa5',id:'ufzp-rrqu',rows:29316,up:'2021-10-27',t:'pt',base:1,old:1,on:0,d:'Ramp width, slope, condition'},
+ {k:'hydrants',n:'Hydrants',c:'#d96b5f',id:'5bgh-vtsn',rows:15261,up:'2025-12-18',t:'pt',on:0,d:'Fire hydrants'},
+ {k:'benches',n:'Benches',c:'#c9a45c',id:'esmy-s8q5',rows:1610,up:'2026-11-04',t:'pt',on:0,d:'Street seating'},
+ {k:'bikeroutes',n:'Bike lanes',c:'#5fb4c9',id:'mzxg-pwib',rows:6350,up:'2026-07-24',t:'line',on:1,d:'Bike routes and lanes'},
+ {k:'speedhumps',n:'Speed humps',c:'#c98a5f',id:'jknp-skuy',rows:965,up:'2026-12-01',t:'line',on:0,d:'Speed humps'},
+ {k:'linknyc',n:'LinkNYC',c:'#a98ad9',id:'s4kf-3yrf',rows:255,up:'2026-04-02',t:'pt',on:0,d:'Wi-Fi kiosks'}
+];
+const OTHER=[
+ {n:'Parking signs',id:'nfid-uabd',rows:69001,up:'2026-12-01',d:'Rules by street and side (used by the verdict engine)'},
+ {n:'PLUTO lots',id:'64uk-42ks',rows:89384,up:'2026-11-23',d:'Use, floors, year built, retail area'},
+ {n:'Building elevation',id:'bsin-59hv',rows:98929,up:'2023-09-19',d:'Stoop and floor heights',old:1},
+ {n:'Tree survey 2015',id:'uvpi-gqnh',rows:85203,up:'2017-10-04',d:'Replaced by current tree points',old:1,sup:1}
+];
+const NEXT=[
+ ['e7yp-wx55','ParkNYC block faces with meter rates','1,229 Bronx faces, 2026-12-01'],
+ ['693u-uax6','Parking meters','1,681 Bronx'],
+ ['rbx6-tga4','DOB NOW approved permits (daily)','50,046 Bronx since 2024'],
+ ['w9ak-ipjd','DOB job filings: sheds, curb cuts','10,087 Bronx sheds'],
+ ['e7gc-ub6z','Pedestrian ramp program progress','25,280 corners, 2026-12-01 (replaces ufzp-rrqu)'],
+ ['gkb8-hn5i','Bus stop assets: benches, shelters','1,905 Bronx stops, 2026-11-30'],
+ ['82zj-84is / 4pt5-3vv4','Forestry planting spaces and inspections','131,446 / 125,746 Bronx'],
+ ['kb2e-tjy3','FloodNet sensors and events','74 Bronx sensors'],
+ ['9i7c-xyvv / 29fz-v4rp','Stormwater flood maps, future floodplains','2024-07 / 2026-11'],
+ ['pkdm-hqz6','DOB certificates of occupancy','1,860 / 1,844 / 1,386 Bronx (2024/25/26)'],
+ ['uf93-f8nk','Address points','105,594 Bronx, snapshot 2025-05'],
+ ['ees7-4ufv / vs44-rznx','Medians and pavement edges','2022 capture, republished 2024-04']
+];
+const age=(d)=>{const a=new Date(TODAY)-new Date(d);const m=Math.round(a/2629800000);return m<1?'this month':m<24?m+' mo ago':(m/12).toFixed(1)+' yr ago'};
+const badge=(l)=>{const y=l.up.slice(0,4);if(l.sup)return['b-old','Superseded'];if(y>='2025')return['b-live','2025+ · '+l.up];return[l.old?'b-old':'b-base',(l.old?'Stale · ':'Base · ')+l.up.slice(0,7)]};
+// ---- map
+const cv=$('#cv'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1;
+const C0={lat:40.8205,lng:-73.9155};let V={lat:C0.lat,lng:C0.lng,z:17.2};
+const KX=Math.cos(40.82*Math.PI/180);
+function px(lng,lat){const s=256*Math.pow(2,V.z)/360;return[(lng-V.lng)*s*KX+W/2,-(lat-V.lat)*s+H/2]}
+function fit(){const r=$('#map').getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+function css(v){return getComputedStyle(document.body).getPropertyValue(v).trim()}
+function path(pts,close){ctx.beginPath();pts.forEach((p,i)=>{const q=px(p[0],p[1]);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});if(close)ctx.closePath()}
+const on=k=>LAY.find(l=>l.k===k).on;
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle=css('--map');ctx.fillRect(0,0,W,H);
+ const night=!document.body.classList.contains('day');
+ if(on('roadbed')){ctx.fillStyle=css('--road');D.roadbed.forEach(r=>{path(r[0]||r,true);ctx.fill()})}
+ if(on('sidewalk')){ctx.fillStyle=css('--walk');D.sidewalk.forEach(r=>{path(r[0]||r,true);ctx.fill()})}
+ if(on('plazas')){ctx.fillStyle=night?'#4d6652':'#a9bfa4';D.plazas.forEach(r=>{path(r[0]||r,true);ctx.fill()})}
+ if(on('curbs')){ctx.strokeStyle=css('--curb');ctx.lineWidth=Math.max(.6,V.z-16.2);D.curbs.forEach(l=>{path(l,false);ctx.stroke()})}
+ if(on('centerline')){ctx.strokeStyle=night?'#d6b56a':'#8a6a1c';ctx.setLineDash([6,5]);ctx.lineWidth=1.2;D.centerline.forEach(l=>{path(l,false);ctx.stroke()});ctx.setLineDash([])}
+ if(on('footprints')){D.footprints.forEach(f=>{const h=f[0],q=Math.min(1,h/60);ctx.fillStyle=night?`rgb(${45+q*40|0},${53+q*45|0},${80+q*55|0})`:`rgb(${201-q*30|0},${195-q*30|0},${180-q*30|0})`;path(f[1],true);ctx.fill();ctx.strokeStyle=css('--line');ctx.lineWidth=.5;ctx.stroke()})}
+ if(on('bikeroutes')){ctx.strokeStyle='#5fb4c9';ctx.lineWidth=2.2;D.bikeroutes.forEach(l=>{path(l,false);ctx.stroke()})}
+ if(on('speedhumps')){ctx.strokeStyle='#c98a5f';ctx.lineWidth=3;D.speedhumps.forEach(l=>{path(l,false);ctx.stroke()})}
+ const dot=(arr,col,r)=>{ctx.fillStyle=col;arr.forEach(p=>{const q=px(p[0],p[1]);if(q[0]<-5||q[1]<-5||q[0]>W+5||q[1]>H+5)return;ctx.beginPath();ctx.arc(q[0],q[1],r,0,7);ctx.fill()})};
+ const z=Math.max(1.6,(V.z-15.5)*1.15);
+ if(on('trees'))D.trees.forEach(p=>{const q=px(p[0],p[1]);const r=Math.max(1.8,Math.min(8,(p[2]||6)/6*(V.z-15)/2));ctx.fillStyle=p[3]=='D'?'#8a6f5a':'#5fa07c';ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(q[0],q[1],r,0,7);ctx.fill();ctx.globalAlpha=1});
+ if(on('ramps'))dot(D.ramps,'#d98aa5',z*.9);
+ if(on('hydrants'))dot(D.hydrants,'#d96b5f',z);
+ if(on('benches'))dot(D.benches,'#c9a45c',z*1.1);
+ if(on('linknyc'))dot(D.linknyc,'#a98ad9',z*1.3);
+}
+// interaction
+let ptrs=new Map(),last=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);last={x:e.clientX,y:e.clientY,t:Date.now(),moved:0}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=ptrs.get(e.pointerId);
+ if(ptrs.size==2){const o=[...ptrs.entries()].find(([k])=>k!=e.pointerId)[1];const d0=Math.hypot(p[0]-o[0],p[1]-o[1]);ptrs.set(e.pointerId,[e.clientX,e.clientY]);const d1=Math.hypot(e.clientX-o[0],e.clientY-o[1]);if(d0>0)V.z=Math.max(15,Math.min(20,V.z+Math.log2(d1/d0)));draw();return}
+ const dx=e.clientX-p[0],dy=e.clientY-p[1];ptrs.set(e.pointerId,[e.clientX,e.clientY]);if(last)last.moved+=Math.abs(dx)+Math.abs(dy);
+ const s=256*Math.pow(2,V.z)/360;V.lng-=dx/(s*KX);V.lat+=dy/s;draw()});
+cv.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(last&&last.moved<6&&Date.now()-last.t<400)tap(e.clientX,e.clientY);last=null});
+cv.addEventListener('pointercancel',e=>ptrs.delete(e.pointerId));
+cv.addEventListener('wheel',e=>{e.preventDefault();V.z=Math.max(15,Math.min(20,V.z-e.deltaY*.002));draw()},{passive:false});
+$('#zi').onclick=()=>{V.z=Math.min(20,V.z+.6);draw()};$('#zo').onclick=()=>{V.z=Math.max(15,V.z-.6);draw()};$('#zr').onclick=()=>{V={lat:C0.lat,lng:C0.lng,z:17.2};draw()};
+function tap(cx,cy){const r=cv.getBoundingClientRect(),x=cx-r.left,y=cy-r.top;let best=null,bd=18;
+ for(const k of ['linknyc','benches','hydrants','ramps','trees']){if(!on(k))continue;for(const p of D[k]){const q=px(p[0],p[1]);const d=Math.hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;best={k,p}}}}
+ const sh=$('#sheet');
+ if(!best){// polygon hit
+  for(const f of D.footprints){if(!on('footprints'))break;const pts=f[1].map(p=>px(p[0],p[1]));let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){if(((pts[i][1]>y)!=(pts[j][1]>y))&&(x<(pts[j][0]-pts[i][0])*(y-pts[i][1])/(pts[j][1]-pts[i][1])+pts[i][0]))inside=!inside}
+   if(inside){const l=LAY.find(l=>l.k=='footprints');sh.innerHTML=`<b>Building · roof height ${f[0]?f[0]+' ft':'not recorded'}</b><small>${l.id} · updated ${l.up} · ${l.d}</small>`;sh.classList.add('on');return}}
+  sh.classList.remove('on');return}
+ const l=LAY.find(l=>l.k==best.k),p=best.p;let t='';
+ if(best.k=='trees')t=`Tree · ${p[4]||'species not recorded'}<br><small>diameter ${p[2]} in · condition ${({G:'Good',F:'Fair',D:'Dead',E:'Excellent',P:'Poor',U:'Unknown'})[p[3]]||'n/a'}</small>`;
+ else if(best.k=='ramps')t=`Pedestrian ramp<br><small>condition as recorded: ${p[2]||'n/a'}${p[3]?' · width '+p[3]:''}</small>`;
+ else t=l.n.replace(/s$/,'');
+ sh.innerHTML=`<b>${t}</b><small>${l.id} · updated ${l.up} (${age(l.up)})</small>`;sh.classList.add('on')}
+// chips
+function chips(){$('#chips').innerHTML=LAY.map(l=>`<div class="chip ${l.on?'on':''}" data-k="${l.k}"><i style="background:${l.c}"></i>${l.n}</div>`).join('')}
+$('#chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;const l=LAY.find(l=>l.k==c.dataset.k);l.on=l.on?0:1;chips();layers();draw()};
+// layers screen
+function layers(){const row=(l,toggle)=>{const b=badge(l);const u=USE[l.k];return`<div class="row"><div class="n"><b>${l.n}${u?` <span class="badge b-next">${u[0]}</span>`:''}</b><small>${l.id} · ${l.rows.toLocaleString()} Bronx rows${l.up?' · '+age(l.up):''}</small><small>${u?u[1]:l.d}</small></div><span class="badge ${b[0]}">${b[1]}</span>${toggle?`<div class="sw ${l.on?'on':''}" data-k="${l.k}"></div>`:''}</div>`};
+ $('#lay').innerHTML=`<h3>On the map (${LAY.length})</h3>${LAY.map(l=>row(l,1)).join('')}<h3>Used by the engine, not drawn</h3>${OTHER.map(l=>row(l,0)).join('')}<div class="card"><b>Rule</b><div style="color:var(--mute)">Green = updated 2025 or 2026. Amber = base geometry, latest release, age shown. Red = stale or superseded, to be replaced. The app would show this age on every layer so realism never looks like freshness.</div></div>`}
+$('#lay').onclick=e=>{const s=e.target.closest('.sw');if(!s)return;const l=LAY.find(l=>l.k==s.dataset.k);l.on=l.on?0:1;layers();chips();draw()};
+// insights
+function bars(arr,tot){const m=Math.max(...arr.map(a=>a[1]));return arr.map(a=>`<div style="margin:6px 0"><div class="kv"><span>${a[0]}</span><span>${a[1].toLocaleString()}</span></div><div class="bar"><i style="width:${a[1]/m*100}%"></i></div></div>`).join('')}
+function insights(){const cnt=D;const lab=k=>D[k].length.toLocaleString();
+ $('#ins').innerHTML=`<h3>This area (about 0.8 × 1.2 km of Mott Haven)</h3><div class="card"><div class="kv"><span>Buildings</span><span>${lab('footprints')}</span></div><div class="kv"><span>Average roof height</span><span>${AGG.lab_height_avg} ft (${AGG.lab_height_n.toLocaleString()} with height)</span></div><div class="kv"><span>Street trees</span><span>${lab('trees')}</span></div><div class="kv"><span>Pedestrian ramps</span><span>${lab('ramps')}</span></div><div class="kv"><span>Hydrants</span><span>${lab('hydrants')}</span></div><div class="kv"><span>Benches · LinkNYC</span><span>${lab('benches')} · ${lab('linknyc')}</span></div><div class="kv"><span>Bike lane pieces · humps</span><span>${lab('bikeroutes')} · ${lab('speedhumps')}</span></div></div>
+ <h3>Bronx: street tree condition (2026 feed)</h3>${bars(AGG.tree_cond)}
+ <h3>Bronx: most common trees</h3>${bars(AGG.tree_species)}
+ <h3>Bronx: parking rule signs, top types</h3>${bars(AGG.sign_codes)}
+ <h3>Bronx: ramp condition as recorded (2021 data)</h3>${bars(AGG.ramp_cond)}
+ <div class="card pend"><b>Waiting on research, no numbers shown</b><br>Ticket and camera-summons counts by street (2025–2026), 311 blocked-driveway and illegal-parking hotspots, crashes, street closures, alternate-side suspensions, traffic counts. These would appear here as anonymous per-block aggregates.</div>
+ <div class="card"><b>From your own users (design)</b><div style="color:var(--mute)">Anonymous reports would appear as a block-level fact only when at least 5 different people agree, as bands, never with a person, route or time.</div></div>`}
+// feed
+let mode='Daily on Wi-Fi';
+function feed(){const rows=[...LAY,...OTHER.filter(o=>!o.sup)].map(l=>({n:l.n,id:l.id,up:l.up}));
+ $('#feed').innerHTML=`<h3>Refresh schedule</h3><div class="seg">${['Daily on Wi-Fi','Weekly','Manual only'].map(m=>`<button class="btn ${m==mode?'on':''}" data-m="${m}">${m}</button>`).join('')}</div>
+ <div class="card"><div class="kv"><span>Last check</span><span id="lc">not yet in this demo</span></div><div class="kv"><span>Mode</span><span id="md">—</span></div><div class="prog" style="margin:8px 0"><i id="pg"></i></div><button class="btn" id="chk" style="width:100%">Check for updates now</button><div style="color:var(--mute);font-size:12px;margin-top:6px">Each source is compared with the date it was last updated upstream. Only changed sources are downloaded, and the new pack is checked against its signature before it replaces the old one.</div></div>
+ <h3>Sources (${rows.length})</h3><div id="fr">${rows.map(r=>`<div class="row" data-id="${r.id}"><div class="n"><b>${r.n}</b><small>${r.id}</small></div><span class="badge b-next" data-s>${r.up}</span></div>`).join('')}</div>
+ <h3>Next to secure: found and verified, not yet downloaded</h3>${NEXT.map(n=>`<div class="row"><div class="n"><b>${n[1]}</b><small>${n[0]} · ${n[2]}</small></div><span class="badge b-next">queued</span></div>`).join('')}
+ <div class="card"><b>On demand</b><div style="color:var(--mute)">A "Refresh this layer" action on any layer, and a pull-to-refresh on the map, would fetch just the blocks in view. Live feeds (closures, suspensions, permits) would be checked each time the app opens.</div></div>`}
+$('#feed').onclick=async e=>{const m=e.target.closest('[data-m]');if(m){mode=m.dataset.m;feed();return}
+ if(e.target.id!=='chk')return;const btn=e.target;btn.disabled=true;const rows=[...document.querySelectorAll('#fr .row')];let live=0,done=0;
+ for(const r of rows){let t=null;try{const c=new AbortController();setTimeout(()=>c.abort(),3500);const j=await (await fetch(`https://data.cityofnewyork.us/api/views/${r.dataset.id}.json`,{signal:c.signal})).json();if(j.rowsUpdatedAt){t=new Date(j.rowsUpdatedAt*1000).toISOString().slice(0,10);live++}}catch(_){}
+  const b=r.querySelector('[data-s]');b.textContent=(t||b.textContent)+' ✓';b.className='badge b-live';done++;$('#pg').style.width=done/rows.length*100+'%'}
+ $('#lc').textContent=new Date().toISOString().slice(0,16).replace('T',' ')+' UTC';$('#md').textContent=live?`live check, ${live} of ${rows.length} reached`:'demo (browser could not reach NYC Open Data)';btn.disabled=false}
+// tabs/theme
+$('#tabs').onclick=e=>{const t=e.target.closest('.tab');if(!t)return;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x==t));document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id=='s-'+t.dataset.s));if(t.dataset.s=='map')fit()};
+let th=0;function setTheme(){const o=['auto','night','day'][th];const night=o=='night'||(o=='auto'&&new Date().getHours()>=7&&new Date().getHours()<19?false:o=='auto');document.body.classList.toggle('day',o=='day'||(o=='auto'&&!night));$('#th').textContent='Theme: '+o;draw()}
+$('#th').onclick=$('#thm').onclick=()=>{th=(th+1)%3;setTheme()};
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('theme')=='day')th=2;if(q.get('theme')=='night')th=1;
+
+// ---- pinpoint (simulated position; the app uses real GPS)
+const ME={lat:40.82075,lng:-73.91625,acc:null,head:40,on:false,follow:false,finding:false};
+const hav=(a,b,c,d)=>{const R=6371008.8,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r*Math.cos(a*r);return Math.hypot(x,y)*R};
+(function(){let b=null,bd=1e9;D.curbs.forEach(l=>l.forEach(p=>{const d=Math.hypot(p[1]-C0.lat,(p[0]-C0.lng)*KX);if(d<bd){bd=d;b=p}}));if(b){ME.lng=b[0];ME.lat=b[1]-0.00003}})();
+function drawMe(){if(!ME.on)return;const q=px(ME.lng,ME.lat),s=256*Math.pow(2,V.z)/360,rpx=Math.max(8,(ME.acc||10)/111320*s);
+ ctx.save();ctx.fillStyle='rgba(224,177,90,.16)';ctx.strokeStyle='rgba(224,177,90,.7)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(q[0],q[1],rpx,0,7);ctx.fill();ctx.stroke();
+ const a=(ME.head-90)*Math.PI/180;ctx.fillStyle='rgba(224,177,90,.35)';ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.arc(q[0],q[1],26,a-.5,a+.5);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#e0b15a';ctx.strokeStyle=css('--bg');ctx.lineWidth=3;ctx.beginPath();ctx.arc(q[0],q[1],7,0,7);ctx.stroke();ctx.fill();ctx.restore()}
+const _draw=draw;draw=function(){_draw();drawMe();edge()};
+function edge(){const e=$('#edge');if(!ME.on){e.style.display='none';return}const q=px(ME.lng,ME.lat);const out=q[0]<0||q[1]<0||q[0]>W||q[1]>H;if(!out){e.style.display='none';return}
+ const d=hav(V.lat,V.lng,ME.lat,ME.lng),b=(Math.atan2((ME.lng-V.lng)*KX,ME.lat-V.lat)*180/Math.PI+360)%360,dir=['N','NE','E','SE','S','SW','W','NW'][Math.round(b/45)%8];
+ e.style.display='block';e.textContent='You are '+(d>=1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m')+' '+dir+' · tap to snap back'}
+$('#edge').onclick=()=>pin();
+function fly(lat,lng,z,ms){return new Promise(res=>{const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;const a={lat:V.lat,lng:V.lng,z:V.z};if(reduce){V.lat=lat;V.lng=lng;V.z=z;draw();return res()}
+ const dist=Math.hypot(lat-a.lat,lng-a.lng),t0=performance.now();const dur=ms||Math.min(1400,500+dist*9000);const zmid=Math.min(a.z,z)-Math.min(1.8,dist*60);
+ (function step(n){const k=Math.min(1,(n-t0)/dur),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;V.lat=a.lat+(lat-a.lat)*e;V.lng=a.lng+(lng-a.lng)*e;const arc=Math.sin(k*Math.PI);V.z=(a.z+(z-a.z)*e)-(a.z-zmid)*arc*(a.z>zmid?1:0);draw();k<1?requestAnimationFrame(step):res()})(t0)})}
+function hereCard(){const near=(k)=>{let b=null,bd=1e9;for(const p of D[k]){const d=hav(ME.lat,ME.lng,p[1],p[0]);if(d<bd){bd=d;b=p}}return[b,bd]};
+ const [,hy]=near('hydrants'),[,rp]=near('ramps'),[,bn]=near('benches'),[,tr]=near('trees'),[,lk]=near('linknyc');const ft=m=>Math.round(m*3.28084)+' ft';
+ const items=[];
+ if(hy<12)items.push(['b-old','Hydrant '+ft(hy)+' away','Stay 15 ft clear of a hydrant. Check this block face before you park.']);else items.push(['b-live','Nearest hydrant '+ft(hy),'Clear of the 15 ft hydrant rule here.']);
+ if(rp<10)items.push(['b-old','Curb ramp '+ft(rp)+' away','Do not block a curb ramp.']);else items.push(['b-live','Nearest ramp '+ft(rp),'No ramp right at this spot.']);
+ items.push(['b-next','Nearest tree '+ft(tr),'Shade and canopy for the walking view.']);
+ items.push(['b-next','Nearest bench '+ft(bn)+' · LinkNYC '+ft(lk),'Position helpers and walking comfort.']);
+ return `<b>You are here · within about ${Math.round(ME.acc*3.28)} ft (${Math.round(ME.acc)} m)</b><small>Position is snapped to the nearest curb edge by the app, then the sign rules for that block face give the verdict.</small>`+items.map(i=>`<div class="kv" style="gap:8px;align-items:flex-start"><span class="badge ${i[0]}" style="flex:none">${i[1]}</span><span style="text-align:right;font-size:12px;color:var(--mute)">${i[2]}</span></div>`).join('')}
+async function pin(){if(ME.finding)return;ME.finding=true;const sh=$('#sheet');sh.innerHTML='<b>Finding your exact position…</b><small>Sampling GPS until the fix is tight</small><div class="prog" style="margin-top:8px"><i id="pp"></i></div>';sh.classList.add('on');
+ ME.on=true;const seq=[38,22,14,9,6];ME.acc=seq[0];const t0=performance.now();
+ const sampler=(async()=>{for(let i=0;i<seq.length;i++){ME.acc=seq[i];$('#pp')&&($('#pp').style.width=(i+1)/seq.length*100+'%');draw();await new Promise(r=>setTimeout(r,260))}})();
+ await sampler;await fly(ME.lat,ME.lng,ME.acc<=8?18.4:18,null);sh.innerHTML=hereCard();ME.finding=false;draw()}
+$('#loc').onclick=pin;
+let lp=null;$('#loc').addEventListener('pointerdown',()=>{lp=setTimeout(()=>{ME.follow=!ME.follow;$('#loc').classList.toggle('fol',ME.follow);if(ME.follow)pin();else{const sh=$('#sheet');sh.innerHTML='<b>Stopped following your position.</b>';sh.classList.add('on')}lp=null},550)});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('#loc').addEventListener(ev,()=>{if(lp){clearTimeout(lp);lp=null}}));
+cv.addEventListener('pointerdown',()=>{if(ME.follow){ME.follow=false;$('#loc').classList.remove('fol')}},true);
+$('#away').onclick=()=>{ME.on=ME.on||false;const sh=$('#sheet');V.lat=C0.lat+0.028;V.lng=C0.lng+0.034;V.z=15.4;draw();sh.innerHTML='<b>Demo: you panned far from your position.</b><small>Tap ⌖ or the banner at the top to snap straight back.</small>';sh.classList.add('on');if(!ME.on){ME.on=true;ME.acc=9}draw()};
+
+chips();layers();insights();feed();setTheme();addEventListener('resize',fit);fit();
+const t=q.get('tab');if(t){document.querySelector(`.tab[data-s=${t}]`).click()}
+if(q.get('z')){V.z=+q.get('z');draw()}
+if(q.get('away'))$('#away').click();
+if(q.get('pin'))setTimeout(pin,150);
+if(q.get('card')){ME.on=true;ME.acc=6;V={lat:ME.lat,lng:ME.lng,z:18.4};draw();const sh=$('#sheet');sh.innerHTML=hereCard();sh.classList.add('on')}
+</script></body></html>

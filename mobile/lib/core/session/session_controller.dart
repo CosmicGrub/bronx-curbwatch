@@ -12,6 +12,7 @@ import '../engine/rule_evaluator.dart';
 import '../location/bluetooth_auto_pin_service.dart';
 import '../location/geo_utils.dart';
 import '../location/meter_drift_guard.dart';
+import '../location/pinpoint_engine.dart';
 import '../location/positioning_fusion_engine.dart';
 import '../models/curb_models.dart';
 import '../location/side_inference.dart';
@@ -618,6 +619,35 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Resolve the current position without starting a session (map recentre).
+  /// Show a short status line on the map strip.
+  void announce(String message) {
+    statusMessage = message;
+    _notify();
+  }
+
+  /// Source for "Pinpoint me"; replaceable in tests.
+  PinpointSource pinpointSource = GeolocatorPinpointSource();
+
+  /// Find the exact current position (samples GPS until accurate), say how good it is, and snap the curb fix to it.
+  /// A stale cached position is never presented as live. Callers move the map to the returned result.
+  Future<PinpointOutcome> pinpoint() async {
+    statusMessage = 'Finding your exact position…';
+    _notify();
+    final o = await pinpointSource.locate();
+    final r = o.result;
+    if (r == null) {
+      statusMessage = PinpointEngine.describeFailure(o.failure ?? PinpointFailure.noFix);
+      _notify();
+      return o;
+    }
+    if (!r.isStale) {
+      lastFix = await fusion.resolve(lat: r.lat, lng: r.lng, accuracyM: r.accuracyM) ?? lastFix;
+    }
+    statusMessage = PinpointEngine.describe(r);
+    _notify();
+    return o;
+  }
+
   Future<FusedFix?> locateOnly() async {
     final fix = await fusion.resolve();
     if (fix == null) {

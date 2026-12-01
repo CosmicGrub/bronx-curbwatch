@@ -6,6 +6,8 @@ Usage:
   python3 tools/data/secure_data.py --out /path/lake --count-only
   python3 tools/data/secure_data.py --out /path/lake --only sidewalk,curbs
   python3 tools/data/secure_data.py --out /path/lake --verify    # re-hash files against the manifest
+  python3 tools/data/secure_data.py --out /path/lake --check     # which sources changed upstream since we fetched (exit 2 if any)
+  python3 tools/data/secure_data.py --out /path/lake --refresh   # re-pull only the changed sources (use --force for all)
 
 Writes <out>/<key>.json plus <out>/MANIFEST.json (rows, bytes, sha256, URL, filter, UTC time).
 Resumable: a key whose file matches the manifest hash is skipped. Needs only the Python stdlib.
@@ -53,6 +55,14 @@ def count(id_, where):
     r = json.loads(get(q(id_, {"$select": "count(*)", "$where": where})))
     return int(r[0]["count"])
 
+def source_updated(id_):
+    """Socrata rowsUpdatedAt as a UTC ISO string (None if unavailable)."""
+    try:
+        v = json.loads(get(f"{HOST}/api/views/{id_}.json")).get("rowsUpdatedAt")
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(v))) if v else None
+    except Exception:
+        return None
+
 def sha(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -61,7 +71,7 @@ def sha(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True); ap.add_argument("--only"); ap.add_argument("--count-only", action="store_true"); ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--out", required=True); ap.add_argument("--only"); ap.add_argument("--count-only", action="store_true"); ap.add_argument("--verify", action="store_true"); ap.add_argument("--check", action="store_true"); ap.add_argument("--refresh", action="store_true"); ap.add_argument("--force", action="store_true")
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
     mp = os.path.join(a.out, "MANIFEST.json")
     man = json.load(open(mp)) if os.path.exists(mp) else {}
@@ -72,6 +82,19 @@ def main():
             print(("OK  " if ok else "BAD ") + k); bad += (not ok)
         sys.exit(1 if bad else 0)
     only = set(a.only.split(",")) if a.only else None
+    if a.check or a.refresh:
+        changed = []
+        for key, id_, where, role, lic in DATASETS:
+            if only and key not in only: continue
+            if key not in man: changed.append(key); print(f"NEW      {key}"); continue
+            up = source_updated(id_); old = man[key].get("source_updated_utc")
+            if up is None: print(f"UNKNOWN  {key} (could not read upstream date)"); continue
+            if old is None: print(f"BASELINE {key} upstream={up} (no stored date; refresh to record)"); changed.append(key); continue
+            if up != old: changed.append(key); print(f"CHANGED  {key} {old} -> {up}")
+            else: print(f"current  {key} {up}")
+        if a.check: sys.exit(2 if changed else 0)
+        only = set(changed) if not a.force else only
+        if not only and not a.force: print("nothing to refresh"); sys.exit(0)
     fail = 0
     for key, id_, where, role, lic in DATASETS:
         if only and key not in only: continue
@@ -79,7 +102,7 @@ def main():
             n = count(id_, where)
             if a.count_only: print(f"{key:11s} {id_} rows={n}"); continue
             p = os.path.join(a.out, key + ".json")
-            if key in man and os.path.exists(p) and sha(p) == man[key]["sha256"] and man[key]["rows_expected"] == n:
+            if not a.force and not a.refresh and key in man and os.path.exists(p) and sha(p) == man[key]["sha256"] and man[key]["rows_expected"] == n:
                 print(f"skip {key} (verified)"); continue
             for attempt in range(3):   # a live dataset can change while we page it; re-count and retry
                 rows = []
@@ -93,7 +116,7 @@ def main():
             with open(p, "w") as f: json.dump(rows, f, separators=(",", ":"))
             man[key] = {"id": id_, "role": role, "licence_note": lic, "where": where, "rows_expected": n, "rows": len(rows), "count_matches": len(rows) == n,
                         "bytes": os.path.getsize(p), "sha256": sha(p), "url": f"{HOST}/d/{id_}",
-                        "fetched_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                        "source_updated_utc": source_updated(id_), "fetched_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             json.dump(man, open(mp, "w"), indent=1)
             print(f"ok   {key:11s} rows={len(rows):>8} MB={os.path.getsize(p)/1e6:7.1f}")
         except Exception as e:

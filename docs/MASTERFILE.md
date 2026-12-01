@@ -614,3 +614,21 @@ Full plan: `research/SECURITY_PLAN.md`. Source: three read-only expert reviews (
 - **Privacy policy must change:** reports are pseudonymous, not anonymous; disclose platform logs; document deletion; fill placeholders.
 - **Future 3D and offline packs:** signed per-file manifests, version floor, encrypted licensed packs, hardened WebView (asset loader, no file access, no JS bridge, strict CSP), imagery never affects verdicts.
 - **Owner decisions:** approve aggregate-only publishing and k = 5; pick CC0 or CC BY for aggregates; approve starting fixes 1 to 6; lawyer timing.
+
+## 34. Data with direction, freshness rule, and Pinpoint me (2026-12-01)
+
+**Owner's requests:** (1) the datasets must serve the app's core functions, not sit as data without direction; (2) use only 2025 and 2026 data and let new data flow in on a schedule and on demand; (3) a pinpoint feature that snaps any map back to the user's exact position from any distance.
+
+**Direction for each dataset (mockup: Layers tab, labelled Core, Support or Visual).**
+- Core to the verdict and position: curbs and street centerline (snap to the right curb and side), hydrants (15 ft rule), pedestrian ramps (do not block), bike lanes (no stopping), parking signs (the rule engine).
+- Support: roadbed, sidewalks (walk-back routes), plazas, buildings and lots, LinkNYC kiosks (position helper), trees.
+- Visual only: benches, speed humps.
+- Rule to verify before the app states it as fact: the 15 ft hydrant distance and curb-ramp blocking are NYC rules as commonly stated; confirm the exact wording against NYC DOT before shipping the warnings.
+
+**Freshness rule (proposed, needs owner confirmation of the split).** Live and event feeds must be from 2025 or 2026. Base geometry keeps its latest release with the age shown, and is replaced the day a newer release exists. Measured on 2026-12-01 from upstream dates: current (2025+): footprints, PLUTO, tree points, hydrants, benches, LinkNYC, speed humps, bike routes, centerline, signs. Older: sidewalk, curbs, roadbed, plazas (2024-04), building elevation (2023-09), ramps (2021-10, replacement `e7gc-ub6z` found, 2026-12-01), 2015 tree survey (2017, superseded by current tree points).
+
+**Refresh system.** `tools/data/secure_data.py` now has `--check` (compare upstream update dates with the manifest; exit 2 if anything changed) and `--refresh` (re-pull only changed sources). Planned: a scheduled job running `--check`, an in-app "Check for updates" and per-layer "Refresh this layer", live feeds checked each time the app opens, and signed packs verified before they replace old ones.
+
+**Pinpoint me (built in code, not in a build, not device-tested).** See Changelog "Unreleased". Replaces a one-shot GPS read that silently fell back to an old cached position. Pending: translations, an accuracy ring on the map, the web preview map, a phone test outdoors and indoors.
+
+**Waiting on research:** the parking/streets and aggregate-data researchers had not reported when this was written; their findings (ticket, 311, crashes, closures, suspensions, traffic) will be merged into the ranked 2025-2026 list.

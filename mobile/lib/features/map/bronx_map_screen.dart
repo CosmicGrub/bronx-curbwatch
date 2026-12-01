@@ -712,11 +712,24 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     });
   }
 
+  // Pinpoint: sample GPS until accurate, then snap the camera to the exact position from any distance or view. Long-press
+  // toggles follow mode, which keeps the map on the user until they drag it away.
+  bool _follow = false;
   Future<void> _locate() async {
-    final fix = await c.locateOnly();
-    if (fix == null) return;
-    await _cam(fix.lat, fix.lng, 17);
-    await c.refreshNearby(lat: fix.lat, lng: fix.lng);
+    final o = await c.pinpoint();
+    final r = o.result;
+    if (r == null || !mounted) return;
+    AppHaptics.confirm();
+    await _cam(r.lat, r.lng, r.zoom);
+    if (!r.isStale) await c.refreshNearby(lat: r.lat, lng: r.lng);
+  }
+
+  void _toggleFollow() {
+    setState(() => _follow = !_follow);
+    if (_follow) unawaited(_locate());
+    c.announce(_follow
+        ? 'Following your position. Drag the map to stop.'
+        : 'Stopped following your position.');
   }
 
   Future<void> _recentre(double lat, double lng) async {
@@ -786,6 +799,12 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
           onCameraIdle: _onCameraIdle,
           onMapClick: _onMapTap,
           myLocationEnabled: true,
+          myLocationTrackingMode: _follow
+              ? MyLocationTrackingMode.tracking
+              : MyLocationTrackingMode.none,
+          onCameraTrackingDismissed: () {
+            if (_follow && mounted) setState(() => _follow = false);
+          },
           compassEnabled: false,
           attributionButtonMargins: const math.Point(8, 8),
           trackCameraPosition: true,
@@ -852,8 +871,10 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                     onTap: _toggleTransit),
                 const SizedBox(height: 8),
                 _MiniFab(
-                    icon: Icons.my_location,
+                    icon: _follow ? Icons.navigation : Icons.my_location,
                     tooltip: CurbL10n.t.hudTooltipLocate,
+                    active: _follow,
+                    onLongPress: _toggleFollow,
                     onTap: _locate),
                 const SizedBox(height: 8),
                 _MiniFab(
@@ -1485,21 +1506,26 @@ class _MiniFab extends StatelessWidget {
       {required this.icon,
       required this.tooltip,
       required this.onTap,
+      this.onLongPress,
       this.active = false});
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final bool active;
   @override
   Widget build(BuildContext context) => Semantics(
         selected: active,
-        child: FloatingActionButton.small(
-          heroTag: tooltip,
-          tooltip: tooltip,
-          backgroundColor: active ? CurbColors.accent : CurbColors.surface,
-          foregroundColor: active ? Colors.black : Colors.white,
-          onPressed: onTap,
-          child: Icon(icon),
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: FloatingActionButton.small(
+            heroTag: tooltip,
+            tooltip: tooltip,
+            backgroundColor: active ? CurbColors.accent : CurbColors.surface,
+            foregroundColor: active ? Colors.black : Colors.white,
+            onPressed: onTap,
+            child: Icon(icon),
+          ),
         ),
       );
 }

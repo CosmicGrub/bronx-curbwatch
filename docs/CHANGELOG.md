@@ -26,6 +26,13 @@ Implements Masterfile 27.3 items A-C in their foreground, offline form. Transit 
 - Metro-North ADA unknown. Not real time. Label font `Noto Sans Regular` untested on device. MTA terms on bundling simplified shapes unconfirmed: email opendata@mtahq.org.
 - Files touched were run through `dart format` this build, so the diff for session_controller, app_settings, settings_registry, bronx_map_screen, curb_inspector_sheet and map_guide includes formatting changes.
 
+### NOT in 0.11.0: Pinpoint me (merged into `main` after the 0.11.0 build; ships in the next build; no device test)
+#### Added
+- [LOCATION] **Pinpoint engine** (`core/location/pinpoint_engine.dart`, 10 unit tests): samples GPS until the fix is within 8 m or 8 s pass, weights tight readings over loose ones, labels quality (exact, good, rough, poor, stale), and never presents an old cached position as live.
+- [MAP] **Locate button upgraded** (`SessionController.pinpoint`, `bronx_map_screen.dart`): shows "Finding your exact position…", then flies the camera to you from any distance at a zoom matched to the accuracy, and states the accuracy in plain words (ft and m). Plain failure messages for location off, permission denied, permission blocked and no fix. Long-press the button to follow your position until you drag the map.
+#### Known limits (honest)
+- New messages are English only for now (the other 6 languages still need translating). No accuracy ring is drawn yet (the phone's own location dot is used). The web preview map has not been given the button. Not tested on a phone.
+
 ## 0.10.0 · 2026-12-01 · Guide me to the car, Car not there?, garage level (builds on `efb286b`)
 Implements the foreground-safe part of Masterfile 26.1 (items 5 compass arrow with haptics/voice, 10 car-missing flow, 8 garage level, 11 screen-reader announcements, 4 honest accuracy, 16 leave-by text). No device test; unit tests only. Everything needing background location, a new data pipeline or a hosted service is NOT built (see Masterfile 26.2).
 
