@@ -140,6 +140,15 @@ const List<GuideItem> kGuideItems = [
     see: 'A card at the top with the verdict for your spot and when it changes. Tap I left when you drive away. A departure is only shared if you opted in under Privacy, and nothing is sent unless a server is set up.',
   ),
   GuideItem(
+    id: 'spotphoto',
+    icon: Icons.add_a_photo,
+    title: 'Photo of my spot',
+    where: 'On the parked card, and as "Add photo" right after you tap I parked here',
+    does: 'Takes a picture of where the car is and keeps it with this parking session, so you can see it when you come back. No text is read from it.',
+    see: 'A small thumbnail on the parked card (tap it to enlarge, or Retake). All of them are listed in Vault, "My spots". If location tagging is on (Settings > Privacy) the photo also remembers the street when the location is accurate enough.',
+    note: 'The photo stays on your phone like the rest of the vault, and you can delete it any time.',
+  ),
+  GuideItem(
     id: 'session',
     icon: Icons.swap_horiz,
     title: 'Session card (I left, flip side)',
@@ -158,7 +167,7 @@ const List<GuideItem> kGuideItems = [
 ];
 
 const _kTourOrder = [
-  'dots', 'profile', 'vault', 'settings', 'missions', 'search', 'likelihood', 'zones', 'transit', 'locate', 'theme', 'view', 'nearby', 'park', 'session', 'demo',
+  'dots', 'profile', 'vault', 'settings', 'missions', 'search', 'likelihood', 'zones', 'transit', 'locate', 'theme', 'view', 'nearby', 'park', 'spotphoto', 'session', 'demo',
 ];
 
 GuideItem guideItem(String id) => kGuideItems.firstWhere((e) => e.id == id);
@@ -389,14 +398,14 @@ class _MapMock extends StatelessWidget {
                           ),
                       ])),
                     ),
-                    if (_on('session') || _on('demo'))
+                    if (_on('session') || _on('demo') || _on('spotphoto'))
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: glow(highlight!, Container(
                           height: 18,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(color: CurbColors.surface, borderRadius: BorderRadius.circular(8)),
-                          child: Text(_on('demo') ? 'Demo data' : 'Parked  -  I left', style: const TextStyle(fontSize: 8, color: Colors.white)),
+                          child: Text(_on('demo') ? 'Demo data' : (_on('spotphoto') ? 'Parked  -  Photo of my spot' : 'Parked  -  I left'), style: const TextStyle(fontSize: 8, color: Colors.white)),
                         )),
                       ),
                   ]),

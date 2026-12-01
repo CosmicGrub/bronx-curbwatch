@@ -21,6 +21,17 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.9.2',
+    build: 12,
+    date: '2026-12-01',
+    headline: 'Take a photo of where you parked',
+    changes: [
+      Change(ChangeKind.added, 'After "I parked here", tap "Add photo" (or "Photo of my spot" on the parked card). The picture stays with that parking session, and a thumbnail on the card helps you find the car. Tap it to enlarge or retake.'),
+      Change(ChangeKind.added, 'All your spot photos are listed in Vault, "My spots". If "Remember where photos were taken" is on (Settings > Privacy), each one also remembers the street.'),
+      Change(ChangeKind.headsUp, 'Photos stay on your phone with the rest of your vault and are removed when you delete them. Not tested on a phone yet; if the camera or thumbnail misbehaves, tell me what you see.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.9.1',
     build: 11,
     date: '2026-12-01',

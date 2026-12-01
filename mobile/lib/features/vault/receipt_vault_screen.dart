@@ -16,8 +16,7 @@ import '../../core/theme/app_theme.dart';
 import 'dispute_exporter.dart';
 import 'sr311_tracker_screen.dart';
 import '../../core/diagnostics/crash_log.dart';
-import 'package:geolocator/geolocator.dart';
-import '../../core/location/positioning_fusion_engine.dart';
+import '../../core/vault/photo_fix.dart';
 import '../../core/vault/photo_geotag.dart';
 import '../../core/privacy/photo_vault.dart';
 import '../../core/privacy/secure_image.dart';
@@ -33,7 +32,7 @@ class ReceiptVaultScreen extends StatefulWidget {
 
 class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTickerProviderStateMixin {
   SessionController get c => widget.controller;
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this);
   final _ocr = ReceiptOcrService();
   final _picker = ImagePicker();
   List<VaultEntry> _entries = const [];
@@ -66,25 +65,6 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
 
   List<VaultEntry> _of(Set<VaultKind> k) => _entries.where((e) => k.contains(e.kind)).toList();
 
-  /// A position for a photo, without ever showing a permission prompt in the middle of a scan: if location is not already
-  /// allowed (or is off) the photo is simply saved without a place. A last-known position is accepted only when it is under
-  /// 30 seconds old, so a stale fix is never recorded as "where the photo was taken".
-  Future<FusedFix?> _photoFix() async {
-    if (!await Geolocator.isLocationServiceEnabled()) return null;
-    final perm = await Geolocator.checkPermission();
-    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
-    Position? p;
-    try {
-      p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 3)));
-    } catch (_) {
-      // silent-ok: a slow GPS is routine; a very recent last-known position is the designed fallback, otherwise no tag.
-      final last = await Geolocator.getLastKnownPosition();
-      if (last != null && DateTime.now().toUtc().difference(last.timestamp.toUtc()).inSeconds.abs() <= 30) p = last;
-    }
-    if (p == null) return null;
-    return c.fusion.resolve(lat: p.latitude, lng: p.longitude, accuracyM: p.accuracy);
-  }
-
   Future<void> _scan(ImageSource src) async {
     final x = await _picker.pickImage(source: src, maxWidth: 2400, imageQuality: 90);
     if (x == null) return;
@@ -112,7 +92,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       }
       // Where the photo was taken (camera only: a gallery photo was not taken here and now). Never blocks saving.
       if (src == ImageSource.camera && c.settings.value.geotagPhotos) {
-        final tag = await const PhotoGeotagger().capture(_photoFix);
+        final tag = await const PhotoGeotagger().capture(() => photoFix(c));
         if (tag != null) {
           data['geo'] = tag.toJson();
           // A temporary sign belongs to the block the photo was taken on; an accurate geotag beats "nearest to the last fix".
@@ -178,7 +158,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
           IconButton(tooltip: CurbL10n.t.vaultTooltipCheckPlate, icon: const Icon(Icons.search), onPressed: _plateLookup),
           IconButton(tooltip: CurbL10n.t.vaultTooltipExportCsv, icon: const Icon(Icons.table_view), onPressed: _entries.isEmpty ? null : () => DisputeExporter.shareCsv(_entries)),
         ],
-        bottom: TabBar(controller: _tabs, tabs: [Tab(text: CurbL10n.t.vaultTabReceipts), Tab(text: CurbL10n.t.vaultTabSigns), Tab(text: CurbL10n.t.vaultTabTickets)]),
+        bottom: TabBar(controller: _tabs, tabs: [Tab(text: CurbL10n.t.vaultTabReceipts), Tab(text: CurbL10n.t.vaultTabSigns), Tab(text: CurbL10n.t.vaultTabTickets), const Tab(text: 'My spots')]),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _addMenu,
@@ -189,6 +169,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         _list(_of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}), 'No receipts yet. Scan a muni-meter or ParkNYC receipt to arm expiry alerts and keep proof of payment.'),
         _list(_of({VaultKind.paperSign}), 'No temporary signs. Scan a paper "No Parking" sign to apply it to your curb verdicts on its dates.'),
         _ticketsTab(),
+        _list(_of({VaultKind.spotPhoto}), 'No spot photos yet. After you tap "I parked here", use "Photo of my spot" on the parked card.'),
       ]),
     );
   }
@@ -213,6 +194,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       VaultKind.parkNycReceipt => 'ParkNYC session',
       VaultKind.summons => 'Summons ${(d['ticket'] as Map?)?['summonsNumber'] ?? ''}',
       VaultKind.muniReceipt => 'Meter receipt',
+      VaultKind.spotPhoto => 'Photo of my spot',
     };
     final lines = <String>[
       if (exp != null) 'Expires ${exp.replaceFirst('T', ' ').substring(0, exp.length < 16 ? exp.length : 16)}',
@@ -233,7 +215,24 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         ].join('\n')),
         isThreeLine: PhotoGeotag.of(e) != null,
         trailing: IconButton(tooltip: 'Delete $title', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(e)),
-        onTap: () => _showRaw(e),
+        onTap: () => e.kind == VaultKind.spotPhoto ? _showSpot(e) : _showRaw(e),
+      ),
+    );
+  }
+
+  void _showSpot(VaultEntry e) {
+    if (e.imagePath == null) return;
+    final tag = PhotoGeotag.of(e);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        contentPadding: const EdgeInsets.all(12),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          SecureImage(path: e.imagePath!, width: 300, fit: BoxFit.contain, semanticLabel: 'Photo of where you parked'),
+          const SizedBox(height: 8),
+          Text(['Taken ${e.capturedAt.toLocal().toString().substring(0, 16)}', if (tag != null) tag.label].join('\n')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
       ),
     );
   }

@@ -396,7 +396,7 @@ class ParkingSession {
       );
 }
 
-enum VaultKind { muniReceipt, parkNycReceipt, paperSign, summons }
+enum VaultKind { muniReceipt, parkNycReceipt, paperSign, summons, spotPhoto }
 
 /// A scanned artefact kept offline in the vault. `data` holds the parsed fields as JSON.
 class VaultEntry {

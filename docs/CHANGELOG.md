@@ -2,6 +2,23 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.9.2 · 2026-12-01 · Photo of my spot (builds on `2a4d65a`)
+No device test; unit tests only.
+
+### Added
+- [VAULT] New vault kind `VaultKind.spotPhoto` and `core/vault/spot_photo.dart` (`SpotPhotos`): a camera photo of where the car is, linked to the current parking session by `data['sessionId']`. No OCR (there is nothing to read, which is why the scanner could not be used). Same encrypted photo store, export and delete behaviour as other vault photos. A retake replaces the earlier photo for the same session; the picker's cache copy is always removed.
+- [MAP] Parked card: **Photo of my spot** chip (becomes **Retake photo**), a 56 dp thumbnail that opens a larger view, and an **Add photo** action on the "Parked" message right after I parked here. Re-parking is a new session and starts without a photo.
+- [VAULT] New tab **My spots** in the vault lists every spot photo with its geotag label (when `geotagPhotos` is on, default ON).
+- [ONBOARDING] Guide entry `spotphoto` (17 controls now); the guide test also requires the new icon.
+
+### Changed
+- [VAULT] The no-prompt location helper moved from the vault screen to `core/vault/photo_fix.dart` (`photoFix`) so both capture paths share it; behaviour unchanged.
+
+### Not done / honest limits
+- Not verified on a device (camera permission flow, thumbnail decryption, geotag on a real phone).
+- The photo is NOT shown automatically when the session ends or on a later visit: it is tied to the current session and listed in the vault. A "where did I park" reminder that shows it after the app is reopened is not built.
+- Showing a photo's place on the map, EXIF handling, and contributing photos to a shared database remain as in Masterfile 25.1 (shared contribution still needs an explicit per-photo opt-in decision and a hosted server).
+
 ## 0.9.1 · 2026-12-01 · Button tour (first-run onboarding) and map blink fix (builds on `78836a3`)
 No device test; unit and widget tests only.
 

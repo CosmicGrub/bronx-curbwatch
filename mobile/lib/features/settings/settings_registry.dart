@@ -23,8 +23,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.9.1';
-const String kAppBuildNumber = '11';
+const String kAppVersionName = '0.9.2';
+const String kAppBuildNumber = '12';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,

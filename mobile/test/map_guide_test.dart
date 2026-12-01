@@ -19,6 +19,7 @@ void main() {
       'Icons.receipt_long': 'vault',
       'Icons.settings_outlined': 'settings',
       'Icons.swap_horiz': 'session',
+      'Icons.add_a_photo': 'spotphoto',
     };
     final ids = kGuideItems.map((e) => e.id).toSet();
     icons.forEach((icon, id) {

@@ -19,6 +19,9 @@ import '../../core/session/session_controller.dart';
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/coalescing_runner.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../core/privacy/secure_image.dart';
+import '../../core/vault/spot_photo.dart';
 import '../onboarding/map_guide.dart';
 import '../onboarding/profile_lock_sheet.dart';
 import '../settings/settings_screen.dart';
@@ -150,8 +153,61 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     }
   }
 
+  // "Photo of my spot": the newest photo for the current parking session, shown on the parked card.
+  final _picker = ImagePicker();
+  VaultEntry? _spot;
+  String? _spotFor;
+
+  Future<void> _loadSpot() async {
+    final sid = c.session?.id;
+    _spotFor = sid;
+    final e = sid == null ? null : SpotPhotos.latestFor(await c.db.listVault(kinds: {VaultKind.spotPhoto}), sid);
+    if (mounted && _spotFor == sid) setState(() => _spot = e);
+  }
+
+  Future<void> _takeSpotPhoto() async {
+    if (c.session == null) {
+      _snack('Tap "I parked here" first, then add the photo.');
+      return;
+    }
+    final x = await _picker.pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 85);
+    if (x == null) return;
+    try {
+      final saved = await SpotPhotos.save(c, x.path);
+      if (saved == null) {
+        _snack('That parking session has ended, so the photo was not kept.');
+        return;
+      }
+      await _loadSpot();
+      _snack(c.settings.value.geotagPhotos ? 'Spot photo saved with this parking session.' : 'Spot photo saved (location tagging is off in Settings > Privacy).');
+    } catch (e, st) {
+      CrashLog.recordError('spot photo', e, st);
+      _snack('Could not save the photo. Details are in Settings > Diagnostics.');
+    }
+  }
+
+  void _showSpotPhoto() {
+    final e = _spot;
+    if (e?.imagePath == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        contentPadding: const EdgeInsets.all(12),
+        content: SecureImage(path: e!.imagePath!, width: 300, fit: BoxFit.contain, semanticLabel: 'Photo of where you parked'),
+        actions: [
+          TextButton(onPressed: () { Navigator.pop(ctx); unawaited(_takeSpotPhoto()); }, child: const Text('Retake')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
   void _onChanged() {
     if (!mounted) return;
+    if (c.session?.id != _spotFor) {
+      _spot = null; // never show the previous session's photo on a new card while the read runs
+      unawaited(_loadSpot());
+    }
     setState(() {});
     _redraw();
     _disc.refreshLayer();
@@ -473,7 +529,17 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     if (!mounted) return;
     if (fix != null) AppHaptics.confirm();
     if (fix != null) await _cam(fix.lat, fix.lng, 17.5);
-    _snack(c.statusMessage.isEmpty ? CurbL10n.t.hudParked : c.statusMessage);
+    if (!mounted) return;
+    final msg = c.statusMessage.isEmpty ? CurbL10n.t.hudParked : c.statusMessage;
+    if (fix != null && c.session != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(msg),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(label: 'Add photo', onPressed: () => unawaited(_takeSpotPhoto())),
+      ));
+    } else {
+      _snack(msg);
+    }
   }
 
   void _snack(String s) {
@@ -528,7 +594,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                 onVault: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                        builder: (_) => ReceiptVaultScreen(controller: c)))),
+                        builder: (_) => ReceiptVaultScreen(controller: c))).then((_) => _loadSpot())), // a photo deleted in the vault must leave the parked card
             const SizedBox(height: 8),
             _MissionChips(controller: c),
             const SizedBox(height: 8),
@@ -542,6 +608,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
             if (c.session != null)
               _SessionCard(
                   controller: c,
+                  spot: _spot,
+                  onPhoto: _takeSpotPhoto,
+                  onShowPhoto: _showSpotPhoto,
                   onEnd: () async {
                     AppHaptics.confirm();
                     await c.endSession();
@@ -869,9 +938,12 @@ class _CountdownState extends State<_Countdown> {
 }
 
 class _SessionCard extends StatelessWidget {
-  const _SessionCard({required this.controller, required this.onEnd});
+  const _SessionCard({required this.controller, required this.onEnd, this.spot, this.onPhoto, this.onShowPhoto});
   final SessionController controller;
   final VoidCallback onEnd;
+  final VaultEntry? spot;
+  final VoidCallback? onPhoto;
+  final VoidCallback? onShowPhoto;
   @override
   Widget build(BuildContext context) {
     final seg = controller.sessionSegment;
@@ -938,6 +1010,27 @@ class _SessionCard extends StatelessWidget {
                   controller.flipSessionSide();
                 },
               ),
+            ],
+            if (onPhoto != null) ...[
+              const SizedBox(height: 6),
+              Row(children: [
+                if (spot?.imagePath != null) ...[
+                  Semantics(
+                    button: true,
+                    label: 'Show the photo of where you parked',
+                    child: InkWell(
+                      onTap: onShowPhoto,
+                      child: ClipRRect(borderRadius: BorderRadius.circular(8), child: SecureImage(path: spot!.imagePath!, width: 56, height: 56, cacheWidth: 112, semanticLabel: 'Photo of where you parked')),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                ActionChip(
+                  avatar: const Icon(Icons.add_a_photo, size: 18),
+                  label: Text(spot == null ? 'Photo of my spot' : 'Retake photo'),
+                  onPressed: onPhoto,
+                ),
+              ]),
             ],
           ]),
         ),
