@@ -42,7 +42,7 @@ class BluetoothAclReceiver : BroadcastReceiver() {
             put("timestampMs", System.currentTimeMillis())
             put("lat", loc?.latitude)
             put("lng", loc?.longitude)
-            put("accuracyM", loc?.accuracy?.toDouble())
+            put("accuracyM", loc?.takeIf { it.hasAccuracy() }?.accuracy?.toDouble())
         }
         val ch = bridge
         if (ch != null) {
@@ -60,12 +60,15 @@ class BluetoothAclReceiver : BroadcastReceiver() {
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .filter { System.currentTimeMillis() - it.time < 10 * 60_000 }
-            .minByOrNull { it.accuracy }
+            .filter { System.currentTimeMillis() - it.time < MAX_FIX_AGE_MS } // an older fix can be far from the car
+            // getAccuracy() is 0.0 when the provider reports none: that must not win as "most accurate".
+            .minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
     }
 
     companion object {
         private const val PREFS = "curbwatch_bt"
+        private const val MAX_FIX_AGE_MS = 90_000L
+        private const val MAX_QUEUED_EVENT_AGE_MS = 30 * 60_000L
         @Volatile var bridge: MethodChannel? = null
 
         fun target(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("target", null)
@@ -74,6 +77,12 @@ class BluetoothAclReceiver : BroadcastReceiver() {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
                 if (address == null) remove("target") else putString("target", address)
             }.apply()
+        }
+
+        /** "Delete all my data": forget the chosen car stereo and any queued events (they carry locations). */
+        @Synchronized
+        fun wipe(ctx: Context) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         }
 
         @Synchronized
@@ -92,10 +101,12 @@ class BluetoothAclReceiver : BroadcastReceiver() {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val arr = runCatching { JSONArray(p.getString("queue", "[]")) }.getOrDefault(JSONArray())
             p.edit().remove("queue").apply()
+            // A disconnect queued hours ago must not start a parking session now (it also holds an old location).
+            val cutoff = System.currentTimeMillis() - MAX_QUEUED_EVENT_AGE_MS
             return (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 o.keys().asSequence().associateWith { k -> if (o.isNull(k)) null else o.get(k) }
-            }
+            }.filter { ((it["timestampMs"] as? Number)?.toLong() ?: 0L) >= cutoff }
         }
     }
 }

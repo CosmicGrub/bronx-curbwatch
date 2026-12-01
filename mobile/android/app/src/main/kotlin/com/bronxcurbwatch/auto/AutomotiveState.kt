@@ -100,6 +100,7 @@ object AutomotiveState {
     private const val K_USER = "user"
     private const val K_PENDING = "pending"
     private const val MAX_PENDING = 50
+    private const val MAX_PENDING_AGE_MS = 30 * 60_000L
 
     @Volatile var curbs: List<CurbItem> = emptyList(); private set
     @Volatile var session: ParkedSession? = null; private set
@@ -175,7 +176,7 @@ object AutomotiveState {
     private fun enqueue(ctx: Context, method: String, args: Map<String, Any?>) {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val arr = runCatching { JSONArray(p.getString(K_PENDING, "[]")) }.getOrDefault(JSONArray())
-        arr.put(JSONObject().put("method", method).put("args", JSONObject(args.filterValues { it != null })))
+        arr.put(JSONObject().put("method", method).put("args", JSONObject(args.filterValues { it != null })).put("ts", System.currentTimeMillis()))
         while (arr.length() > MAX_PENDING) arr.remove(0)
         p.edit().putString(K_PENDING, arr.toString()).apply()
     }
@@ -185,10 +186,22 @@ object AutomotiveState {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val arr = runCatching { JSONArray(p.getString(K_PENDING, "[]")) }.getOrDefault(JSONArray())
         p.edit().remove(K_PENDING).apply()
-        return (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            val a = o.getJSONObject("args")
-            mapOf("method" to o.getString("method"), "args" to a.keys().asSequence().associateWith { k -> a.get(k) })
-        }
+        // A "park here" / "departure" tapped in the car hours ago must not be replayed as if it just happened.
+        val cutoff = System.currentTimeMillis() - MAX_PENDING_AGE_MS
+        return (0 until arr.length()).map { i -> arr.getJSONObject(i) }
+            .filter { it.optLong("ts", 0L) >= cutoff }
+            .map { o ->
+                val a = o.getJSONObject("args")
+                mapOf("method" to o.getString("method"), "args" to a.keys().asSequence().associateWith { k -> a.get(k) })
+            }
+    }
+
+    /** "Delete all my data": forget the last map position, nearby curbs, parked session and queued car actions. */
+    @Synchronized
+    fun wipe(ctx: Context) {
+        curbs = emptyList(); session = null; userLat = null; userLng = null
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        runCatching { com.bronxcurbwatch.CurbWidgetProvider.refresh(ctx.applicationContext) }
+        notifyChanged()
     }
 }

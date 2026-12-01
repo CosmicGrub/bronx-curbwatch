@@ -1,9 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../engine/rule_evaluator.dart';
 import '../models/curb_models.dart';
 import '../models/override_state.dart';
+import '../diagnostics/crash_log.dart';
+import '../l10n/curb_l10n.dart';
+import '../settings/display_format.dart';
 
 enum AlarmKind {
   meterWarn15,
@@ -49,6 +53,7 @@ class AlarmPlanner {
     final issueDay = DateTime.utc(issuedWall.year, issuedWall.month, issuedWall.day);
     final due = issueDay.add(Duration(days: penaltyDay));
     final out = <PlannedAlarm>[];
+    final l = CurbL10n.t;
     void add(AlarmKind k, int daysBefore, String title) {
       final when = due.subtract(Duration(days: daysBefore)).add(const Duration(hours: 9));
       if (when.isAfter(wallNow.add(const Duration(seconds: 5)))) {
@@ -56,37 +61,35 @@ class AlarmPlanner {
           kind: k,
           whenWall: when,
           title: title,
-          body: 'Summons $summons: pay or dispute by ${due.month}/${due.day} to avoid the late penalty.',
+          body: l.alarmTicketBody(summons, '${due.month}/${due.day}'),
           urgent: daysBefore <= 3,
         ));
       }
     }
-    add(AlarmKind.ticketDue14, 14, 'Ticket due in 14 days');
-    add(AlarmKind.ticketDue3, 3, 'Ticket due in 3 days');
-    add(AlarmKind.ticketDue1, 1, 'Ticket due tomorrow');
+    add(AlarmKind.ticketDue14, 14, l.alarmTicketDueTitle(14));
+    add(AlarmKind.ticketDue3, 3, l.alarmTicketDueTitle(3));
+    add(AlarmKind.ticketDue1, 1, l.alarmTicketDueTitle(1));
     return out;
   }
 
   /// Reminders for a scheduled dispute hearing (evening before at 7 PM, morning of at 7 AM).
   static List<PlannedAlarm> planHearing({required String summons, required DateTime hearingWall, required DateTime wallNow}) {
     final out = <PlannedAlarm>[];
+    final l = CurbL10n.t;
     void add(AlarmKind k, DateTime when, String title) {
       if (when.isAfter(wallNow.add(const Duration(seconds: 5)))) {
-        out.add(PlannedAlarm(kind: k, whenWall: when, title: title, body: 'Summons $summons: bring your evidence and photos.', urgent: true));
+        out.add(PlannedAlarm(kind: k, whenWall: when, title: title, body: l.alarmHearingBody(summons), urgent: true));
       }
     }
     final day = DateTime.utc(hearingWall.year, hearingWall.month, hearingWall.day);
-    add(AlarmKind.hearingEve, day.subtract(const Duration(days: 1)).add(const Duration(hours: 19)), 'Dispute hearing tomorrow');
-    add(AlarmKind.hearingMorning, day.add(const Duration(hours: 7)), 'Dispute hearing today');
+    add(AlarmKind.hearingEve, day.subtract(const Duration(days: 1)).add(const Duration(hours: 19)), l.alarmHearingEveTitle);
+    add(AlarmKind.hearingMorning, day.add(const Duration(hours: 7)), l.alarmHearingMorningTitle);
     return out;
   }
 
-  static String _dur(int m) => m % 60 == 0 ? (m == 60 ? '1 hour' : '${m ~/ 60} hours') : '$m minutes';
+  static String _dur(int m) => m % 60 == 0 ? CurbL10n.t.durationHours(m ~/ 60) : CurbL10n.t.durationMinutes(m);
 
-  static String _hm(DateTime t) {
-    final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    return '$h12:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
-  }
+  static String _hm(DateTime t) => DisplayFormat.clock(t);
 
   static List<PlannedAlarm> plan({
     required ParkingSession session,
@@ -96,9 +99,13 @@ class AlarmPlanner {
     String? streetName,
     int leadMin = 60,
     int finalMin = 15,
+    int meterLeadMin = 15,
   }) {
     final out = <PlannedAlarm>[];
-    final where = streetName ?? 'your car';
+    final l = CurbL10n.t;
+    final has = streetName == null ? 'no' : 'yes';
+    final street = streetName ?? '';
+    final where = streetName ?? l.yourCar;
     void add(AlarmKind k, DateTime when, String title, String body, {bool urgent = true}) {
       if (when.isAfter(wallNow.add(const Duration(seconds: 5)))) out.add(PlannedAlarm(kind: k, whenWall: when, title: title, body: body, urgent: urgent));
     }
@@ -106,23 +113,23 @@ class AlarmPlanner {
     // Meter: armed from a scanned receipt / ParkNYC session.
     if (session.paidUntil != null) {
       final exp = NycClock.toWall(session.paidUntil!);
-      add(AlarmKind.meterWarn15, exp.subtract(const Duration(minutes: 15)), 'Meter expires in 15 min', 'Re-pay or move $where before ${_hm(exp)}.');
-      add(AlarmKind.meterWarn5, exp.subtract(const Duration(minutes: 5)), 'Meter expires in 5 min', 'Last chance to re-pay: expires ${_hm(exp)}.');
-      add(AlarmKind.meterExpired, exp.add(const Duration(minutes: RuleEvaluator.graceMinutes - 1)), 'Meter expired: grace ending',
-          'The 5-minute grace period ends at ${_hm(exp.add(const Duration(minutes: RuleEvaluator.graceMinutes)))}.');
+      add(AlarmKind.meterWarn15, exp.subtract(Duration(minutes: meterLeadMin)), l.alarmMeterWarnTitle('$meterLeadMin'), l.alarmMeterWarnBody(has, street, _hm(exp)));
+      add(AlarmKind.meterWarn5, exp.subtract(const Duration(minutes: 5)), l.alarmMeter5Title, l.alarmMeter5Body(_hm(exp)));
+      add(AlarmKind.meterExpired, exp.add(const Duration(minutes: RuleEvaluator.graceMinutes - 1)), l.alarmMeterExpiredTitle,
+          l.alarmMeterExpiredBody(_hm(exp.add(const Duration(minutes: RuleEvaluator.graceMinutes)))));
     }
 
     // Restriction start (ASP, No Parking, truck ban, commercial cap, stadium...)
     final moveBy = verdict.moveBy;
     if (moveBy != null) {
-      final label = verdict.governing?.title ?? 'A parking restriction';
+      final label = verdict.governing?.title ?? l.restrictionDefault;
       final eve = DateTime.utc(moveBy.year, moveBy.month, moveBy.day, 19).subtract(const Duration(days: 1));
       if (moveBy.difference(wallNow) > const Duration(hours: 14) && moveBy.hour < 12) {
-        add(AlarmKind.moveEveningBefore, eve, 'Move your car tomorrow by ${_hm(moveBy)}', '$label at $where. Set your plan tonight.', urgent: false);
+        add(AlarmKind.moveEveningBefore, eve, l.alarmMoveEveningTitle(_hm(moveBy)), l.alarmMoveEveningBody(has, label, street), urgent: false);
       }
-      add(AlarmKind.moveWarn60, moveBy.subtract(Duration(minutes: leadMin)), 'Move $where within ${_dur(leadMin)}', '$label starts ${_hm(moveBy)}.');
-      add(AlarmKind.moveWarn15, moveBy.subtract(Duration(minutes: finalMin)), 'Move now: $finalMin minutes left', '$label starts ${_hm(moveBy)}.');
-      add(AlarmKind.moveNow, moveBy, 'Restriction starting', '$label starts now. Grace ends ${_hm(moveBy.add(const Duration(minutes: RuleEvaluator.graceMinutes)))}.');
+      add(AlarmKind.moveWarn60, moveBy.subtract(Duration(minutes: leadMin)), l.alarmMoveWarn60Title(has, street, _dur(leadMin)), l.alarmRestrictionStartsBody(label, _hm(moveBy)));
+      add(AlarmKind.moveWarn15, moveBy.subtract(Duration(minutes: finalMin)), l.alarmMoveWarn15Title('$finalMin'), l.alarmRestrictionStartsBody(label, _hm(moveBy)));
+      add(AlarmKind.moveNow, moveBy, l.alarmMoveNowTitle, l.alarmMoveNowBody(label, _hm(moveBy.add(const Duration(minutes: RuleEvaluator.graceMinutes)))));
     }
 
     // Night-before construction watchdog (7:00 PM the evening before the permit starts).
@@ -135,17 +142,17 @@ class AlarmPlanner {
       if (!night.isAfter(wallNow) && p.start.difference(wallNow) > const Duration(hours: 2)) {
         night = wallNow.add(const Duration(minutes: 1)); // permit appeared after 7 PM: warn immediately
       }
-      add(AlarmKind.permitNightBefore, night, 'Street work tomorrow at ${p.street ?? where}',
-          '${p.purpose ?? 'DOT construction permit'} starts ${_hm(p.start)}. Move your car tonight.');
-      add(AlarmKind.permitWarn60, p.start.subtract(const Duration(hours: 1)), 'Construction starts in 1 hour', 'Move $where before ${_hm(p.start)}.');
+      add(AlarmKind.permitNightBefore, night, l.alarmPermitNightTitle(p.street ?? where),
+          l.alarmPermitNightBody(p.purpose ?? l.permitPurposeDefault, _hm(p.start)));
+      add(AlarmKind.permitWarn60, p.start.subtract(const Duration(hours: 1)), l.alarmPermitWarn60Title, l.alarmPermitWarn60Body(has, street, _hm(p.start)));
     }
 
     // 7-day guard.
     final since = NycClock.toWall(session.startedAt);
     add(AlarmKind.abandonedDay6, DateTime.utc(since.year, since.month, since.day, 9).add(const Duration(days: 6)),
-        'Parked 6 days', 'Move $where within 24 hours (7-day vehicle guard).', urgent: false);
+        l.alarmDay6Title, l.alarmDay6Body(has, street), urgent: false);
     add(AlarmKind.abandonedFinal, since.add(const Duration(days: 7)).subtract(const Duration(hours: 3)),
-        'Parked almost 7 days', 'Move $where now to stay under the 7-day limit.');
+        l.alarmFinalTitle, l.alarmFinalBody(has, street));
 
     out.sort((a, b) => a.whenWall.compareTo(b.whenWall));
     return out;
@@ -159,13 +166,21 @@ abstract class Notifier {
 /// Doze-proof local alarms (`SCHEDULE_EXACT_ALARM` + `exactAllowWhileIdle`), rescheduled after reboot by the
 /// plugin's boot receiver declared in AndroidManifest.xml.
 class AlarmScheduler implements Notifier {
-  AlarmScheduler([FlutterLocalNotificationsPlugin? plugin]) : _p = plugin ?? FlutterLocalNotificationsPlugin();
+  /// [exactProbe] is a test seam for "may this app schedule exact alarms right now?" (null = ask the Android plugin).
+  AlarmScheduler([FlutterLocalNotificationsPlugin? plugin, @visibleForTesting Future<bool?> Function()? exactProbe])
+      : _p = plugin ?? FlutterLocalNotificationsPlugin(),
+        _exactProbe = exactProbe;
 
   final FlutterLocalNotificationsPlugin _p;
+  final Future<bool?> Function()? _exactProbe;
   bool _ready = false;
   bool _exactAllowed = false;
 
   bool get exactAlarmsAllowed => _exactAllowed;
+
+  /// Optional quiet-hours hook: when it returns true, NON-urgent immediate notifications are skipped.
+  /// Urgent ones never consult it. Set by the settings layer; null (the default) means never suppress.
+  bool Function()? calmSuppressor;
 
   static const _urgent = AndroidNotificationDetails(
     'curb_urgent', 'Move-your-car alerts',
@@ -179,7 +194,11 @@ class AlarmScheduler implements Notifier {
     importance: Importance.defaultImportance, priority: Priority.defaultPriority, icon: 'ic_stat_parking',
   );
 
-  Future<void> init({void Function(String? payload)? onTap}) async {
+  Future<void> init({
+    void Function(String? payload)? onTap,
+    void Function(NotificationResponse response)? onResponse,
+    void Function(NotificationResponse response)? onBackgroundResponse,
+  }) async {
     if (_ready) return;
     NycClock.ensureInitialized();
     await _p.initialize(
@@ -187,20 +206,44 @@ class AlarmScheduler implements Notifier {
         android: AndroidInitializationSettings('ic_stat_parking'),
         iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
       ),
-      onDidReceiveNotificationResponse: (r) => onTap?.call(r.payload),
+      onDidReceiveNotificationResponse: (r) {
+        onTap?.call(r.payload);
+        onResponse?.call(r);
+      },
+      onDidReceiveBackgroundNotificationResponse: onBackgroundResponse,
     );
     _ready = true;
   }
 
-  Future<void> requestPermissions() async {
+  /// Asks for the notification permission and (when [askExact]) sends the user to the "Alarms & reminders" screen if
+  /// exact alarms are off. That screen is a full system settings page, so callers must not open it on every launch:
+  /// the start-up path asks once (see app_bootstrap_native.dart) and Settings asks whenever the user taps the button.
+  Future<void> requestPermissions({bool askExact = true}) async {
     final a = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await a?.requestNotificationsPermission();
-    _exactAllowed = await a?.canScheduleExactNotifications() ?? true;
-    if (!_exactAllowed) {
+    _exactAllowed = await _canExactNow() ?? true;
+    if (!_exactAllowed && askExact) {
       await a?.requestExactAlarmsPermission();
-      _exactAllowed = await a?.canScheduleExactNotifications() ?? false;
+      _exactAllowed = await _canExactNow() ?? false;
     }
     await _p.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.requestPermissions(alert: true, sound: true, badge: true);
+  }
+
+  Future<bool?> _canExactNow() async {
+    final probe = _exactProbe;
+    if (probe != null) return probe();
+    return _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.canScheduleExactNotifications();
+  }
+
+  /// The permission can be granted (Settings screen opened by [requestPermissions] returns immediately) or revoked at any
+  /// time, so it is re-read whenever alarms are scheduled instead of trusting the value from start-up.
+  Future<void> _refreshExact() async {
+    try {
+      final v = await _canExactNow();
+      if (v != null) _exactAllowed = v;
+    } catch (e, st) {
+      CrashLog.recordError('exact alarm check', e, st); // keep the last known value
+    }
   }
 
   static int _fnv(String s) {
@@ -219,24 +262,37 @@ class AlarmScheduler implements Notifier {
     }
   }
 
+  /// Cancel every scheduled and shown notification (used by "Delete all my data").
+  Future<void> cancelAll() => _p.cancelAll();
+
   /// Replace all scheduled alarms for [sessionId] with [plan].
   Future<int> schedule(String sessionId, List<PlannedAlarm> plan) async {
     await cancelForSession(sessionId);
+    await _refreshExact();
     var n = 0;
     for (final a in plan) {
+      Future<void> go(bool exact) => _p.zonedSchedule(
+            idFor(sessionId, a.kind),
+            a.title,
+            a.body,
+            NycClock.toTz(a.whenWall),
+            NotificationDetails(android: a.urgent ? _urgent : _calm, iOS: DarwinNotificationDetails(interruptionLevel: a.urgent ? InterruptionLevel.timeSensitive : InterruptionLevel.active)),
+            androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+            payload: 'session:$sessionId:${a.kind.name}',
+          );
       try {
-        await _p.zonedSchedule(
-          idFor(sessionId, a.kind),
-          a.title,
-          a.body,
-          NycClock.toTz(a.whenWall),
-          NotificationDetails(android: a.urgent ? _urgent : _calm, iOS: DarwinNotificationDetails(interruptionLevel: a.urgent ? InterruptionLevel.timeSensitive : InterruptionLevel.active)),
-          androidScheduleMode: _exactAllowed ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
-          payload: 'session:$sessionId:${a.kind.name}',
-        );
+        try {
+          await go(_exactAllowed);
+        } on PlatformException catch (e) {
+          // Exact alarms were revoked between the check and the call: a late alert beats a lost one.
+          if (!_exactAllowed || e.code != 'exact_alarms_not_permitted') rethrow;
+          _exactAllowed = false;
+          await go(false);
+        }
         n++;
-      } catch (e) {
+      } catch (e, st) {
+        CrashLog.recordError('alarm schedule ${a.kind.name}', e, st);
         debugPrint('alarm schedule failed (${a.kind.name}): $e');
       }
     }
@@ -255,7 +311,8 @@ class AlarmScheduler implements Notifier {
   Future<void> showOngoing(String title, String body) async {
     try {
       await _p.show(_ongoingId, title, body, const NotificationDetails(android: _ongoing, iOS: DarwinNotificationDetails()));
-    } catch (e) {
+    } catch (e, st) {
+      CrashLog.recordError('ongoing notification', e, st);
       debugPrint('ongoing notification failed: $e');
     }
   }
@@ -263,14 +320,19 @@ class AlarmScheduler implements Notifier {
   Future<void> clearOngoing() async {
     try {
       await _p.cancel(_ongoingId);
-    } catch (_) {}
+    } catch (e, st) {
+      CrashLog.recordError('clear ongoing notification', e, st);
+    }
   }
 
   @override
-  Future<void> showNow(String title, String body, {bool urgent = true}) => _p.show(
+  Future<void> showNow(String title, String body, {bool urgent = true}) async {
+    if (!urgent && (calmSuppressor?.call() ?? false)) return;
+    await _p.show(
         DateTime.now().millisecondsSinceEpoch.remainder(0x7FFFFFF0),
         title,
         body,
         NotificationDetails(android: urgent ? _urgent : _calm, iOS: const DarwinNotificationDetails()),
       );
+  }
 }

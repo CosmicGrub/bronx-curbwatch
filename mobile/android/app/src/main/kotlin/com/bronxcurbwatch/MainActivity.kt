@@ -52,6 +52,12 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "drainPendingActions" -> result.success(AutomotiveState.drainPending(this))
+                    "wipeLocalData" -> {
+                        AutomotiveState.wipe(this)
+                        BluetoothAclReceiver.wipe(this)
+                        ActivityTransitionReceiver.unregister(this) // also clears queued events (they carry locations)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -78,12 +84,25 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        val act = MethodChannel(messenger, "com.bronxcurbwatch/activity")
+        ActivityTransitionReceiver.bridge = act
+        act.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isSupported" -> result.success(ActivityTransitionReceiver.playServicesAvailable(this))
+                "start" -> ActivityTransitionReceiver.register(this) { ok -> runOnUiThread { result.success(ok) } }
+                "stop" -> { ActivityTransitionReceiver.unregister(this); result.success(null) }
+                "drainEvents" -> result.success(ActivityTransitionReceiver.drain(this))
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(messenger, "com.bronxcurbwatch/rtt").setMethodCallHandler(WifiRttBridge(this))
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         AutomotiveState.channel = null
         BluetoothAclReceiver.bridge = null
+        ActivityTransitionReceiver.bridge = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

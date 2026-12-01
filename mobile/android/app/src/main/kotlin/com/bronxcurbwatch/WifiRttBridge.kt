@@ -14,7 +14,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.util.concurrent.Executors
+import java.util.concurrent.Executor
 
 /**
  * Channel `com.bronxcurbwatch/rtt`
@@ -25,7 +25,9 @@ import java.util.concurrent.Executors
 class WifiRttBridge(private val ctx: Context) : MethodChannel.MethodCallHandler {
 
     private val wifi = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-    private val executor = Executors.newSingleThreadExecutor()
+    // MethodChannel.Result must be completed on the platform (main) thread. Ranging callbacks run on this executor, so it is
+    // the main executor: a worker-thread executor made result.success() run off the UI thread.
+    private val executor: Executor = ContextCompat.getMainExecutor(ctx)
 
     private fun hasLocation() = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
