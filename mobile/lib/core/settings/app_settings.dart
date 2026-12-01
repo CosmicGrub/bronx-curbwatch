@@ -153,6 +153,7 @@ class AppSettings {
     this.layerGarages = false,
     this.kerbLines = false,
     this.shareDepartures = false,
+    this.geotagPhotos = true,
     this.mapDensity = MapDensity.standard,
     this.units = UnitSystem.standard,
     this.timeFormat = TimeFormat.h12,
@@ -205,6 +206,9 @@ class AppSettings {
   /// Opt-in, default OFF. When on (and the build has a CurbWatch server), leaving a block sends an anonymous segment-id ping and
   /// inspecting a block asks the server for its recent reports. When off, the app makes neither request.
   final bool shareDepartures;
+
+  /// Default ON. Photos taken with the camera inside the app record where they were taken, on the phone only (see PhotoGeotag).
+  final bool geotagPhotos;
   final MapDensity mapDensity;
   final UnitSystem units;
   final TimeFormat timeFormat;
@@ -245,7 +249,7 @@ class AppSettings {
     SettingsSection.parking: ['meterWarnLeadMin', 'defaultArrivalMin', 'walkSpeed'],
     SettingsSection.vehicle: ['vehicleLengthOverrideFt', 'vehicleLabel'],
     SettingsSection.map: ['layerLikelihood', 'layerZones', 'layerClosures', 'layerMeters', 'layerGarages', 'kerbLines', 'mapDensity', 'units', 'timeFormat', 'listDensity', 'langOverride'],
-    SettingsSection.privacy: ['shareDepartures'],
+    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos'],
     SettingsSection.accessibility: ['themeMode', 'highContrast', 'colorBlindSafe', 'textScale', 'boldText', 'haptics', 'reduceMotion', 'speechRate'],
     SettingsSection.notifications: ['ticketReminders', 'hearingReminders', 'quietHoursEnabled', 'quietStartMin', 'quietEndMin', 'quietAppliesToCritical', 'quietAppliesToPrompts'],
   };
@@ -273,6 +277,7 @@ class AppSettings {
     bool? layerGarages,
     bool? kerbLines,
     bool? shareDepartures,
+    bool? geotagPhotos,
     MapDensity? mapDensity,
     UnitSystem? units,
     TimeFormat? timeFormat,
@@ -308,6 +313,7 @@ class AppSettings {
         layerGarages: layerGarages ?? this.layerGarages,
         kerbLines: kerbLines ?? this.kerbLines,
         shareDepartures: shareDepartures ?? this.shareDepartures,
+        geotagPhotos: geotagPhotos ?? this.geotagPhotos,
         mapDensity: mapDensity ?? this.mapDensity,
         units: units ?? this.units,
         timeFormat: timeFormat ?? this.timeFormat,
@@ -344,6 +350,7 @@ class AppSettings {
         layerGarages: layerGarages,
         kerbLines: kerbLines,
         shareDepartures: shareDepartures,
+        geotagPhotos: geotagPhotos,
         mapDensity: mapDensity,
         units: units,
         timeFormat: timeFormat,
@@ -386,6 +393,7 @@ class AppSettings {
         'layerGarages': layerGarages,
         'kerbLines': kerbLines,
         'shareDepartures': shareDepartures,
+        'geotagPhotos': geotagPhotos,
         'mapDensity': mapDensity.name,
         'units': units.name,
         'timeFormat': timeFormat.name,
@@ -480,6 +488,7 @@ class AppSettings {
       layerGarages: b('layerGarages', base.layerGarages),
       kerbLines: b('kerbLines', base.kerbLines),
       shareDepartures: b('shareDepartures', base.shareDepartures),
+      geotagPhotos: b('geotagPhotos', base.geotagPhotos),
       mapDensity: e('mapDensity', MapDensity.values, base.mapDensity),
       units: e('units', UnitSystem.values, base.units),
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),

@@ -21,6 +21,18 @@ class ReleaseNote {
 /// Newest first.
 const List<ReleaseNote> kReleaseNotes = [
   ReleaseNote(
+    version: '0.9.0',
+    build: 10,
+    date: '2026-12-01',
+    headline: 'Photos now remember where they were taken',
+    changes: [
+      Change(ChangeKind.added, 'Photos you take with the camera in the vault are tagged with where you were. Each vault card shows "Taken near" the street, so you can tell where a sign, receipt or ticket came from.'),
+      Change(ChangeKind.improved, 'A temporary-sign photo is now filed under the block where you took the photo, which makes the sign more accurate for that block.'),
+      Change(ChangeKind.added, 'You can turn this off in Settings > Privacy > "Remember where photos were taken". Photos picked from your gallery are never tagged.'),
+      Change(ChangeKind.headsUp, 'The place stays on your phone with the photo. It is included if you export your data, erased when you delete it, and never sent anywhere. A photo of a car-spot (not a sign or receipt) is not part of this version.'),
+    ],
+  ),
+  ReleaseNote(
     version: '0.8.1',
     build: 9,
     date: '2026-12-01',

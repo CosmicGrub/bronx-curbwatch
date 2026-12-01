@@ -22,8 +22,8 @@ import 'language_picker.dart';
 import 'whats_new_screen.dart';
 
 /// App version shown in About. `test/settings/about_version_test.dart` fails if it drifts from pubspec.yaml.
-const String kAppVersionName = '0.8.1';
-const String kAppBuildNumber = '9';
+const String kAppVersionName = '0.9.0';
+const String kAppBuildNumber = '10';
 
 const Map<SettingsSection, IconData> kSectionIcons = {
   SettingsSection.parking: Icons.local_parking,
@@ -292,6 +292,9 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
               onReset: () => c.setPlateLookupConsent(false),
             ),
         ['plate', 'ticket lookup', 'consent', 'open data']),
+    e('privacy.geotag', SettingsSection.privacy, 'Remember where photos were taken', 'On by default. Photos you take with the camera in the app are tagged with where you were, so the vault can show where a sign, receipt or ticket was. The place stays on this phone with the photo and is never sent anywhere.',
+        (_) => sw('Remember where photos were taken', 'Photos taken with the camera in the app are tagged with where you were (and the street, when the GPS is accurate), so the vault can show it. Stays on this phone with the photo, is included in your export and erased with it, and is never sent anywhere. Photos picked from your gallery are not tagged. Uses the location permission only if it is already allowed (it never asks while you are taking a photo); without it photos are simply saved without a place.', env.v.geotagPhotos, d.geotagPhotos, (s, x) => s.copyWith(geotagPhotos: x)),
+        ['geotag', 'location', 'photo', 'photos', 'gps', 'where', 'camera', 'tag']),
     e('privacy.share', SettingsSection.privacy, 'Help other drivers (share departures)', 'Off by default. When on, leaving a block sends the CurbWatch server an anonymous block ID, and looking at a block asks it for recent reports. Nothing else is sent.',
         (_) => sw('Help other drivers (share departures)', 'Off by default. When on, ending a parking session sends the CurbWatch server only the ID of the block you left, with no plate, name or coordinates, and looking at a block asks the server for that block\'s recent reports. Only has an effect when this version of the app is connected to a CurbWatch server.', env.v.shareDepartures, d.shareDepartures, (s, x) => s.copyWith(shareDepartures: x)),
         ['share', 'departure', 'ping', 'pulse', 'crowd', 'reports', 'anonymous', 'privacy']),

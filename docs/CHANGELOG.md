@@ -2,6 +2,18 @@
 
 Amend in place; newest first. Each entry maps to a node in `curbwatch-architecture.svg` (tag in brackets).
 
+## 0.9.0 · 2026-12-01 · Photo geotags (builds on `3429293`)
+No device test; unit tests only.
+
+### Added
+- [VAULT] Each photo taken with the **camera** in the vault records where it was taken: `PhotoGeotag` (`core/vault/photo_geotag.dart`), stored inside the entry's own `data['geo']` (lat, lng, accuracy, time, and, when the fix is accurate enough and not ambiguous, the curb block id and street name). No schema change. Rules: a fix worse than 150 m is not stored; the street name needs 50 m or better and the curb block 25 m or better (opposite curbs in the Bronx can be closer than 50 m); the app never shows a location permission prompt during a scan (no permission, no tag); a last-known position is used only if under 30 s old; the whole fix is capped at 6 s and never blocks saving beyond that; gallery photos are never tagged (they were not taken here and now). A paper-sign photo is filed under the geotag's block when there is one (previously: the session block or the first nearby block). Vault cards show "Taken near <street>" (or rounded coordinates, marked rough above 60 m).
+- [SETTINGS] `geotagPhotos` (**Settings > Privacy > Remember where photos were taken**, default ON, reset with the Privacy section). The tag stays on the phone (the vault database row is not encrypted; only the photo file is): it is in the data export and erased by delete-all, and no code path sends it anywhere. 11 tests (`photo_geotag_test.dart`).
+
+### Not done (decisions)
+- Contributing photos or places to a shared database is NOT built. It would be a new personal-data flow (location plus an image of a sign); it needs a per-photo opt-in, the block id only (never raw coordinates or the image), a server to receive it, and Play Data Safety changes. Scoped in Masterfile 25.
+- A dedicated "photo of my parking spot" capture (no text to read) is not built: the vault scanner rejects photos with no readable text.
+- EXIF: photos are saved as the picker returns them; whether the camera embeds its own GPS EXIF in the file, and whether the export zip therefore carries it, is NOT verified on a device.
+
 ## 0.8.1 · 2026-12-01 · Departure ping and report lookups are now opt-in (builds on `7271a92`)
 Closes L49 (found by Team H in the 0.8.0 audit). No device test; unit tests only.
 

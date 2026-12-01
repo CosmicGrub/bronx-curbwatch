@@ -18,7 +18,7 @@ Effective date: [date of first Play release]. Contact: [your support email]. Ope
 ## What stays on your phone
 Vehicle profile and plate, parking sessions and locations, the vault (ticket photos, paper-sign photos, receipts), alarms,
 settings, a diagnostic log (technical errors only; plates and coordinates are removed before they are written), and the
-language and "What's new" state. Photos are encrypted on the phone when secure storage is available; the Privacy screen
+language and "What's new" state. Photos taken with the in-app camera also keep where they were taken (a position, and the street when the GPS is accurate), unless you turn off Settings > Privacy > Remember where photos were taken; that place stays with the photo, is included in your export and is erased with it. Photos are encrypted on the phone when secure storage is available; the Privacy screen
 tells you which applies. **Settings > Privacy** lets you export a copy or delete everything at any time.
 
 ## What the app sends, to whom, and why

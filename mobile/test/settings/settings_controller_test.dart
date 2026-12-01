@@ -151,8 +151,9 @@ void main() {
       expect(j['version'], 1);
       final keys = (j['settings'] as Map).keys.cast<String>().toSet();
       expect(keys, AppSettings.allFields.toSet());
-      // Only the two reminder on/off switches mention tickets/hearings; nothing identifies a plate, photo, place or secret.
-      const allowed = {'ticketReminders', 'hearingReminders'};
+      // Only on/off switches may mention tickets, hearings or photos (ticket/hearing reminders; whether photos are geotagged);
+      // nothing identifies a plate, a photo, a place or a secret.
+      const allowed = {'ticketReminders', 'hearingReminders', 'geotagPhotos'};
       for (final bad in ['plate', 'photo', 'ticket', 'summons', 'lat', 'lng', 'token', 'secret', 'key', 'vin']) {
         expect(keys.where((k) => !allowed.contains(k) && k.toLowerCase().contains(bad)), isEmpty, reason: bad);
       }

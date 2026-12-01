@@ -16,6 +16,9 @@ import '../../core/theme/app_theme.dart';
 import 'dispute_exporter.dart';
 import 'sr311_tracker_screen.dart';
 import '../../core/diagnostics/crash_log.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../core/location/positioning_fusion_engine.dart';
+import '../../core/vault/photo_geotag.dart';
 import '../../core/privacy/photo_vault.dart';
 import '../../core/privacy/secure_image.dart';
 import '../../core/l10n/curb_l10n.dart';
@@ -63,6 +66,25 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
 
   List<VaultEntry> _of(Set<VaultKind> k) => _entries.where((e) => k.contains(e.kind)).toList();
 
+  /// A position for a photo, without ever showing a permission prompt in the middle of a scan: if location is not already
+  /// allowed (or is off) the photo is simply saved without a place. A last-known position is accepted only when it is under
+  /// 30 seconds old, so a stale fix is never recorded as "where the photo was taken".
+  Future<FusedFix?> _photoFix() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    final perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
+    Position? p;
+    try {
+      p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 3)));
+    } catch (_) {
+      // silent-ok: a slow GPS is routine; a very recent last-known position is the designed fallback, otherwise no tag.
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null && DateTime.now().toUtc().difference(last.timestamp.toUtc()).inSeconds.abs() <= 30) p = last;
+    }
+    if (p == null) return null;
+    return c.fusion.resolve(lat: p.latitude, lng: p.longitude, accuracyM: p.accuracy);
+  }
+
   Future<void> _scan(ImageSource src) async {
     final x = await _picker.pickImage(source: src, maxWidth: 2400, imageQuality: 90);
     if (x == null) return;
@@ -87,6 +109,15 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       if (kind == VaultKind.paperSign) {
         final seg = c.nearby.isEmpty ? null : c.nearby.first.segment;
         if (seg != null) data['segmentId'] = c.session?.segmentId ?? seg.segmentId;
+      }
+      // Where the photo was taken (camera only: a gallery photo was not taken here and now). Never blocks saving.
+      if (src == ImageSource.camera && c.settings.value.geotagPhotos) {
+        final tag = await const PhotoGeotagger().capture(_photoFix);
+        if (tag != null) {
+          data['geo'] = tag.toJson();
+          // A temporary sign belongs to the block the photo was taken on; an accurate geotag beats "nearest to the last fix".
+          if (kind == VaultKind.paperSign && tag.segmentId != null) data['segmentId'] = tag.segmentId;
+        }
       }
       final id = const Uuid().v4();
       keptPath = await _persistImage(x.path, id);
@@ -196,7 +227,11 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
             ? ClipRRect(borderRadius: BorderRadius.circular(8), child: SecureImage(path: e.imagePath!, width: 48, height: 48, cacheWidth: 96, semanticLabel: 'Photo of $title'))
             : const Icon(Icons.receipt_long),
         title: Text(title),
-        subtitle: Text(lines.isEmpty ? 'Captured ${e.capturedAt.toLocal().toString().substring(0, 16)}' : lines.join(' · ')),
+        subtitle: Text([
+          lines.isEmpty ? 'Captured ${e.capturedAt.toLocal().toString().substring(0, 16)}' : lines.join(' · '),
+          if (PhotoGeotag.of(e) != null) PhotoGeotag.of(e)!.label,
+        ].join('\n')),
+        isThreeLine: PhotoGeotag.of(e) != null,
         trailing: IconButton(tooltip: 'Delete $title', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(e)),
         onTap: () => _showRaw(e),
       ),
