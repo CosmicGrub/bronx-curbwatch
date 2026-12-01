@@ -130,7 +130,7 @@ PY
   )" && SEC_RC=0 || SEC_RC=$?
   echo "$SECRETS_OUT"
   if [ "$SEC_RC" -ne 0 ]; then problem "source zip contains secrets or forbidden paths; removed"; rm -f "$ZIP"; SECRETS_NOTE="FAIL: $(echo "$SECRETS_OUT" | head -3 | tr '\n' ' ')"; ZIP_NOTE="REMOVED (secret scan failed)"
-  else SECRETS_NOTE="PASS ($(echo "$SECRETS_OUT" | head -1))"; ZIP_NOTE="$(basename "$ZIP"), $(stat -c %s "$ZIP") bytes, git archive of $(git -C "$ROOT" rev-parse --short=12 HEAD)$( [ "$DIRTY_NOW" != 0 ] && echo "; $DIRTY_NOW uncommitted paths are NOT in it")"; fi
+  else SECRETS_NOTE="PASS ($(echo "$SECRETS_OUT" | head -1))"; ZIP_NOTE="$(basename "$ZIP"), $(stat -c %s "$ZIP") bytes, git archive of $(git -C "$ROOT" rev-parse --short=12 HEAD)$( if [ "$DIRTY_NOW" != 0 ]; then echo "; $DIRTY_NOW uncommitted paths are NOT in it"; fi)"; fi
   # ---------------------------------------------------------------- git bundle
   rm -f "$BUNDLE"
   if git -C "$ROOT" bundle create "$BUNDLE" --all >"$LOGDIR/bundle.log" 2>&1 && git -C "$ROOT" bundle verify "$BUNDLE" >>"$LOGDIR/bundle.log" 2>&1; then
