@@ -2,7 +2,7 @@
 
 <section class="vs"><img src="file:///home/claude/design/real/shots/sat2.png" style="height:5.6in"><img src="file:///home/claude/design/real/shots/hyb.png" style="height:5.6in"><img src="file:///home/claude/design/real/shots/street.png" style="height:5.6in"></section>
 
-Satellite, Hybrid and Street on the same block. The photos are 2024 NYS aerial orthoimagery (about 12 in). Every dot and kerb line is a real block face from the app's Bronx pack, coloured by its real sign rules at Tue 2:40 PM.
+Satellite, Hybrid and Street on the same block, with teardrop pins, answer chips, a scale bar and a compass. The photos are 2024 NYS aerial orthoimagery (about 12 in). Every dot and kerb line is a real block face from the app's Bronx pack, coloured by its real sign rules at Tue 2:40 PM.
 
 ## 3D and street level
 
