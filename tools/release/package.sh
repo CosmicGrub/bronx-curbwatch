@@ -246,8 +246,7 @@ Verified by tooling in this run (see lines above): signature validity and pinned
 MD
 } >"$REPORT"
 # PDF companion (project rule: every document deliverable ships with a PDF)
-if pandoc "$REPORT" -o "$LOGDIR/report.html" --standalone --metadata title="Bronx CurbWatch build report $LABEL" >/dev/null 2>&1 && \
-   wkhtmltopdf -q --enable-local-file-access "$LOGDIR/report.html" "$DEST/BUILD_REPORT-$LABEL.pdf" >/dev/null 2>&1; then echo "report: $REPORT (+ .pdf)"; else echo "report: $REPORT (PDF generation failed: pandoc/wkhtmltopdf)"; fi
+if bash "$ROOT/tools/audit/pdf/deck_pdf.sh" "$REPORT" "$DEST/BUILD_REPORT-$LABEL.pdf" "Build" "Report" "What was built, how it was checked, and what is still unproven" "Signed|Reproducible|Honest" "$LABEL" "$(sha256sum "$REPORT" | cut -c1-12)" "BUILD_REPORT" >/dev/null 2>&1; then echo "report: $REPORT (+ .pdf)"; else echo "report: $REPORT (PDF generation failed: pandoc/wkhtmltopdf)"; fi
 
 
 # ------------------------------------------------------------------ README.txt, checksums
