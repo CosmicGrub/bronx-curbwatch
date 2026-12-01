@@ -1,14 +1,16 @@
 name: bronx_curbwatch
 description: Offline-first NYC street-parking rule engine with sensor-fused curb snapping, OCR ticket auditing, and Android Auto / CarPlay.
 publish_to: "none"
-version: 0.5.0+5
+version: 0.6.0+6
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
-  flutter: ">=3.24.0"
+  flutter: ">=3.38.0"
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:           # gen-l10n (Team L); intl range below resolves to the version it pins
     sdk: flutter
 
   # Map
@@ -29,6 +31,7 @@ dependencies:
 
   # Notifications / time
   flutter_local_notifications: ^18.0.1
+  workmanager: ^0.10.10            # background plate watch (R10); needs Flutter >= 3.38
   timezone: ^0.10.0
 
   # OCR + documents
@@ -43,6 +46,8 @@ dependencies:
   url_launcher: ^6.3.1
   intl: ">=0.19.0 <0.21.0"
   flutter_tts: ^4.2.5
+  cryptography: ^2.9.0
+  archive: ^4.0.0                  # zip for "Export my data" (already resolved transitively via image)
 
 dev_dependencies:
   flutter_test:
@@ -50,6 +55,7 @@ dev_dependencies:
   flutter_lints: ^5.0.0
 
 flutter:
+  generate: true                   # gen-l10n: ARB files in lib/l10n -> AppLocalizations (generated Dart is git-ignored)
   uses-material-design: true
   assets:
     - assets/db/bronx_curbs_seed.db

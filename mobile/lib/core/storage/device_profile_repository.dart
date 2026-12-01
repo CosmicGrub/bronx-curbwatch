@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/vehicle_profile.dart';
+import '../diagnostics/crash_log.dart';
 
 /// Where the per-install device secret lives (Android Keystore-backed, never leaves the device).
 abstract class SecretStore {
@@ -142,7 +143,8 @@ class DeviceProfileRepository {
     try {
       final p = VehicleProfile.fromJson((jsonDecode(row.profileJson) as Map).cast<String, Object?>());
       return (profile: p, lockedAt: DateTime.fromMillisecondsSinceEpoch(row.lockedAtMs, isUtc: true));
-    } catch (_) {
+    } catch (e, st) {
+      CrashLog.recordError('vehicle profile decode', e, st); // stored JSON unreadable: treated like tamper, default profile used
       _tampered = true;
       return null;
     }

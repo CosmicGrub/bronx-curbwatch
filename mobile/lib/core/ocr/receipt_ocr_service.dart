@@ -122,6 +122,7 @@ class ReceiptOcrService {
       }
     }
     final recMs = sw.elapsedMilliseconds;
+    // silent-ok: temp-file cleanup; the OS purges the cache directory anyway.
     unawaited(tmp.delete().catchError((_) => tmp));
     return OcrResult(text: text, preprocessMs: preMs, recognizeMs: recMs, binarized: used, contrast: pre.contrast);
   }

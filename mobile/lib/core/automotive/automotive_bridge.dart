@@ -167,6 +167,19 @@ class AutomotiveBridge {
     }
   }
 
+  /// "Delete all my data": clears what the native side keeps on its own (last map position, nearby curbs, parked session,
+  /// queued car/Bluetooth/motion events, the chosen car stereo). Best effort; never throws.
+  Future<bool> wipeNativeData() async {
+    try {
+      await _c.invokeMethod<void>('wipeLocalData');
+      return true;
+    } on MissingPluginException {
+      return true; // platform without the native side: nothing stored
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Run actions the car UI queued while Flutter was not running.
   Future<int> drainPending() async {
     try {

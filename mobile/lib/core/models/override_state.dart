@@ -179,6 +179,7 @@ class OverrideState {
     try {
       return OverrideState.fromServerJson((jsonDecode(s) as Map).cast<String, Object?>(), wallNow);
     } catch (_) {
+      // silent-ok: pure model file (no I/O imports). A corrupt cache returns null and the caller refetches/falls back.
       return null;
     }
   }

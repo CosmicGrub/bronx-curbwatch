@@ -10,6 +10,7 @@ import '../models/curb_models.dart';
 import '../models/street_risk.dart';
 import '../models/override_state.dart';
 import 'device_profile_repository.dart';
+import '../diagnostics/crash_log.dart';
 
 /// Offline curb store.
 ///   * `seed`  : read-mostly borough pack (`bronx_curbs_seed.db`), replaced by pack downloads, patched by deltas.
@@ -42,7 +43,8 @@ class LocalCurbDb {
         await probe.close();
         final v = r.isEmpty ? 0 : int.tryParse(r.first['value'] as String? ?? '') ?? 0;
         needCopy = v < expectedSchemaVersion;
-      } catch (_) {
+      } catch (e, st) {
+        CrashLog.recordError('seed pack probe', e, st); // unreadable seed: it is re-copied from the bundled asset
         needCopy = true;
       }
     }
@@ -208,6 +210,14 @@ class LocalCurbDb {
     return r.isEmpty ? null : MeterZone.fromRow(r.first);
   }
 
+  /// Paid-meter zones near a point (used by the optional "meters" map layer).
+  Future<List<MeterZone>> metersNear(double lat, double lng, {double radiusM = 400, int limit = 60}) async {
+    final b = bboxAround(lat, lng, radiusM);
+    final rows = await _seed.query('meter_zones',
+        where: 'lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?', whereArgs: [b.minLat, b.maxLat, b.minLng, b.maxLng], limit: limit);
+    return [for (final r in rows) MeterZone.fromRow(r)];
+  }
+
   Future<List<ConstructionPermit>> permitsFor(String segmentId, {DateTime? endingAfter}) async {
     final r = await _seed.query('construction_permits', where: 'segment_id = ?', whereArgs: [segmentId]);
     final all = [for (final row in r) ConstructionPermit.fromRow(row, NycClock.toWall)];
@@ -254,7 +264,8 @@ class LocalCurbDb {
         peakHours: [for (final r in hours) (r['hour'] as num).toInt()]..sort(),
       );
     } catch (_) {
-      return null; // pack predates ticket statistics
+      // silent-ok: packs built before 0.5.0 have no ticket_stats tables; null is the documented "no statistics" answer.
+      return null;
     }
   }
 

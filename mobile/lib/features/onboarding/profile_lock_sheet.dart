@@ -119,7 +119,7 @@ class _ProfileLockSheetState extends State<ProfileLockSheet> {
             ),
             if (widget.controller.profileRepo.tamperDetected) ...[
               const SizedBox(height: 8),
-              const _Banner(color: CurbColors.forbidden, text: 'Stored profile failed its integrity check and was reset.'),
+              _Banner(color: CurbColors.forbidden, text: 'Stored profile failed its integrity check and was reset.'),
             ],
             const SizedBox(height: 16),
             DropdownButtonFormField<VehicleClass>(
@@ -194,7 +194,7 @@ class _ProfileLockSheetState extends State<ProfileLockSheet> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.verified, color: CurbColors.allowed),
+            Icon(Icons.verified, color: CurbColors.allowed),
             const SizedBox(width: 8),
             Text('Rules locked in', style: Theme.of(context).textTheme.titleLarge),
           ]),

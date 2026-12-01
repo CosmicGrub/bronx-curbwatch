@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import '../models/curb_models.dart';
 import '../storage/local_curb_db.dart';
 import 'geo_utils.dart';
+import '../diagnostics/crash_log.dart';
 
 class WifiObservation {
   const WifiObservation({required this.ssid, required this.bssid, required this.rssi, required this.mc});
@@ -96,10 +97,12 @@ class GeolocatorGps implements GpsSource {
           locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 8)),
         );
       } catch (_) {
+        // silent-ok: a GPS timeout is routine indoors/in tunnels; falling back to the last known fix is the designed behaviour.
         p = await Geolocator.getLastKnownPosition();
       }
       return p == null ? null : (lat: p.latitude, lng: p.longitude, accuracyM: p.accuracy);
-    } catch (_) {
+    } catch (e, st) {
+      CrashLog.recordError('location fix', e, st);
       return null;
     }
   }

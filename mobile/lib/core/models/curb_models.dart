@@ -323,7 +323,7 @@ class TransitStop {
       );
 }
 
-enum SessionSource { manual, bluetooth, carAction }
+enum SessionSource { manual, bluetooth, carAction, motion }
 
 /// An active (or finished) parking session. All instants are real instants (UTC); the engine
 /// converts to NYC wall-clock through [NycClock].
