@@ -4,3 +4,5 @@ api.weather.gov  backend server-side alert fetch (no user data)
 statsapi.mlb.com  backend server-side event fetch (no user data)
 data.ny.gov  backend ETL subway stations (no user data)
 nyc.gov  backend ETL ASP calendar scrape (no user data)
+maps.apple.com  walk_back.dart: link the user opens in Apple Maps on Walk there; the app never fetches it; contains only the car's destination, no plate/session data
+www.google.com  walk_back.dart: link the user opens in Google Maps on Walk there; the app never fetches it; contains only the car's destination, no plate/session data
