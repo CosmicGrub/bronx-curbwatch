@@ -1,0 +1,211 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import 'maneuvers.dart';
+import 'nav_geo.dart';
+import 'road_graph.dart';
+import 'router.dart';
+
+enum NavState { idle, active, rerouting, arrived, failed }
+
+/// Live guidance along a [RoutePlan]: where you are on the route, the next instruction, off-route detection with automatic
+/// rerouting, and spoken prompts. Position in, state out; it never stores or sends where you have been.
+class NavSession extends ChangeNotifier {
+  NavSession({
+    required this.graph,
+    required this.router,
+    this.speak,
+    this.onArrived,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  final RoadGraph graph;
+  final Router router;
+
+  /// Spoken output (flutter_tts in the app, a list in tests).
+  final void Function(String text)? speak;
+
+  /// Called once on arrival with the destination point, so the app can offer "Park here?".
+  final void Function(LatLngPoint dest)? onArrived;
+  final DateTime Function() _clock;
+
+  NavState state = NavState.idle;
+  RoutePlan? plan;
+  List<NavStep> steps = const [];
+  int stepIndex = 1; // index of the NEXT instruction (0 is "depart")
+  double alongM = 0;
+  double crossM = 0;
+  double speedMps = 0;
+  String currentStreet = '';
+  String? notice; // short line for the screen: "Rerouting", "No road nearby"
+
+  int rerouteCount = 0;
+  Snap? _dest;
+  int _geomHint = 0;
+  int _offCount = 0;
+  DateTime? _lastReroute;
+  final Set<int> _farSaid = {}, _nearSaid = {};
+  bool _departSaid = false;
+
+  bool get active => state == NavState.active || state == NavState.rerouting;
+  double get totalM => plan?.distanceM ?? 0;
+  double get remainingM => math.max(0, totalM - alongM);
+  double get remainingS => totalM <= 0 ? 0 : (plan!.timeS * remainingM / totalM);
+  DateTime get eta => _clock().add(Duration(seconds: remainingS.round()));
+  NavStep? get nextStep => stepIndex < steps.length ? steps[stepIndex] : null;
+  double get distToNextM => nextStep == null ? 0 : math.max(0, nextStep!.alongM - alongM);
+
+  /// Start guiding. Returns false (state failed) when no route exists.
+  bool start(Snap origin, Snap dest, {double? heading, double speedMps = 0}) {
+    _dest = dest;
+    final p = router.route(origin, dest, heading: heading, speedMps: speedMps, when: _clock());
+    if (p == null) {
+      state = NavState.failed;
+      notice = 'No route found';
+      plan = null;
+      steps = const [];
+      notifyListeners();
+      return false;
+    }
+    _adopt(p);
+    state = NavState.active;
+    notice = null;
+    rerouteCount = 0;
+    _departSaid = false;
+    notifyListeners();
+    return true;
+  }
+
+  void _adopt(RoutePlan p) {
+    plan = p;
+    steps = Maneuvers.build(graph, p);
+    stepIndex = steps.length > 1 ? 1 : 0;
+    alongM = 0;
+    crossM = 0;
+    _geomHint = 0;
+    _offCount = 0;
+    _farSaid.clear();
+    _nearSaid.clear();
+    currentStreet = steps.isEmpty ? '' : steps.first.street;
+  }
+
+  void stop() {
+    state = NavState.idle;
+    plan = null;
+    steps = const [];
+    notice = null;
+    notifyListeners();
+  }
+
+  /// Feed every location fix. [accuracyM] above ~60 m is ignored for off-route decisions.
+  void onPosition(double lat, double lng, {double? speedMps, double? heading, double accuracyM = 10}) {
+    if (!active || plan == null) return;
+    if (speedMps != null) this.speedMps = speedMps < 0 ? 0 : speedMps;
+
+    if (!_departSaid && steps.isNotEmpty) {
+      _departSaid = true;
+      final s = steps.first;
+      final first = steps.length > 1 ? steps[1] : null;
+      speak?.call(first == null ? NavText.instruction(s) : '${NavText.instruction(s)}, then ${NavText.announcement(first, first.alongM).toLowerCase()}');
+    }
+
+    final proj = _project(lat, lng);
+    alongM = proj.along;
+    crossM = proj.cross;
+    _geomHint = proj.index;
+
+    // arrival
+    final dest = plan!.geometry.last;
+    final toDest = metersBetween(lat, lng, dest.lat, dest.lng);
+    if (toDest <= 30 || (remainingM <= 20 && crossM < 40)) {
+      state = NavState.arrived;
+      notice = null;
+      speak?.call('You have arrived');
+      onArrived?.call(dest);
+      notifyListeners();
+      return;
+    }
+
+    // off route?
+    final limit = math.max(35.0, accuracyM * 1.5);
+    if (accuracyM <= 60 && (crossM > limit)) {
+      _offCount++;
+      if (_offCount >= 2 || crossM > 80) {
+        _reroute(lat, lng, heading);
+        return;
+      }
+    } else {
+      _offCount = 0;
+    }
+
+    // advance the next-instruction pointer
+    while (stepIndex < steps.length - 1 && steps[stepIndex].alongM <= alongM + 8) {
+      currentStreet = steps[stepIndex].street.isEmpty ? currentStreet : steps[stepIndex].street;
+      stepIndex++;
+    }
+    _prompts();
+    notifyListeners();
+  }
+
+  void _prompts() {
+    final s = nextStep;
+    if (s == null || speak == null) return;
+    final d = distToNextM;
+    final far = math.max(350.0, speedMps * 40);
+    final near = math.max(70.0, speedMps * 9);
+    if (d <= near) {
+      if (_nearSaid.add(stepIndex)) speak!(NavText.announcement(s, d < 40 ? 0 : d));
+    } else if (d <= far && s.legM + (s.alongM - (stepIndex > 0 ? steps[stepIndex - 1].alongM : 0)) > far) {
+      if (_farSaid.add(stepIndex)) speak!(NavText.announcement(s, d));
+    }
+  }
+
+  void _reroute(double lat, double lng, double? heading) {
+    final now = _clock();
+    if (_lastReroute != null && now.difference(_lastReroute!) < const Duration(seconds: 8)) return;
+    _lastReroute = now;
+    final here = graph.snap(lat, lng, maxM: 120);
+    if (here == null) {
+      notice = 'No road nearby: head to a street';
+      notifyListeners();
+      return;
+    }
+    state = NavState.rerouting;
+    notice = 'Rerouting';
+    notifyListeners();
+    final p = router.route(here, _dest!, heading: heading, speedMps: speedMps, when: now);
+    if (p == null) {
+      state = NavState.active;
+      notice = 'No route from here';
+      notifyListeners();
+      return;
+    }
+    _adopt(p);
+    rerouteCount++;
+    state = NavState.active;
+    notice = null;
+    _departSaid = true;
+    speak?.call('Rerouting. ${steps.length > 1 ? NavText.announcement(steps[1], steps[1].alongM) : ''}');
+    notifyListeners();
+  }
+
+  ({double along, double cross, int index}) _project(double lat, double lng) {
+    final g = plan!.geometry;
+    final cum = plan!.cumulativeM;
+    var bestCross = double.infinity, bestAlong = alongM, bestIdx = _geomHint;
+    final lo = math.max(0, _geomHint - 3), hi = math.min(g.length - 2, _geomHint + 80);
+    for (var i = lo; i <= hi; i++) {
+      final p = projectOnSegment(lat, lng, g[i].lat, g[i].lng, g[i + 1].lat, g[i + 1].lng);
+      if (p.distM < bestCross) {
+        bestCross = p.distM;
+        bestIdx = i;
+        bestAlong = cum[i] + p.t * (cum[i + 1] - cum[i]);
+      }
+    }
+    if (bestCross.isInfinite) return (along: alongM, cross: crossM, index: _geomHint);
+    // never move backwards by more than GPS noise
+    if (bestAlong < alongM - 40) bestAlong = alongM;
+    return (along: bestAlong, cross: bestCross, index: bestIdx);
+  }
+}
