@@ -75,12 +75,11 @@ void main() {
       expect(haloAt(9).radius, peak.radius);
       expect(peak.opacity, greaterThan(0));
     });
-    test('pulse is 0 under reduce motion and bounded otherwise', () {
+    test('pulse is always 0 (standing rule: no pulsing), with or without reduce motion', () {
       const spec = MapMotionSpec();
       for (var t = 0; t < 4000; t += 37) {
         expect(spec.pulse(t, reduceMotion: true), 0);
-        final v = spec.pulse(t, reduceMotion: false);
-        expect(v, inInclusiveRange(0, 1));
+        expect(spec.pulse(t, reduceMotion: false), 0);
       }
     });
   });

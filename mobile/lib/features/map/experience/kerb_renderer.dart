@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../../core/diagnostics/crash_log.dart';
@@ -22,10 +21,7 @@ class KerbRenderer {
   bool _installed = false;
   bool _failed = false;
   bool _installing = false; // true from the first add* call, so a half-finished install can still be cleaned up
-  bool _hasCar = false;
   Timer? _tick;
-  Stopwatch? _clock;
-  int _burstEndsMs = 0;
 
   bool get installed => _installed;
 
@@ -71,7 +67,6 @@ class KerbRenderer {
     try {
       await _ctl.setGeoJsonSource(KerbIds.source, buildKerbGeoJson(items));
       await _ctl.setGeoJsonSource(KerbIds.carSource, buildCarGeoJson(carLat, carLng));
-      _hasCar = carLat != null && carLng != null && carLat.isFinite && carLng.isFinite;
     } catch (e, st) {
       CrashLog.recordError('kerb layers update', e, st);
     }
@@ -103,27 +98,12 @@ class KerbRenderer {
     }
   }
 
-  /// Pulses the halo for [MapMotionSpec.idleStopMs], then settles to a still ring. Never runs under reduce-motion, and
-  /// stops by itself when the app is not in the foreground, so it cannot drain the battery in a pocket.
+  /// Draws the parked-car halo as a STILL ring (MASTERFILE section 30: no pulsing, no flashing). Kept under its old name
+  /// so call sites do not change; no timer runs, so there is nothing to stop in the background or under reduce-motion.
   void pulseBurst({required bool reduceMotion}) {
     if (!_installed) return;
-    if (reduceMotion || !_hasCar) { // nothing to pulse without a parked car, so no timer runs
-      stopPulse();
-      _applyHalo(0);
-      return;
-    }
-    _clock ??= Stopwatch()..start();
-    _burstEndsMs = _clock!.elapsedMilliseconds + spec.idleStopMs;
-    _tick ??= Timer.periodic(Duration(milliseconds: spec.frameIntervalMs), (_) {
-      final now = _clock!.elapsedMilliseconds;
-      final fg = WidgetsBinding.instance.lifecycleState;
-      if (now >= _burstEndsMs || (fg != null && fg != AppLifecycleState.resumed)) {
-        stopPulse();
-        _applyHalo(0);
-        return;
-      }
-      _applyHalo(spec.pulse(now, reduceMotion: false));
-    });
+    stopPulse();
+    _applyHalo(0);
   }
 
   void stopPulse() {

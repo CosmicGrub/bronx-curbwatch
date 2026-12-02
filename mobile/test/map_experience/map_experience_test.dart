@@ -58,14 +58,12 @@ void main() {
 
   group('motion spec', () {
     const s = MapMotionSpec();
-    test('pulse is a bounded triangle wave and zero when motion is reduced', () {
+    test('pulse is always 0: the standing rule forbids pulsing, reduce motion or not', () {
       for (var t = 0; t < 5000; t += 37) {
-        final v = s.pulse(t, reduceMotion: false);
-        expect(v, inInclusiveRange(0.0, 1.0));
+        expect(s.pulse(t, reduceMotion: false), 0);
         expect(s.pulse(t, reduceMotion: true), 0);
       }
-      expect(s.pulse(0, reduceMotion: false), 0);
-      expect(s.pulse(s.pulsePeriodMs ~/ 2, reduceMotion: false), closeTo(1, 0.01));
+      expect(s.pulse(s.pulsePeriodMs ~/ 2, reduceMotion: false), 0);
     });
     test('frame interval follows the fps cap', () {
       expect(s.frameIntervalMs, 42);

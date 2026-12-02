@@ -1,6 +1,6 @@
 /// Motion budget for map animation (Team M scaffold). Pure data so it can be tested and tuned in one place.
 ///
-/// Rules: nothing animates when reduce-motion is on; looping animations run at most [maxFps]; everything stops when the
+/// Rules: nothing pulses or flashes (standing rule, section 30); nothing animates when reduce-motion is on; looping animations run at most [maxFps]; everything stops when the
 /// app is backgrounded or the map is idle for [idleStopMs]; no animation may delay showing the verdict.
 class MapMotionSpec {
   const MapMotionSpec({this.maxFps = 24, this.pulsePeriodMs = 1600, this.verdictFadeMs = 220, this.idleStopMs = 6000, this.dashPeriodMs = 1200});
@@ -12,10 +12,8 @@ class MapMotionSpec {
 
   int get frameIntervalMs => (1000 / maxFps).round();
 
-  /// Effective animation intensity 0..1 for a looping effect at [tMs]; always 0 when motion is reduced.
-  double pulse(int tMs, {required bool reduceMotion}) {
-    if (reduceMotion) return 0;
-    final phase = (tMs % pulsePeriodMs) / pulsePeriodMs;
-    return phase < 0.5 ? phase * 2 : (1 - phase) * 2; // triangle wave: cheap, no trig per frame
-  }
+  /// Effective animation intensity 0..1 for a looping effect at [tMs]. ALWAYS 0: MASTERFILE section 30 forbids flashing
+  /// and pulsing, so the parked-car ring is a static ring for everyone, not only under reduce-motion. The signature is
+  /// kept so callers and tests keep compiling; do not reintroduce a wave here without changing that standing rule.
+  double pulse(int tMs, {required bool reduceMotion}) => 0;
 }

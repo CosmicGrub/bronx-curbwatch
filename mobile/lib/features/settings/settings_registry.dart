@@ -361,8 +361,8 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         'map.kerb',
         SettingsSection.map,
         'Kerb lines (beta)',
-        'Draws a coloured line along each block\'s kerb, plus a pulsing ring on your parked car. Dots stay as the tap targets. Never changes a verdict.',
-        (_) => sw('Kerb lines (beta)', 'Draws a coloured line along each block\'s kerb, plus a pulsing ring on your parked car. Off by default until checked on more phones. Never changes a verdict.', env.v.kerbLines, d.kerbLines, (s, x) => s.copyWith(kerbLines: x)),
+        'Draws a coloured line along each block\'s kerb, plus a steady ring on your parked car. Dots stay as the tap targets. Never changes a verdict.',
+        (_) => sw('Kerb lines (beta)', 'Draws a coloured line along each block\'s kerb, plus a steady ring on your parked car. Off by default until checked on more phones. Never changes a verdict.', env.v.kerbLines, d.kerbLines, (s, x) => s.copyWith(kerbLines: x)),
         ['kerb', 'curb', 'line', 'lines', 'pulse', 'map experience', 'beta']),
     e('map.language', SettingsSection.map, CurbL10n.t.languageTitle,
         CurbL10n.t.languageDescription, (_) => LanguagePicker(controller: c), [
