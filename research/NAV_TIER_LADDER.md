@@ -32,9 +32,9 @@ Every navigation feature, ordered from the quickest win to the hardest. "Built" 
 | Construction closures avoided (today's city feed) | Built | Match is by position plus street name; a missing name means the closure is ignored |
 | Weather-aware times and snow-plow priority streets | Built | Multipliers are our assumptions, not measurements; plow letter meanings unconfirmed |
 | Tolls and congestion toll: prices, E-ZPass or mail, cheaper-route offer, avoid-tolls routing | Built | Rates read from agency pages on 2026-12-02 and they change, so the app shows the date; collection direction verified only for the Verrazzano |
-| Speed limit shown during guidance | Next | Posted speed is missing on about 8,000 segments, which use a default |
-| Keep the screen on while navigating | Next | One small phone-side change |
-| School-zone speed camera warning | Next | Camera locations are open data; hours are not in a machine-readable field |
+| Speed limit shown during guidance | Built | Hidden where the speed is a default guess |
+| Keep the screen on while navigating | Built | Android flag, reference-counted |
+| School-zone speed camera warning | Built (note only) | DOT does not publish camera locations; cameras run 24/7 in about 750 school zones |
 
 ## Tier 2: solid additions
 
@@ -44,7 +44,8 @@ Every navigation feature, ordered from the quickest win to the hardest. "Built" 
 | Truck routes and low-bridge avoidance | Needs bridge matching against the state height-restriction list | Heights are for posted clearance only |
 | Find parking near the destination, then hand off to "Park here" | Joins two existing systems | Parking data differs a lot by borough |
 | Voice prompts tuned to speed (time to turn, not fixed distance) | Needs real drive data | Tuning needs field tests |
-| Walking and parking for the whole city | Large data build: sidewalks, crossings, signs, meters for five boroughs | Bronx only so far; other boroughs need their own checks |
+| Walking for the whole city | Built (walk graph, router, Walk screen; not device-tested) | Staten Island not walk-connected |
+| Parking for the whole city | Large data build: sidewalks, crossings, signs, meters for five boroughs | Bronx only so far; other boroughs need their own checks |
 | Translated navigation text | Seven languages, with voice | Review by native speakers needed |
 | Regional map packs to keep the install small | Only worth it if load time on a phone is slow | Not yet measured on a phone |
 
