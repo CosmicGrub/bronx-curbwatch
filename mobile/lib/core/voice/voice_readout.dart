@@ -16,6 +16,7 @@ class VoiceReadout {
     if (_broken || text.trim().isEmpty) return true;
     try {
       final t = _tts ??= FlutterTts();
+      if (!_duckingSet) await _setupDucking(t);
       var lang = 'en-US';
       if (!(languages.length == 1 && languages.first == 'en-US')) {
         final found = await _firstAvailable(t, languages);
@@ -32,6 +33,27 @@ class VoiceReadout {
       CrashLog.recordError('text to speech', e, st);
       debugPrint('TTS unavailable: $e');
       return true;
+    }
+  }
+
+  bool _duckingSet = false;
+
+  /// Tell the phone this is navigation guidance, so music or a podcast gets quieter while a prompt is spoken and comes back
+  /// after (Android: navigation-guidance audio usage; iOS: playback category that ducks others). If the phone or plugin does
+  /// not support it, speech still works, just without lowering other audio.
+  Future<void> _setupDucking(FlutterTts t) async {
+    _duckingSet = true;
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await t.setAudioAttributesForNavigation();
+      } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await t.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, [
+          IosTextToSpeechAudioCategoryOptions.duckOthers,
+          IosTextToSpeechAudioCategoryOptions.interruptSpokenAudioAndMixWithOthers,
+        ]);
+      }
+    } catch (e, st) {
+      CrashLog.recordError('text to speech ducking', e, st); // speech still works without it
     }
   }
 

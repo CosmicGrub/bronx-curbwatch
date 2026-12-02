@@ -378,6 +378,13 @@ class SessionController extends ChangeNotifier {
       },
     );
     await bridge.drainPending();
+    // A parking session that survived an app restart or a reboot: re-arm its alarms, the ongoing notice, the paid-time watch
+    // and the car pane, which all live in memory or on the old process. Never blocks or fails startup.
+    if (session != null) {
+      unawaited(_exclusive(_afterSessionChange).catchError((Object e, StackTrace st) {
+        CrashLog.recordError('session restore re-arm', e, st);
+      }));
+    }
 
     await bluetooth.start();
     _btSub = bluetooth.events.listen(_onBluetooth);

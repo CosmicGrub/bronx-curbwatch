@@ -99,6 +99,18 @@ class RoadGraph {
   int get edgeCount => eFrom.length;
   int get segCount => _segName.length;
 
+  double? _maxMps;
+
+  /// Fastest speed any segment of this graph is driven at, m/s (posted or guessed). The search heuristic divides by this, so it
+  /// is exactly as optimistic as the data allows and never more.
+  double get maxMps => _maxMps ??= () {
+        var m = 1;
+        for (var i = 0; i < _segMph.length; i++) {
+          if (_segMph[i] > m) m = _segMph[i];
+        }
+        return m * 0.44704;
+      }();
+
   static const _noteNoTurnRestrictions = 'Routes are built from the city street centerline. Turn restrictions, lanes and signals are not in the data.';
   String get dataNote => _noteNoTurnRestrictions;
 

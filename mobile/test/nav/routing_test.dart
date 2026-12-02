@@ -37,6 +37,40 @@ void main() {
     expect(g.edgeCount, greaterThan(150000));
   });
 
+  test('heuristic is admissible: A* finds the same cost as plain Dijkstra on real trips, with traffic, weather and tolls-style extras', () {
+    // The old fixed 70 mph guess was only safe by luck. The heuristic now divides by the graph's own fastest speed, so a
+    // straight line can never overestimate. Proof by comparison: heuristicScale 0 is Dijkstra, which has no heuristic to be wrong.
+    final fastest = g.maxMps;
+    expect(fastest, greaterThan(10));
+    // ignore: avoid_print
+    print('graph fastest speed ${(fastest / 0.44704).round()} mph');
+    double tf(RoadSeg seg, int i, DateTime? when) => (seg.rwType == 2 ? 2.4 : 1.0) * (i % 7 == 0 ? 1.8 : 1.0);
+    double extra(int a, int b, DateTime? when) => b % 11 == 0 ? 90.0 : 0.0;
+    final when = DateTime(2026, 12, 2, 17, 30);
+    final pairs = <(double, double, double, double)>[
+      (40.8183, -73.9262, 40.7527, -73.9772), (40.8448, -73.8648, 40.6782, -73.9442), (40.7282, -73.7949, 40.8183, -73.9262),
+      (40.5795, -74.1502, 40.8448, -73.8648), (40.7580, -73.9855, 40.6501, -73.9496), (40.8700, -73.9100, 40.7061, -74.0087),
+    ];
+    for (final cond in [(null, null), (tf, extra)]) {
+      final a = Router(g, timeFactor: cond.$1, extraCost: cond.$2);
+      final d = Router(g, timeFactor: cond.$1, extraCost: cond.$2, heuristicScale: 0);
+      for (final p in pairs) {
+        final from = g.snap(p.$1, p.$2), to = g.snap(p.$3, p.$4);
+        if (from == null || to == null) continue;
+        final pa = a.route(from, to, when: when), pd = d.route(from, to, when: when);
+        expect(pa == null, pd == null);
+        if (pa != null) expect(pa.timeS, closeTo(pd!.timeS, 0.01), reason: 'A* must never be worse than Dijkstra for $p');
+      }
+    }
+  });
+
+  test('a timeFactor below the router floor is raised to it, so the heuristic cannot be undercut', () {
+    final cheat = Router(g, timeFactor: (seg, i, when) => 0.05);
+    final plain = Router(g);
+    final from = g.snap(40.8183, -73.9262)!, to = g.snap(40.7527, -73.9772)!;
+    expect(cheat.route(from, to)!.timeS, closeTo(plain.route(from, to)!.timeS, 0.01));
+  });
+
   test('routes cross borough lines: Bronx to Manhattan, Brooklyn, Queens, Staten Island', () {
     final from = geo.snapFor(geo.search('E 149 St & Grand Concourse').first)!;
     // points picked by coordinates so the test does not depend on name matching in other boroughs

@@ -1340,6 +1340,9 @@ class _AboutBlock extends StatelessWidget {
       Text('Data sources and credits', style: t.titleSmall),
       const Text(
           'Curb rules, meters, permits, closures and ticket data: NYC Open Data (data.cityofnewyork.us), published by the City of New York.\n'
+          'Driving and walking routes: NYC Planning LION street centerline and NYC DOT speed limits (NYC Open Data).\n'
+          'Transit stops, stations and toll information: Metropolitan Transportation Authority (data.ny.gov and mta.info).\n'
+          'Weather for route timing: National Weather Service (api.weather.gov), a US government service.\n'
           'Address search: NYC Planning Labs GeoSearch.\n'
           'Map tiles: OpenFreeMap, with data from OpenStreetMap contributors and OpenMapTiles. Map rendering: MapLibre.'),
       const SizedBox(height: 8),

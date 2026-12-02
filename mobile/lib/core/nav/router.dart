@@ -5,7 +5,8 @@ import 'nav_geo.dart';
 import 'road_graph.dart';
 
 /// Hook for time- and condition-aware costs (rush hour, school zones, weather, closures). Multiplies the drive time of an
-/// edge. Return 1.0 for "no change". Must be >= 0.2 so the search heuristic stays valid.
+/// edge. Return 1.0 for "no change". Must be >= the router's `minTimeFactor` (1.0 unless the router is built with a lower one): the
+/// router clamps to it, and the search heuristic is only valid because of that clamp. Nothing shipped speeds a road up.
 typedef EdgeTimeFactor = double Function(RoadSeg seg, int segIndex, DateTime? when);
 
 /// Return true to forbid a segment entirely (closure, truck restriction, user avoid-list).
@@ -56,7 +57,15 @@ const TurnCosts walkingTurnCosts = TurnCosts(straight: 0, slight: 0, right: 1, l
 const double walkingMps = 1.34;
 
 class Router {
-  Router(this.graph, {this.timeFactor, this.blocked, this.extraCost, this.turns = const TurnCosts(), this.fixedSpeedMps, this.allowUTurns = false});
+  Router(this.graph, {this.timeFactor, this.blocked, this.extraCost, this.turns = const TurnCosts(), this.fixedSpeedMps, this.allowUTurns = false, this.minTimeFactor = 1.0, this.heuristicScale = 1.0})
+      : assert(minTimeFactor > 0 && heuristicScale >= 0 && heuristicScale <= 1);
+
+  /// Lowest time multiplier a [timeFactor] may apply; values below it are raised to it. The heuristic uses it, which is what makes
+  /// it admissible: no edge can ever cost less than length / (fastest speed in the graph) * minTimeFactor.
+  final double minTimeFactor;
+
+  /// 1 = normal A*. 0 = plain Dijkstra (tests compare the two to prove the heuristic never changes the answer). Never above 1.
+  final double heuristicScale;
 
   final RoadGraph graph;
   final EdgeTimeFactor? timeFactor;
@@ -70,13 +79,14 @@ class Router {
   /// Walking may turn around anywhere; driving may not except at dead ends.
   final bool allowUTurns;
 
-  // 70 mph in m/s: fastest thing the straight-line heuristic may assume (the fixed speed when walking).
-  double get _maxMps => fixedSpeedMps ?? 31.3;
+  // Seconds per metre no edge can beat: the fastest speed in this graph (the fixed speed when walking), at the lowest time
+  // factor. Turn and toll costs only add to the edge time, so a straight line at this rate never overestimates.
+  double get _minSecPerM => heuristicScale * minTimeFactor / (fixedSpeedMps != null ? math.max(0.5, fixedSpeedMps!) : graph.maxMps);
 
   double _edgeTime(int e, DateTime? when) {
     final s = graph.eSeg[e];
     final seg = graph.segs[s];
-    final f = timeFactor == null ? 1.0 : math.max(0.2, timeFactor!(seg, s, when));
+    final f = timeFactor == null ? 1.0 : math.max(minTimeFactor, timeFactor!(seg, s, when));
     return graph.segs[s].lengthM / math.max(0.5, fixedSpeedMps ?? math.max(1.0, seg.mps)) * f;
   }
 
@@ -111,7 +121,7 @@ class Router {
       return _edgeTime(e, when) * (off * scale / math.max(1.0, len)).clamp(0.0, 1.0);
     }
 
-    double h(int e) => metersBetween(graph.nodeLat[graph.eTo[e]], graph.nodeLng[graph.eTo[e]], to.lat, to.lng) / _maxMps;
+    double h(int e) => metersBetween(graph.nodeLat[graph.eTo[e]], graph.nodeLng[graph.eTo[e]], to.lat, to.lng) * _minSecPerM;
 
     double bestTotal = double.infinity;
     int bestLast = -1; // edge we were on when we reached the destination segment
