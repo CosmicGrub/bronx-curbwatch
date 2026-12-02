@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Bronx CurbWatch</string>
     <string name="widget_description">Показывает, где вы припарковались, и обратный отсчёт до момента, когда нужно переставить машину.</string>
+    <string name="car_stop_title">Автомагнитола отключена</string>
+    <string name="car_stop_text">Откройте Bronx CurbWatch, чтобы сохранить место парковки. Местоположение считывается, только пока приложение открыто.</string>
+    <string name="car_stop_channel">Подсказки о парковке</string>
 </resources>

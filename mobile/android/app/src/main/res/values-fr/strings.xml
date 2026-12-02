@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Bronx CurbWatch</string>
     <string name="widget_description">Affiche où vous êtes garé et un compte à rebours en direct jusqu\'au moment où vous devez déplacer votre voiture.</string>
+    <string name="car_stop_title">Autoradio déconnecté</string>
+    <string name="car_stop_text">Ouvrez Bronx CurbWatch pour enregistrer où vous êtes garé. Votre position n\'est lue que lorsque l\'appli est ouverte.</string>
+    <string name="car_stop_channel">Invites de stationnement</string>
 </resources>

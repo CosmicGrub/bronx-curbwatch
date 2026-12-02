@@ -1,24 +1,27 @@
 package com.bronxcurbwatch
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationManager
 import android.os.Build
-import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Manifest-registered (ACL broadcasts are exempt from the implicit-broadcast ban) so the car-stereo
- * disconnect that marks "I just parked" is captured even when the app process is dead. The event,
- * with the best last-known location, is delivered live when Flutter is up and queued otherwise.
+ * disconnect that marks "I just parked" is captured even when the app process is dead. The event is delivered live
+ * when Flutter is up and queued otherwise.
+ *
+ * PRIVACY / CAPABILITY CHANGE (finding 14): this receiver NO LONGER READS LOCATION. ACCESS_BACKGROUND_LOCATION was removed
+ * from the manifest, and without it Android 10+ returns no fix to a background receiver anyway, so the old
+ * getLastKnownLocation call only worked for users who had hand-granted "Allow all the time". The event now holds the time
+ * and the device address only. The app reads one foreground fix when the user opens it, or taps the notification this
+ * receiver posts ([CarStopNotifier]). Lost capability: a disconnect no longer pins the exact spot while the phone is in a
+ * pocket; the spot is the position at the moment the user opens the app (if that is within a few minutes the app pins
+ * it, otherwise it asks "Park here?").
  */
 class BluetoothAclReceiver : BroadcastReceiver() {
 
@@ -35,15 +38,12 @@ class BluetoothAclReceiver : BroadcastReceiver() {
         val address = device?.address ?: return
         if (address != target(context)) return
 
-        val loc = if (connected) null else lastKnown(context)
         val event = HashMap<String, Any?>().apply {
             put("type", if (connected) "connected" else "disconnected")
             put("address", address)
             put("timestampMs", System.currentTimeMillis())
-            put("lat", loc?.latitude)
-            put("lng", loc?.longitude)
-            put("accuracyM", loc?.takeIf { it.hasAccuracy() }?.accuracy?.toDouble())
         }
+        if (!connected) CarStopNotifier.show(context) // ask the user to open the app: the position is read there, in the foreground
         val ch = bridge
         if (ch != null) {
             ch.invokeMethod("onBluetoothEvent", event, object : MethodChannel.Result {
@@ -54,20 +54,8 @@ class BluetoothAclReceiver : BroadcastReceiver() {
         } else enqueue(context, event)
     }
 
-    @SuppressLint("MissingPermission")
-    private fun lastKnown(ctx: Context): Location? {
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
-        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .filter { System.currentTimeMillis() - it.time < MAX_FIX_AGE_MS } // an older fix can be far from the car
-            // getAccuracy() is 0.0 when the provider reports none: that must not win as "most accurate".
-            .minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
-    }
-
     companion object {
         private const val PREFS = "curbwatch_bt"
-        private const val MAX_FIX_AGE_MS = 90_000L
         private const val MAX_QUEUED_EVENT_AGE_MS = 30 * 60_000L
         @Volatile var bridge: MethodChannel? = null
 
@@ -80,7 +68,7 @@ class BluetoothAclReceiver : BroadcastReceiver() {
         }
 
         /**
-         * "Delete all my data": forget the chosen car stereo and any queued events (they carry locations).
+         * "Delete all my data": forget the chosen car stereo and any queued events (they hold only times and the device address).
          * True only when the write reached disk (commit) and nothing is left.
          */
         @Synchronized

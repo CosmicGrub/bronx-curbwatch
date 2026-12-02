@@ -18,8 +18,8 @@ Effective date: [date of first Play release]. Contact: [your support email]. Ope
 ## What stays on your phone
 Vehicle profile and plate, parking sessions and locations, the vault (ticket photos, paper-sign photos, receipts, "Photo of my spot" pictures, and a "parking record" of what the app read about each spot you parked at), alarms,
 settings, a diagnostic log (technical errors only; plates and coordinates are removed before they are written), and the
-language and "What's new" state. Photos taken with the in-app camera also keep where they were taken (a position, and the street when the GPS is accurate), unless you turn off Settings > Privacy > Remember where photos were taken; that place stays with the photo, is included in your export and is erased with it. Photos are encrypted on the phone when secure storage is available; the Privacy screen
-tells you which applies. **Settings > Privacy** lets you export a copy or delete everything at any time.
+language and "What's new" state. Photos taken with the in-app camera also keep where they were taken (a position, and the street when the GPS is accurate), unless you turn off Settings > Privacy > Remember where photos were taken; that place stays with the photo, is included in your export and is erased with it. Photos are always encrypted on the phone. If secure storage is unavailable the app refuses to save the photo and tells you, rather than keeping an unencrypted copy; the Privacy screen
+shows which applies. **Settings > Privacy** lets you export a copy or delete everything at any time.
 
 ## What the app sends, to whom, and why
 | To | What | When |
@@ -34,8 +34,8 @@ The app does not send your photos, tickets or any free text you write to a CurbW
 server make none of the CurbWatch-server requests above.** With the share switch off (the default), the server sees only update checks and any wrong-verdict report you choose to send.
 
 ## Permissions, and what each is for
-Location (find and judge the curb you are on; background location only for the opt-in "Park here?" and return-to-car
-features); activity recognition (opt-in detection that you stopped driving); Bluetooth (opt-in car-stereo disconnect as a
+Location (find and judge the curb you are on; read only while the app is open on your screen, never in the background, see
+"Background location removed" below); activity recognition (opt-in detection that you stopped driving); Bluetooth (opt-in car-stereo disconnect as a
 parking cue); Wi-Fi state, change Wi-Fi state and nearby Wi-Fi devices (opt-in parking cue when your car's Wi-Fi
 disappears); camera (photograph a ticket or sign, kept in your vault); notifications and exact alarms (move-your-car and
 meter reminders); vibrate (alert feel); wake lock (so a reminder or background check can finish); boot-completed (re-arm
@@ -63,3 +63,10 @@ We will update this page and the date above when practice changes, and explain m
 
 ## Transit information (0.11.0)
 The app includes a bundled copy of public transit data (station, line, bus stop, bus lane and bus-camera route information from MTA and NYC open data). It is read on your phone only. Looking at transit information sends nothing anywhere and uses no live feeds. It may be incomplete or out of date, and it is not an official MTA product.
+
+## Background location removed (0.11.x)
+The app no longer asks for, declares or uses location while it is closed or on another screen (the Android permission "Allow all the time" was removed). What changed for the opt-in parking cues:
+- **Car-stereo Bluetooth disconnect** and **"stopped driving" detection**: while the app is closed the phone records only that the event happened and when (a time, plus the Bluetooth device you chose; nothing about where). A notification, "Car stereo disconnected", asks you to open the app. Your position is read once, while the app is open, after you open it or tap that notification.
+- If you open the app within about 3 minutes of the disconnect, the app saves your spot straight away from that reading. If it is later (up to 30 minutes), it only asks "Park here?" and saves nothing until you tap. After 30 minutes the event is discarded.
+- **Capability lost, honestly:** the exact place where the stereo disconnected is no longer captured automatically. If you walk away before opening the app, the app will offer the spot where you are then, which may not be your car, so check the street shown. Ending a session automatically when the car reconnects, and the motion "Park here?" prompt, now only work when the app is on screen at that moment; otherwise they wait until you open it.
+- Nothing is sent anywhere for this; the recorded time is erased by "Delete all my data". On iOS the app never requests "Always" location (the usage text for it exists only because the location library requires the entry).

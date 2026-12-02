@@ -7,8 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -27,9 +25,14 @@ import org.json.JSONObject
 /**
  * Receives Google Play services Activity Recognition transitions (enter/exit of IN_VEHICLE, WALKING,
  * STILL, RUNNING, ON_BICYCLE) for the opt-in "detect parking from motion" feature. The registration is a
- * PendingIntent, so events arrive even when the app process was dead. Each event is stamped with the
- * best last-known location (no GPS tracking is started) and is delivered live when Flutter is up or
- * queued otherwise, mirroring [BluetoothAclReceiver]. Nothing leaves the device.
+ * PendingIntent, so events arrive even when the app process was dead. Each event is delivered live when Flutter is up
+ * or queued otherwise, mirroring [BluetoothAclReceiver]. Nothing leaves the device.
+ *
+ * PRIVACY / CAPABILITY CHANGE (finding 14): events carry the activity, the transition and the time only. This receiver
+ * NO LONGER READS LOCATION (ACCESS_BACKGROUND_LOCATION was removed). When the app is next on screen the parking detector
+ * reads one foreground fix and shows its usual "Park here?" prompt, which needs a tap. Lost capability: the position
+ * stamped at the instant driving ended; if the user walks before opening the app the prompt is for where they are
+ * then, and it is dropped after 30 minutes.
  */
 class ActivityTransitionReceiver : BroadcastReceiver() {
 
@@ -37,17 +40,12 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!ActivityTransitionResult.hasResult(intent)) return
         val res = ActivityTransitionResult.extractResult(intent) ?: return
-        val loc = lastKnown(context)
         for (e in res.transitionEvents) {
             val name = activityName(e.activityType) ?: continue
             val event = HashMap<String, Any?>().apply {
                 put("activity", name)
                 put("transition", if (e.transitionType == ActivityTransition.ACTIVITY_TRANSITION_ENTER) "enter" else "exit")
                 put("timestampMs", eventTimeMs(e))
-                put("lat", loc?.latitude)
-                put("lng", loc?.longitude)
-                put("accuracyM", loc?.takeIf { it.hasAccuracy() }?.accuracy?.toDouble())
-                put("fixAgeMs", loc?.let { (System.currentTimeMillis() - it.time).coerceAtLeast(0) })
             }
             val ch = bridge
             if (ch != null) {
@@ -74,21 +72,9 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
         else -> null
     }
 
-    @SuppressLint("MissingPermission")
-    private fun lastKnown(ctx: Context): Location? {
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
-        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .filter { System.currentTimeMillis() - it.time < MAX_FIX_AGE_MS } // an older fix can be far from the car
-            // getAccuracy() is 0.0 when the provider reports none: that must not win as "most accurate".
-            .minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
-    }
-
     companion object {
         private const val PREFS = "curbwatch_motion"
         private const val ACTION = "com.bronxcurbwatch.ACTIVITY_TRANSITION"
-        private const val MAX_FIX_AGE_MS = 90_000L
         private const val MAX_QUEUED_EVENT_AGE_MS = 30 * 60_000L
         @Volatile var bridge: MethodChannel? = null
 
@@ -137,14 +123,14 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
         fun unregister(ctx: Context) {
             setEnabled(ctx, false)
-            // Privacy: queued events carry locations; turning the feature off must not leave them behind.
+            // Privacy: turning the feature off must not leave queued events (activity and time) behind.
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("queue").apply()
             runCatching { ActivityRecognition.getClient(ctx).removeActivityTransitionUpdates(pendingIntent(ctx)) }
         }
 
         /**
          * "Delete all my data": stop the transition updates and erase everything this receiver stored (the enabled flag and
-         * the queued events, which carry locations). True only when the write reached disk (commit) and nothing is left.
+         * the queued events). True only when the write reached disk (commit) and nothing is left.
          */
         @SuppressLint("MissingPermission")
         @Synchronized
@@ -174,7 +160,7 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
             return (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 o.keys().asSequence().associateWith { k -> if (o.isNull(k)) null else o.get(k) }
-            }.filter { ((it["timestampMs"] as? Number)?.toLong() ?: 0L) >= cutoff } // stale events are useless and hold old locations
+            }.filter { ((it["timestampMs"] as? Number)?.toLong() ?: 0L) >= cutoff } // stale events are useless
         }
     }
 }

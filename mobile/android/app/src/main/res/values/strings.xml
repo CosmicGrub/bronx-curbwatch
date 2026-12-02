@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Bronx CurbWatch</string>
     <string name="widget_description">Shows where you parked and a live countdown to when you must move your car.</string>
+    <string name="car_stop_title">Car stereo disconnected</string>
+    <string name="car_stop_text">Open Bronx CurbWatch to save where you parked. Your position is read only while the app is open.</string>
+    <string name="car_stop_channel">Parking prompts</string>
 </resources>

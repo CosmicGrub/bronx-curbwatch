@@ -62,6 +62,7 @@ class MainActivity : FlutterActivity() {
                             runCatching { BluetoothAclReceiver.wipe(this) }.getOrDefault(false),
                             runCatching { ActivityTransitionReceiver.wipe(this) }.getOrDefault(false), // also stops updates, clears queued events
                         )
+                        runCatching { CarStopNotifier.cancel(this) }
                         result.success(results.all { it })
                     }
                     else -> result.notImplemented()

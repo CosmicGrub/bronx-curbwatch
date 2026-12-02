@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../models/curb_models.dart';
 import '../storage/local_curb_db.dart';
+import 'foreground_gate.dart';
 import 'geo_utils.dart';
 import '../diagnostics/crash_log.dart';
 
@@ -86,6 +87,8 @@ abstract class GpsSource {
 class GeolocatorGps implements GpsSource {
   @override
   Future<({double lat, double lng, double accuracyM})?> currentFix() async {
+    // No background location permission is held: never read (or prompt) while the app is not on screen.
+    if (!ForegroundGate.isForeground) return null;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
       var perm = await Geolocator.checkPermission();

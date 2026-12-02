@@ -3,6 +3,7 @@
 
 import 'package:bronx_curbwatch/core/location/activity_recognition_service.dart';
 import 'package:bronx_curbwatch/core/location/bluetooth_auto_pin_service.dart';
+import 'package:bronx_curbwatch/core/location/foreground_gate.dart';
 import 'package:bronx_curbwatch/core/location/parking_detector.dart';
 import 'package:bronx_curbwatch/core/location/positioning_fusion_engine.dart';
 import 'package:bronx_curbwatch/core/automotive/automotive_bridge.dart';
@@ -16,6 +17,8 @@ import 'package:bronx_curbwatch/core/notifications/alarm_scheduler.dart';
 import 'package:bronx_curbwatch/core/session/automation_service.dart';
 import 'package:bronx_curbwatch/core/session/session_controller.dart';
 import 'package:bronx_curbwatch/core/sync/plate_watch.dart';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,6 +263,106 @@ void main() {
       expect(c.session!.id, isNot(first.id), reason: 'a fresh disconnect 1 km away is a new parking');
     });
   });
+
+  group('No background location (finding 14): cues carry a time, never a position', () {
+    BtEvent bare({Duration ago = Duration.zero}) =>
+        BtEvent(type: BtEventType.disconnected, address: 'AA', at: DateTime.now().toUtc().subtract(ago));
+    late _SlowAlarms alarms;
+    late SessionController c;
+    late _FixedGps gps;
+    late List<(double, double, double, DateTime)> prompts;
+    late bool foreground;
+
+    setUp(() {
+      alarms = _SlowAlarms();
+      c = _controller(alarms);
+      gps = _FixedGps((lat: 40.85, lng: -73.88, accuracyM: 8));
+      (c.fusion as _Fusion2)
+        ..gpsSource = gps
+        ..next = _fix(40.85);
+      prompts = [];
+      c.stalePromptForTest = (la, ln, a, at) async => prompts.add((la, ln, a, at));
+      foreground = false;
+      ForegroundGate.override = () => foreground;
+    });
+    tearDown(() => ForegroundGate.override = null);
+
+    test('manifest no longer declares ACCESS_BACKGROUND_LOCATION and the receivers never touch LocationManager', () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      expect(manifest, isNot(contains('ACCESS_BACKGROUND_LOCATION')));
+      for (final f in ['BluetoothAclReceiver.kt', 'ActivityTransitionReceiver.kt']) {
+        final src = File('android/app/src/main/kotlin/com/bronxcurbwatch/$f').readAsStringSync();
+        final code = src.split('\n').where((l) => !l.trimLeft().startsWith('*') && !l.trimLeft().startsWith('/*') && !l.trimLeft().startsWith('//')).join('\n');
+        expect(code, isNot(contains('LocationManager')), reason: f);
+        expect(code, isNot(contains('getLastKnownLocation')), reason: f);
+        expect(code, isNot(contains('"lat"')), reason: f);
+      }
+    });
+
+    test('a disconnect while the app is in the background stores only the time and reads no GPS', () async {
+      await c.onBluetoothForTest(bare());
+      expect(gps.reads, 0, reason: 'no position read in the background');
+      expect(c.session, isNull, reason: 'nothing is pinned without a position');
+      final raw = (c.db as _SessionDb).settings[SessionController.pendingCarStopKey]!;
+      expect(int.tryParse(raw), isNotNull, reason: 'the cue is an epoch-ms instant and nothing else: $raw');
+    });
+
+    test('opening the app within 3 minutes pins the spot from ONE foreground fix', () async {
+      await c.onBluetoothForTest(bare(ago: const Duration(minutes: 1)));
+      expect(c.session, isNull);
+      foreground = true;
+      await c.onAppResumed();
+      expect(gps.reads, 1);
+      expect(c.session, isNotNull);
+      expect(c.session!.source, SessionSource.bluetooth);
+      expect(prompts, isEmpty);
+      expect((c.db as _SessionDb).settings[SessionController.pendingCarStopKey], '', reason: 'the cue is consumed');
+      await c.onAppResumed();
+      expect(gps.reads, 1, reason: 'a consumed cue is never resolved twice');
+    });
+
+    test('a 10 minute old cue only asks (prompt), it never pins by itself', () async {
+      await c.onBluetoothForTest(bare(ago: const Duration(minutes: 10)));
+      foreground = true;
+      await c.onAppResumed();
+      expect(c.session, isNull);
+      expect(prompts, hasLength(1));
+      expect(prompts.single.$1, 40.85);
+    });
+
+    test('a cue older than 30 minutes is discarded without reading GPS', () async {
+      await (c.db as _SessionDb).setSetting(SessionController.pendingCarStopKey, '${DateTime.now().toUtc().subtract(const Duration(minutes: 45)).millisecondsSinceEpoch}');
+      foreground = true;
+      await c.onAppResumed();
+      expect(gps.reads, 0);
+      expect(c.session, isNull);
+      expect(prompts, isEmpty);
+    });
+
+    test('no fix while in the foreground keeps the cue for the next resume', () async {
+      gps.fix = null;
+      await c.onBluetoothForTest(bare());
+      foreground = true;
+      await c.onAppResumed();
+      expect(c.session, isNull);
+      expect((c.db as _SessionDb).settings[SessionController.pendingCarStopKey], isNot(''));
+      gps.fix = (lat: 40.85, lng: -73.88, accuracyM: 8);
+      await c.onAppResumed();
+      expect(c.session, isNotNull);
+    });
+
+    test('GeolocatorGps refuses to read while the app is not in the foreground', () async {
+      expect(await GeolocatorGps().currentFix(), isNull);
+    });
+
+    test('native event maps without coordinates parse (the shape the receivers now send)', () {
+      final bt = BtEvent.fromMap({'type': 'disconnected', 'address': 'AA', 'timestampMs': 1700000000000})!;
+      expect(bt.lat, isNull);
+      expect(bt.lng, isNull);
+      final act = ActivityTransition.fromMap({'activity': 'in_vehicle', 'transition': 'exit', 'timestampMs': 1700000000000})!;
+      expect(act.lat, isNull);
+    });
+  });
 }
 
 class _SlowAlarms implements AlarmScheduler {
@@ -305,12 +408,24 @@ class _SessionDb extends CountingDb {
   Future<double?> nearestHydrantFt(double lat, double lng, {double radiusM = 40}) async => null;
 }
 
+class _FixedGps implements GpsSource {
+  _FixedGps(this.fix);
+  ({double lat, double lng, double accuracyM})? fix;
+  int reads = 0;
+  @override
+  Future<({double lat, double lng, double accuracyM})?> currentFix() async {
+    reads++;
+    return fix;
+  }
+}
+
 class _Fusion2 implements PositioningFusionEngine {
   FusedFix? next;
+  GpsSource gpsSource = NoGps();
   @override
   Future<FusedFix?> resolve({double? lat, double? lng, double? accuracyM}) async => next;
   @override
-  GpsSource get gps => NoGps();
+  GpsSource get gps => gpsSource;
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('fusion.${invocation.memberName}');
 }

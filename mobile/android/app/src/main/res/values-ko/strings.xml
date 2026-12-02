@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Bronx CurbWatch</string>
     <string name="widget_description">주차한 위치와 차를 옮겨야 하는 시간까지 남은 시간을 실시간으로 보여 줍니다.</string>
+    <string name="car_stop_title">차량 블루투스 연결 해제됨</string>
+    <string name="car_stop_text">Bronx CurbWatch를 열어 주차한 위치를 저장하세요. 위치는 앱이 열려 있는 동안에만 읽습니다.</string>
+    <string name="car_stop_channel">주차 알림</string>
 </resources>

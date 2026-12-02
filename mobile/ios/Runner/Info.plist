@@ -21,8 +21,11 @@
 
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Shows the curb rules where you are parked and snaps you to the correct side of the street.</string>
+    <!-- Kept ONLY because geolocator's iOS binary references the Always-authorization API and App Store validation then
+         requires this key to exist. The app never requests Always access (no Permission.locationAlways, no
+         requestAlwaysAuthorization call) and declares no UIBackgroundModes entry, so iOS never shows this text as a prompt. -->
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>Warns you if you drift out of a paid meter zone and detects when you leave your spot.</string>
+    <string>CurbWatch uses your location only while the app is open. It does not ask for access in the background.</string>
     <key>NSCameraUsageDescription</key>
     <string>Scans meter receipts and parking tickets on this device. Images are never uploaded.</string>
     <key>NSPhotoLibraryUsageDescription</key>

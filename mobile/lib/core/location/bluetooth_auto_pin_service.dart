@@ -37,9 +37,11 @@ class BtEvent {
 }
 
 /// Car-stereo auto-pin. The native `BluetoothAclReceiver` captures ACL connect/disconnect for the chosen
-/// device even when the app is not running and queues the event with the last-known location; this class
-/// subscribes to live events and drains anything queued while Dart was away.
-///   disconnect  => "I just parked here": auto-pin (with the captured location)
+/// device even when the app is not running and queues the event (time and device only: it holds no background
+/// location permission and reads no position); this class subscribes to live events and drains anything queued
+/// while Dart was away.
+///   disconnect  => "I just parked": the position is read in the FOREGROUND (SessionController.resolvePendingCarStop),
+///                  pinned at once when fresh (3 min), otherwise offered as "Park here?"
 ///   reconnect   => departure pulse: end the session / notify the community counter
 class BluetoothAutoPinService {
   BluetoothAutoPinService({MethodChannel? channel}) : _c = channel ?? const MethodChannel('com.bronxcurbwatch/bluetooth');

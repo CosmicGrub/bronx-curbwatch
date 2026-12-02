@@ -373,6 +373,10 @@ class AutomationService extends ChangeNotifier {
     _timer = Timer(wait, () => unawaited(_pump()));
   }
 
+  /// "Park here?" for a position read in the foreground (a cue that was recorded earlier without one). Never starts a session.
+  Future<void> promptParkHereAt({required double lat, required double lng, required double accuracyM, required DateTime at}) =>
+      _postParkPrompt(PossibleParking(signal: ParkingSignal.motion, at: at, lat: lat, lng: lng, accuracyM: accuracyM, fixAgeMs: 0));
+
   /// Evaluate the spot with the same engine path the map uses, then ask. Never starts a session itself.
   Future<void> _postParkPrompt(PossibleParking p) async {
     var lat = p.lat, lng = p.lng, acc = p.accuracyM;
@@ -384,7 +388,10 @@ class AutomationService extends ChangeNotifier {
         lng = f.lng;
         acc = f.accuracyM;
       } else if (lat == null || lng == null) {
-        return; // cannot say where: stay quiet rather than guess
+        // No position and no foreground fix (the app is not on screen and holds no background location): remember only
+        // WHEN driving ended. The position is read when the user next opens the app, then this same prompt is shown.
+        await c.deferCarStop(p.at);
+        return;
       }
     }
     final fix = await c.fusion.resolve(lat: lat, lng: lng, accuracyM: acc);

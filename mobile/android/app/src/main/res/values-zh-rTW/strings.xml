@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Bronx CurbWatch</string>
     <string name="widget_description">顯示您的停車位置，並即時倒數到您必須移車的時間。</string>
+    <string name="car_stop_title">車載藍牙已中斷</string>
+    <string name="car_stop_text">開啟 Bronx CurbWatch 以儲存停車位置。僅在應用程式開啟時讀取您的位置。</string>
+    <string name="car_stop_channel">停車提示</string>
 </resources>

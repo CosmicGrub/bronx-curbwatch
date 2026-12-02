@@ -11,6 +11,7 @@ import '../diagnostics/crash_log.dart';
 import '../l10n/curb_l10n.dart';
 import '../engine/rule_evaluator.dart';
 import '../location/bluetooth_auto_pin_service.dart';
+import '../location/foreground_gate.dart';
 import '../location/geo_utils.dart';
 import '../location/meter_drift_guard.dart';
 import '../location/pinpoint_engine.dart';
@@ -956,6 +957,93 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  // ----------------------------------------------------------------------------------------------
+  // Parking cues recorded while the app was not on screen (no background location)
+  // ----------------------------------------------------------------------------------------------
+
+  /// Settings key holding ONLY the instant (epoch ms) of the last "car disconnected / activity ended" cue that has no
+  /// position yet. No coordinates are ever stored for it; it is erased with "Delete all my data" like every setting.
+  static const pendingCarStopKey = 'pending_car_stop_v1';
+
+  /// A cue this fresh is pinned straight away from the foreground fix (the user is almost certainly still at the car).
+  /// An older one only produces the "Park here?" prompt, which needs a tap, because the phone may have walked away.
+  static const pinDirectlyWithin = Duration(minutes: 3);
+  static const pendingCueMaxAge = Duration(minutes: 30);
+
+  bool _resolvingCue = false;
+
+  /// Test seam for the "Park here?" prompt shown for an older cue (production: [AutomationService.promptParkHereAt]).
+  @visibleForTesting
+  Future<void> Function(double lat, double lng, double accuracyM, DateTime at)? stalePromptForTest;
+
+  /// Remember that driving ended at [at] without a position. Keeps the newest cue only.
+  Future<void> deferCarStop(DateTime at) async {
+    final prev = await pendingCarStopAt();
+    if (prev != null && !at.toUtc().isAfter(prev)) return;
+    await db.setSetting(pendingCarStopKey, '${at.toUtc().millisecondsSinceEpoch}');
+  }
+
+  Future<DateTime?> pendingCarStopAt() async {
+    final raw = await db.getSetting(pendingCarStopKey);
+    final ms = int.tryParse(raw ?? '');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  /// Called when the app returns to the foreground (and after start-up). Resolves a pending cue with a FOREGROUND fix.
+  Future<void> onAppResumed() => resolvePendingCarStop();
+
+  /// If a cue is pending and the app is on screen: read one fix, resolve the curb and park (fresh cue) or ask (older cue).
+  /// Nothing happens in the background, and a missing fix keeps the cue until it ages out.
+  Future<void> resolvePendingCarStop() async {
+    if (_resolvingCue || _disposed) return;
+    final at = await pendingCarStopAt();
+    if (at == null) return;
+    final age = DateTime.now().toUtc().difference(at);
+    if (age > pendingCueMaxAge) {
+      await db.setSetting(pendingCarStopKey, '');
+      return;
+    }
+    if (!ForegroundGate.isForeground) return;
+    _resolvingCue = true;
+    try {
+      final gps = await fusion.gps.currentFix();
+      if (gps == null) return; // no fix yet: keep the cue, try again at the next resume
+      await db.setSetting(pendingCarStopKey, ''); // consumed: never prompt twice for one cue
+      if (age <= pinDirectlyWithin) {
+        final fix = await fusion.resolve(lat: gps.lat, lng: gps.lng, accuracyM: gps.accuracyM);
+        if (fix?.segment == null) return;
+        await _autoPark(fix!);
+      } else {
+        final hook = stalePromptForTest;
+        if (hook != null) {
+          await hook(gps.lat, gps.lng, gps.accuracyM, at);
+        } else {
+          await automation.promptParkHereAt(lat: gps.lat, lng: gps.lng, accuracyM: gps.accuracyM, at: at);
+        }
+      }
+    } finally {
+      _resolvingCue = false;
+    }
+  }
+
+  /// Pin the resolved fix as a Bluetooth parking and say so (shared by live, replayed and foreground-resolved cues).
+  Future<void> _autoPark(FusedFix fix) async {
+    lastFix = fix;
+    final cur = session;
+    // The stereo dropping while the car sits at the pinned spot (engine off, phone leaves) is the same parking:
+    // re-parking would reset the 7-day timer and discard an armed meter receipt.
+    if (cur != null &&
+        cur.endedAt == null &&
+        haversineM(fix.lat, fix.lng, cur.lat, cur.lng) <= 25) return;
+    await parkHere(fix.segment!.segmentId,
+        lat: fix.lat, lng: fix.lng, source: SessionSource.bluetooth);
+    await alarms.showNow(
+      'Parked: ${fix.segment!.displayName}',
+      '${fix.segment!.sideName} curb. ${sessionVerdict?.headline ?? ''}${fix.ambiguous ? '  Wrong side? Open the app and tap Flip.' : ''}',
+      urgent: false,
+    );
+  }
+
   /// Test seam for the (private) Bluetooth handler.
   @visibleForTesting
   Future<void> onBluetoothForTest(BtEvent e) => _onBluetooth(e);
@@ -966,23 +1054,18 @@ class SessionController extends ChangeNotifier {
       // Queued while the app was not running and replayed much later: the car is long gone from that spot.
       if (DateTime.now().toUtc().difference(e.at.toUtc()) >
           const Duration(minutes: 30)) return;
+      if (e.lat == null || e.lng == null) {
+        // Background location was removed: the receiver records only WHEN the stereo dropped, never where. The position
+        // is read now if the app is on screen, otherwise when the user next opens it or taps the notification.
+        await deferCarStop(e.at);
+        await resolvePendingCarStop();
+        return;
+      }
+      // An event with a position (queued by an older build before the update): same handling as before.
       final fix =
           await fusion.resolve(lat: e.lat, lng: e.lng, accuracyM: e.accuracyM);
       if (fix?.segment == null) return;
-      lastFix = fix;
-      final cur = session;
-      // The stereo dropping while the car sits at the pinned spot (engine off, phone leaves) is the same parking:
-      // re-parking would reset the 7-day timer and discard an armed meter receipt.
-      if (cur != null &&
-          cur.endedAt == null &&
-          haversineM(fix!.lat, fix.lng, cur.lat, cur.lng) <= 25) return;
-      await parkHere(fix!.segment!.segmentId,
-          lat: fix.lat, lng: fix.lng, source: SessionSource.bluetooth);
-      await alarms.showNow(
-        'Parked: ${fix.segment!.displayName}',
-        '${fix.segment!.sideName} curb. ${sessionVerdict?.headline ?? ''}${fix.ambiguous ? '  Wrong side? Open the app and tap Flip.' : ''}',
-        urgent: false,
-      );
+      await _autoPark(fix!);
     } else if (session != null) {
       // Reconnect = driver is back. Confirm the car actually moved before releasing the spot.
       final s = session!;
