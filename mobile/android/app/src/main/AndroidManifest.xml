@@ -36,7 +36,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Android Auto: Parking category apps render PlaceListMapTemplate -->
+    <!-- Android Auto: POI (and legacy PARKING/CHARGING) category apps may use PlaceListMapTemplate -->
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
 
     <application
@@ -73,13 +73,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Android Auto Parking-category car app -->
+        <!-- Android Auto POI-category car app (PARKING is deprecated since Car App Library 1.3; POI is the documented replacement) -->
         <service
             android:name=".auto.CurbWatchCarAppService"
             android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.PARKING" />
+                <category android:name="androidx.car.app.category.POI" />
             </intent-filter>
         </service>
 

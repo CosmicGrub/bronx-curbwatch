@@ -10,8 +10,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 
 /**
- * Android Auto entry point. Declared in the manifest under the PARKING category, so the host shows
- * it in the parking section of the launcher and allows [androidx.car.app.model.PlaceListMapTemplate].
+ * Android Auto entry point. Declared in the manifest under the POI category (PARKING is deprecated since Car App Library 1.3), so the host shows
+ * it in the launcher and allows [androidx.car.app.model.PlaceListMapTemplate].
  */
 class CurbWatchCarAppService : CarAppService() {
 
