@@ -35,7 +35,7 @@ class CommunityReportsService {
 
   /// Secure-store entry holding `<installId>|<token>`. The id prefix means a token is only ever used with the id it was
   /// issued for: after a wipe (new id) the old token is ignored even if deleting it had failed.
-  static const secretName = 'curbwatch.install_token.v1';
+  static const storageEntry = 'curbwatch.install_token.v1';
 
   /// Settings row with the offline queue (JSON list). Removed with the rest of the settings by the wipe.
   static const queueKey = 'report_queue_v1';
@@ -65,7 +65,7 @@ class CommunityReportsService {
 
   Future<String?> _storedToken(String id) async {
     try {
-      final raw = await _secrets.read(secretName);
+      final raw = await _secrets.read(storageEntry);
       if (raw == null) return null;
       final i = raw.indexOf('|');
       if (i <= 0 || raw.substring(0, i) != id) return null;
@@ -82,7 +82,7 @@ class CommunityReportsService {
     final t = await api.registerInstall(id);
     if (t == null) return null;
     try {
-      await _secrets.write(secretName, '$id|$t');
+      await _secrets.write(storageEntry, '$id|$t');
     } catch (e, st) {
       CrashLog.recordError('install token write', e, st); // still usable for this run; registered again next launch
     }
@@ -90,7 +90,7 @@ class CommunityReportsService {
   }
 
   /// Erases the stored token ("Delete all my data"). Throws when the secure store cannot delete it, so the wipe reports it.
-  Future<void> clearInstallToken() => _secrets.delete(secretName);
+  Future<void> clearInstallToken() => _secrets.delete(storageEntry);
 
   // ---- sending -------------------------------------------------------------------------------------------------------
 

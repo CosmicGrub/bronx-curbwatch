@@ -169,7 +169,7 @@ void main() {
       expect(api.registerCalls, 1);
       expect(api.posts.map((p) => p.token), ['tok-1', 'tok-1']);
       final id = await s.installId();
-      expect(secrets.m[CommunityReportsService.secretName], '$id|tok-1');
+      expect(secrets.m[CommunityReportsService.storageEntry], '$id|tok-1');
       expect(db.settings.values.any((v) => v.contains('tok-1')), isFalse, reason: 'the token must not be in SQLite');
     });
 
@@ -179,7 +179,7 @@ void main() {
       expect(await s.report('S1', 'sign_missing'), 'accepted');
       expect(api.registerCalls, 2, reason: 'first registration plus one re-registration');
       expect(api.posts.map((p) => p.token), ['tok-1', 'tok-2']);
-      expect(secrets.m[CommunityReportsService.secretName], endsWith('|tok-2'));
+      expect(secrets.m[CommunityReportsService.storageEntry], endsWith('|tok-2'));
     });
 
     test('a second 401 gives up: no loop, no queueing of a request the server will keep refusing', () async {
@@ -267,7 +267,7 @@ void main() {
 
     test('a token issued for another install id is never used (after a wipe the id changes)', () async {
       final api = _ScriptApi();
-      secrets.m[CommunityReportsService.secretName] = 'some-old-id|stale-token';
+      secrets.m[CommunityReportsService.storageEntry] = 'some-old-id|stale-token';
       final s = svc(api);
       expect(await s.report('S1', 'a'), 'accepted');
       expect(api.registerCalls, 1);
