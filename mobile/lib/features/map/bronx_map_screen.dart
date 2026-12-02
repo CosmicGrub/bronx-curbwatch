@@ -21,6 +21,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/util/coalescing_runner.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/privacy/secure_image.dart';
+import '../../core/privacy/photo_vault.dart' show PhotoStoreException;
 import '../../core/vault/spot_photo.dart';
 import '../../core/location/walk_back.dart';
 import '../../core/location/find_car.dart';
@@ -238,8 +239,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
           : 'Spot photo saved (location tagging is off in Settings > Privacy).');
     } catch (e, st) {
       CrashLog.recordError('spot photo', e, st);
-      _snack(
-          'Could not save the photo. Details are in Settings > Diagnostics.');
+      _snack(e is PhotoStoreException
+          ? e.userMessage
+          : 'Could not save the photo. Details are in Settings > Diagnostics.');
     }
   }
 

@@ -10,6 +10,23 @@ import 'package:path_provider/path_provider.dart';
 import '../diagnostics/crash_log.dart';
 import '../storage/device_profile_repository.dart' show KeystoreSecretStore, SecretStore;
 
+/// Thrown by [PhotoVault.store] when a photo could not be kept encrypted. Nothing was stored in plain form.
+class PhotoStoreException implements Exception {
+  const PhotoStoreException(this.reason, {required this.keystoreUnavailable});
+  final String reason;
+
+  /// True when the cause is the key store (as opposed to a disk or source-file error).
+  final bool keystoreUnavailable;
+
+  /// Plain-language text for a snackbar.
+  String get userMessage => keystoreUnavailable
+      ? 'Not saved: secure storage is unavailable on this phone, and CurbWatch never keeps a photo unencrypted. Try again after unlocking the phone or restarting it.'
+      : 'Not saved: the photo could not be written securely. Check free storage and try again.';
+
+  @override
+  String toString() => 'PhotoStoreException($reason)';
+}
+
 /// Where the photo key lives. The default implementation uses the same Android Keystore / iOS Keychain wrapper as the
 /// vehicle-profile lock ([KeystoreSecretStore]). Returning null from [key] means "secure storage is not usable".
 abstract class PhotoKeyProvider {
@@ -86,8 +103,11 @@ class SecretStoreKeyProvider implements PhotoKeyProvider {
 /// picker's cache copy before it is encrypted, and shared exports (dispute PDF, "Export my data") are deliberately
 /// plain. The SQLite vault/settings text (plates, OCR text) is not encrypted by this class.
 ///
-/// Failure policy: if secure storage is unavailable the photo is stored in plain (so the user never loses evidence),
-/// [protection] says so and Settings shows a visible note. Nothing here throws to the caller.
+/// Failure policy (FAIL CLOSED, finding 9): if secure storage is unavailable, or the encrypted copy cannot be written and
+/// verified, [store] throws [PhotoStoreException] and NOTHING is kept: no plaintext copy is written to the vault and the
+/// picker's plain cache copy is deleted when `deleteSource` is set, so no database row can point at a plain photo. The user
+/// is told the photo was not saved. [protection] and Settings say the same. Reads never throw; legacy plain files written by
+/// older builds stay readable (they are encrypted in place the first time a key is available).
 class PhotoVault {
   PhotoVault({required PhotoKeyProvider keys, Future<Directory> Function()? directory, Random? rng})
       : _keys = keys,
@@ -111,7 +131,7 @@ class PhotoVault {
   bool? _lastEncrypted;
   String? get protection => switch (_lastEncrypted) {
         true => 'Photos are encrypted on this phone (AES-256, key in the Android Keystore).',
-        false => 'Secure storage is unavailable on this phone, so photos are stored without encryption.',
+        false => 'Secure storage is unavailable on this phone, so new photos are NOT saved (CurbWatch never stores a photo unencrypted).',
         null => null,
       };
   bool? get lastEncrypted => _lastEncrypted;
@@ -151,12 +171,6 @@ class PhotoVault {
     return Uint8List.fromList(clear);
   }
 
-  Future<void> _writeAtomic(File target, List<int> bytes) async {
-    final tmp = File('${target.path}.tmp');
-    await tmp.writeAsBytes(bytes, flush: true);
-    await tmp.rename(target.path);
-  }
-
   /// Encrypts [clear], writes it beside [target], reads it back from disk and decrypts it; only if that round-trip equals
   /// [clear] is [target] replaced (atomic rename). On any failure the temp file is removed and [target] is untouched.
   Future<void> _writeEncryptedVerified(File target, Uint8List clear, List<int> key) async {
@@ -179,38 +193,44 @@ class PhotoVault {
     }
   }
 
-  /// Copy [srcPath] into app storage as `<id>.cwenc` (encrypted) or `<id><ext>` (plain fallback) and return that path.
-  /// With [deleteSource] the original (the picker's cache copy) is removed after a successful write.
-  /// If even the copy fails the original path is returned so the entry can still be saved; the failure is logged.
+  /// Copy [srcPath] into app storage as `<id>.cwenc` (AES-256-GCM, verified by a read-back) and return that path.
+  /// With [deleteSource] the original (the picker's cache copy) is removed after a successful write AND when the write
+  /// fails, so a plain copy never outlives a failed save.
+  /// Throws [PhotoStoreException] when there is no key or the encrypted write fails; nothing plain is left in the vault.
   Future<String> store(String srcPath, String id, {bool deleteSource = false}) async {
+    Future<void> dropSource() async {
+      if (!deleteSource) return;
+      try {
+        final f = File(srcPath);
+        if (f.existsSync()) await f.delete();
+      } catch (e, st) {
+        CrashLog.recordError('vault source cleanup', e, st);
+      }
+    }
+
+    final String dest;
     try {
       final dir = await directory();
       final clear = await File(srcPath).readAsBytes();
       final key = await _keys.key(create: true);
-      final String dest;
-      if (key != null) {
-        dest = '${dir.path}/$id$encryptedExtension';
-        await _writeEncryptedVerified(File(dest), clear, key);
-        _lastEncrypted = true;
-      } else {
-        // Only a real file extension: a dot in a folder name ("/data/app.cache/photo") must not become part of the new path.
-        final ext = RegExp(r'\.[A-Za-z0-9]{1,5}$').firstMatch(srcPath)?.group(0) ?? '.jpg';
-        dest = '${dir.path}/$id$ext';
-        await _writeAtomic(File(dest), clear);
+      if (key == null) {
         _lastEncrypted = false;
+        CrashLog.recordError('vault photo store', 'secure storage unavailable: photo not stored (fail closed)', null);
+        await dropSource();
+        throw const PhotoStoreException('no key', keystoreUnavailable: true);
       }
-      if (deleteSource && srcPath != dest) {
-        try {
-          await File(srcPath).delete();
-        } catch (e, st) {
-          CrashLog.recordError('vault source cleanup', e, st);
-        }
-      }
-      return dest;
+      dest = '${dir.path}/$id$encryptedExtension';
+      await _writeEncryptedVerified(File(dest), clear, key);
+      _lastEncrypted = true;
+    } on PhotoStoreException {
+      rethrow;
     } catch (e, st) {
       CrashLog.recordError('vault photo store', e, st);
-      return srcPath;
+      await dropSource();
+      throw PhotoStoreException('write failed: ${e.runtimeType}', keystoreUnavailable: false);
     }
+    if (srcPath != dest) await dropSource();
+    return dest;
   }
 
   /// Plain bytes of a stored photo, or null when missing/unreadable (never throws).

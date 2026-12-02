@@ -118,7 +118,9 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
     } catch (e, st) {
       CrashLog.recordError('vault scan', e, st);
       if (keptPath != null && !entryWritten && keptPath != x.path) await PhotoVault.instance.delete(keptPath); // no orphaned evidence photo
-      _snack('Could not read that photo. Try again with better light, or enter it by hand. Details are in Settings > Diagnostics.');
+      _snack(e is PhotoStoreException
+          ? e.userMessage
+          : 'Could not read that photo. Try again with better light, or enter it by hand. Details are in Settings > Diagnostics.');
     } finally {
       // The picker's cache copy is a plain photo of a summons or receipt: drop it unless it is the only copy we could keep.
       if (keptPath != x.path || !entryWritten) await PhotoVault.instance.delete(x.path);
@@ -449,7 +451,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   }
 
   /// The picker hands back a cache file Android may purge; copy it into app storage (encrypted at rest, see PhotoVault)
-  /// so evidence photos last, then drop the plain cache copy.
+  /// so evidence photos last, then drop the plain cache copy. Throws [PhotoStoreException] (fail closed) rather than keeping a plain photo.
   Future<String> _persistImage(String src, String id) => PhotoVault.instance.store(src, id, deleteSource: true);
 
   Widget _ticketCard(VaultEntry e) {

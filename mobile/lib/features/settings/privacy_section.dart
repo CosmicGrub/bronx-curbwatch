@@ -154,7 +154,7 @@ class _PrivacySectionState extends State<PrivacySection> {
         builder: (context, snap) {
           final done = snap.connectionState == ConnectionState.done;
           final enc = snap.data == true;
-          final text = !done ? 'Checking photo protection...' : (_vault.protection ?? (enc ? 'Photos are encrypted on this phone.' : 'Secure storage is unavailable, so photos are stored without encryption.'));
+          final text = !done ? 'Checking photo protection...' : (_vault.protection ?? (enc ? 'Photos are encrypted on this phone.' : 'Secure storage is unavailable, so new photos are not saved until it works again.'));
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(!done ? Icons.hourglass_empty : (enc ? Icons.lock_outline : Icons.warning_amber_rounded), size: 18, color: !done ? null : (enc ? CurbColors.allowed : CurbColors.restricted)),
             const SizedBox(width: 8),

@@ -68,15 +68,16 @@ void main() {
       expect(await vault.read(f.path), _jpeg, reason: 'still readable afterwards');
     });
 
-    test('plain fallback keeps a real extension and survives a dot in a folder name', () async {
+    test('no key: nothing is written in plain form, whatever the extension or folder name', () async {
       final noKey = PhotoVault(keys: _NoKey(), directory: () async => Directory('${tmp.path}/vault'));
       final srcDir = Directory('${tmp.path}/app.cache')..createSync();
       final src = File('${srcDir.path}/photo_without_extension')..writeAsBytesSync(_jpeg);
-      final kept = await noKey.store(src.path, 'id1');
-      expect(kept, '${tmp.path}/vault/id1.jpg', reason: 'before the fix the path became id1.cache/photo_without_extension and the write failed');
-      expect(File(kept).readAsBytesSync(), _jpeg);
+      await expectLater(noKey.store(src.path, 'id1'), throwsA(isA<PhotoStoreException>()));
       final png = File('${tmp.path}/shot.PNG')..writeAsBytesSync(_jpeg);
-      expect(await noKey.store(png.path, 'id2'), endsWith('id2.PNG'));
+      await expectLater(noKey.store(png.path, 'id2', deleteSource: true), throwsA(isA<PhotoStoreException>()));
+      expect(png.existsSync(), isFalse);
+      final files = Directory('${tmp.path}/vault').existsSync() ? Directory('${tmp.path}/vault').listSync(recursive: true) : const <FileSystemEntity>[];
+      expect(files, isEmpty);
     });
   });
 

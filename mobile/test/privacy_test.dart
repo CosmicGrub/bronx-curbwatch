@@ -132,15 +132,33 @@ void main() {
       expect(PhotoVault.isEncrypted(f2.readAsBytesSync()), isTrue);
     });
 
-    test('secure storage unavailable: falls back to plain with a visible note, never crashes', () async {
+    test('secure storage unavailable: FAILS CLOSED (no plaintext copy anywhere), drops the picker copy, says so, never crashes', () async {
       keys.broken = true;
-      final path = await vault.store(src('a.jpg').path, 'id5');
-      expect(path.endsWith('.jpg'), isTrue);
-      expect(File(path).readAsBytesSync(), _jpeg);
+      final source = src('a.jpg');
+      await expectLater(vault.store(source.path, 'id5', deleteSource: true), throwsA(isA<PhotoStoreException>().having((e) => e.keystoreUnavailable, 'keystoreUnavailable', isTrue)));
+      expect(source.existsSync(), isFalse, reason: 'the plain cache copy must not outlive a failed save');
+      final vaultDir = Directory('${tmp.path}/vault');
+      final left = vaultDir.existsSync() ? vaultDir.listSync(recursive: true).whereType<File>().toList() : <File>[];
+      expect(left, isEmpty, reason: 'no plain (or temp) file in the vault: $left');
       expect(vault.lastEncrypted, isFalse);
-      expect(vault.protection, contains('without encryption'));
-      expect(await vault.read(path), _jpeg);
+      expect(vault.protection, contains('NOT saved'));
       expect(await vault.probe(), isFalse);
+    });
+
+    test('keeping the source when the caller did not ask to delete it, still stores nothing', () async {
+      keys.broken = true;
+      final source = src('b.jpg');
+      await expectLater(vault.store(source.path, 'id5b'), throwsA(isA<PhotoStoreException>()));
+      expect(source.existsSync(), isTrue);
+      expect(File('${tmp.path}/vault/id5b.jpg').existsSync(), isFalse);
+    });
+
+    test('once the keystore works again the next photo is encrypted', () async {
+      keys.broken = true;
+      await expectLater(vault.store(src('c.jpg').path, 'id5c'), throwsA(isA<PhotoStoreException>()));
+      keys.broken = false;
+      final path = await vault.store(src('c.jpg').path, 'id5d');
+      expect(PhotoVault.isEncrypted(File(path).readAsBytesSync()), isTrue);
     });
 
     test('an encrypted photo with no key available reads as null', () async {
@@ -149,9 +167,9 @@ void main() {
       expect(await vault.read(path), isNull);
     });
 
-    test('store of a missing source returns the source path instead of throwing', () async {
-      final p = await vault.store('${tmp.path}/nope.jpg', 'id7');
-      expect(p, '${tmp.path}/nope.jpg');
+    test('store of a missing source throws PhotoStoreException (never hands back a path to a plain file) and leaves no file', () async {
+      await expectLater(vault.store('${tmp.path}/nope.jpg', 'id7'), throwsA(isA<PhotoStoreException>().having((e) => e.keystoreUnavailable, 'keystoreUnavailable', isFalse)));
+      expect(File('${tmp.path}/vault/id7.cwenc').existsSync(), isFalse);
     });
 
     test('delete and deleteAll remove files and forget the key', () async {
@@ -408,11 +426,11 @@ void main() {
       expect(find.textContaining('does not replace your phone'), findsOneWidget);
     });
 
-    testWidgets('shows a visible warning when secure storage is unavailable', (t) async {
+    testWidgets('shows a visible warning when secure storage is unavailable (photos are refused, not stored plain)', (t) async {
       keys.broken = true;
       final cache = Directory('${tmp.path}/c2')..createSync();
       await pump(t, cache: cache);
-      expect(find.textContaining('without encryption'), findsWidgets);
+      expect(find.textContaining('new photos are NOT saved'), findsWidgets);
     });
 
     testWidgets('Export my data builds a zip and hands it to the share sheet', (t) async {
