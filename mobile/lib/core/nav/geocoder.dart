@@ -46,10 +46,12 @@ class Geocoder {
   };
 
   void _index() {
+    // ramp-style names are decided once per name, not once per segment (100k+ segments, ~1.7k names per borough)
+    final rampName = [for (final n in graph.names) StreetNames.isRamp(n)];
     for (var s = 0; s < graph.segCount; s++) {
       final k = graph.keyOf(s);
       if (k.isEmpty) continue;
-      if (StreetNames.isRamp(graph.nameOf(s), rwType: graph.segs[s].rwType)) continue; // ramps are not destinations
+      if (rampName[graph.nameIdxOf(s)] || graph.segs[s].rwType == 9) continue; // ramps are not destinations
       (_segsByKey[k] ??= <int>[]).add(s);
       _display.putIfAbsent(k, () => StreetNames.speak(graph.nameOf(s)));
     }

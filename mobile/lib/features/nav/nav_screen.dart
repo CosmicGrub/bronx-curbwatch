@@ -1,0 +1,426 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
+
+import '../../core/diagnostics/crash_log.dart';
+import '../../core/nav/geocoder.dart';
+import '../../core/nav/maneuvers.dart';
+import '../../core/nav/nav_geo.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/voice/voice_readout.dart';
+import '../map/experience/map_basemap.dart';
+import 'nav_controller.dart';
+
+/// Geolocator-backed fixes for guidance. Asks for "while in use" location only.
+class GeolocatorNavPositions implements NavPositionSource {
+  NavFix _fix(Position p) => NavFix(p.latitude, p.longitude,
+      speedMps: p.speed >= 0 ? p.speed : null, heading: p.heading >= 0 ? p.heading : null, accuracyM: p.accuracy);
+
+  Future<bool> _allowed() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    return perm == LocationPermission.whileInUse || perm == LocationPermission.always;
+  }
+
+  @override
+  Future<NavFix?> current() async {
+    try {
+      if (!await _allowed()) return null;
+      final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)));
+      return _fix(p);
+    } catch (e, st) {
+      CrashLog.recordError('nav current position', e, st);
+      final last = await Geolocator.getLastKnownPosition();
+      return last == null ? null : _fix(last);
+    }
+  }
+
+  @override
+  Stream<NavFix> stream() => Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 3))
+      .map(_fix);
+}
+
+/// "Drive to ...": search, route preview, live turn-by-turn, arrival. Pops with `'park'` when the driver taps "Park here".
+class NavScreen extends StatefulWidget {
+  const NavScreen({super.key, this.positions, this.voice});
+  final NavPositionSource? positions;
+  final VoiceReadout? voice;
+
+  @override
+  State<NavScreen> createState() => _NavScreenState();
+}
+
+class _NavScreenState extends State<NavScreen> {
+  late final NavController c;
+  late final VoiceReadout _voice;
+  MapLibreMapController? _map;
+  bool _styleReady = false;
+  final _query = TextEditingController();
+  Timer? _debounce;
+  static const _src = 'nav-route', _dst = 'nav-dest';
+
+  @override
+  void initState() {
+    super.initState();
+    _voice = widget.voice ?? VoiceReadout();
+    c = NavController(positions: widget.positions ?? GeolocatorNavPositions(), speak: (t) => unawaited(_voice.speak(t)));
+    c.addListener(_onChange);
+    unawaited(c.init());
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    c.removeListener(_onChange);
+    c.dispose();
+    _query.dispose();
+    unawaited(_voice.stop());
+    super.dispose();
+  }
+
+  NavPhase? _lastPhase;
+  void _onChange() {
+    if (!mounted) return;
+    setState(() {});
+    final phaseChanged = _lastPhase != c.phase;
+    _lastPhase = c.phase;
+    unawaited(_drawRoute(fit: phaseChanged && c.phase == NavPhase.preview));
+    if (c.phase == NavPhase.guiding && c.lastFix != null) _followCamera();
+  }
+
+  Future<void> _drawRoute({bool fit = false}) async {
+    final m = _map;
+    if (m == null || !_styleReady) return;
+    final plan = c.shownPlan;
+    final line = plan == null
+        ? <String, Object?>{'type': 'FeatureCollection', 'features': <Object>[]}
+        : {
+            'type': 'FeatureCollection',
+            'features': [
+              {
+                'type': 'Feature',
+                'properties': <String, Object?>{},
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [for (final p in plan.geometry) [p.lng, p.lat]],
+                },
+              }
+            ],
+          };
+    final dest = plan == null
+        ? <String, Object?>{'type': 'FeatureCollection', 'features': <Object>[]}
+        : {
+            'type': 'FeatureCollection',
+            'features': [
+              {
+                'type': 'Feature',
+                'properties': <String, Object?>{},
+                'geometry': {'type': 'Point', 'coordinates': [plan.geometry.last.lng, plan.geometry.last.lat]},
+              }
+            ],
+          };
+    try {
+      await m.setGeoJsonSource(_src, line);
+      await m.setGeoJsonSource(_dst, dest);
+      if (fit && plan != null) {
+        final lats = plan.geometry.map((p) => p.lat), lngs = plan.geometry.map((p) => p.lng);
+        await m.moveCamera(CameraUpdate.newLatLngBounds(
+            LatLngBounds(southwest: LatLng(lats.reduce(math.min), lngs.reduce(math.min)), northeast: LatLng(lats.reduce(math.max), lngs.reduce(math.max))),
+            left: 40, right: 40, top: 120, bottom: 260));
+      }
+    } catch (_) {
+      // silent-ok: the map may be mid-restyle; the next change redraws the route
+    }
+  }
+
+  void _followCamera() {
+    final f = c.lastFix, m = _map;
+    if (f == null || m == null) return;
+    final moving = (f.speedMps ?? 0) > 2 && f.heading != null;
+    unawaited(m.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
+        target: LatLng(f.lat, f.lng), zoom: (f.speedMps ?? 0) > 18 ? 15.5 : 16.8, bearing: moving ? f.heading! : 0, tilt: 0))));
+  }
+
+  Future<void> _onStyleLoaded() async {
+    final m = _map;
+    if (m == null) return;
+    const empty = {'type': 'FeatureCollection', 'features': <Object>[]};
+    try {
+      await m.addGeoJsonSource(_src, empty);
+      await m.addGeoJsonSource(_dst, empty);
+      await m.addLineLayer(_src, 'nav-casing',
+          const LineLayerProperties(lineColor: '#10151C', lineWidth: 11.0, lineOpacity: 0.55, lineCap: 'round', lineJoin: 'round'),
+          enableInteraction: false);
+      await m.addLineLayer(_src, 'nav-line',
+          const LineLayerProperties(lineColor: '#4C9AFF', lineWidth: 7.0, lineOpacity: 0.95, lineCap: 'round', lineJoin: 'round'),
+          enableInteraction: false);
+      await m.addCircleLayer(
+          _dst, 'nav-dest-dot', const CircleLayerProperties(circleColor: '#E5484D', circleRadius: 9.0, circleStrokeColor: '#FFFFFF', circleStrokeWidth: 3.0),
+          enableInteraction: false);
+      _styleReady = true;
+      await _drawRoute();
+    } catch (e, st) {
+      CrashLog.recordError('nav style layers', e, st);
+      _styleReady = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = CurbColors.palette;
+    return Scaffold(
+      body: Stack(children: [
+        MapLibreMap(
+          styleString: MapBasemap.styleFor(p.brightness),
+          initialCameraPosition: const CameraPosition(target: LatLng(40.7306, -73.9352), zoom: 10.5),
+          onMapCreated: (ctl) => _map = ctl,
+          onStyleLoadedCallback: () => unawaited(_onStyleLoaded()),
+          myLocationEnabled: true,
+          myLocationTrackingMode: MyLocationTrackingMode.none,
+          compassEnabled: false,
+          attributionButtonMargins: const math.Point(8, 8),
+        ),
+        SafeArea(child: _overlay(p)),
+      ]),
+    );
+  }
+
+  Widget _overlay(CurbPalette p) {
+    switch (c.phase) {
+      case NavPhase.loading:
+        return _card(p, const Row(children: [SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)), SizedBox(width: 14), Expanded(child: Text('Loading street data…'))]), top: true);
+      case NavPhase.error:
+        return _card(p, Text(c.error ?? 'Something went wrong.'), top: true);
+      case NavPhase.search:
+        return _searchPanel(p);
+      case NavPhase.preview:
+        return _previewPanel(p);
+      case NavPhase.guiding:
+        return _guidePanels(p);
+      case NavPhase.arrived:
+        return _arrivedPanel(p);
+    }
+  }
+
+  Widget _card(CurbPalette p, Widget child, {bool top = false, EdgeInsets? margin}) => Align(
+        alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+        child: Container(
+          margin: margin ?? const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.surfaceHi)),
+          child: DefaultTextStyle.merge(style: TextStyle(color: p.onSurface, fontSize: 17), child: child),
+        ),
+      );
+
+  Widget _searchPanel(CurbPalette p) {
+    return Column(children: [
+      Container(
+        margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+        decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.surfaceHi)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.arrow_back, color: p.onSurface)),
+            Expanded(
+              child: TextField(
+                controller: _query,
+                autofocus: true,
+                style: TextStyle(color: p.onSurface, fontSize: 18),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                    hintText: 'Where to? Address, intersection or street',
+                    hintStyle: TextStyle(color: p.onSurface.withValues(alpha: 0.7)),
+                    border: InputBorder.none),
+                onChanged: (v) {
+                  _debounce?.cancel();
+                  _debounce = Timer(const Duration(milliseconds: 250), () => c.search(v));
+                },
+                onSubmitted: c.search,
+              ),
+            ),
+          ]),
+          if (c.error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: Row(children: [
+                Expanded(child: Text(c.error!, style: TextStyle(color: p.restrictedText, fontSize: 15))),
+                if (c.error!.contains('location'))
+                  TextButton(onPressed: () => Geolocator.openLocationSettings(), child: const Text('Open settings')),
+              ]),
+            ),
+          if (c.results.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.45),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: c.results.length,
+                itemBuilder: (_, i) => _resultTile(p, c.results[i]),
+              ),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _resultTile(CurbPalette p, GeoResult r) {
+    final icon = switch (r.kind) {
+      GeoKind.address => Icons.home_outlined,
+      GeoKind.intersection => Icons.add_road,
+      GeoKind.street => Icons.route,
+    };
+    return InkWell(
+      onTap: () {
+        FocusScope.of(context).unfocus();
+        unawaited(c.choose(r));
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(children: [
+            Icon(icon, color: p.accent),
+            const SizedBox(width: 14),
+            Expanded(child: Text(r.label, style: TextStyle(color: p.onSurface, fontSize: 17))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _previewPanel(CurbPalette p) {
+    final plan = c.previewPlan!;
+    final arrive = DateTime.now().add(Duration(seconds: plan.timeS.round()));
+    final hh = arrive.hour % 12 == 0 ? 12 : arrive.hour % 12;
+    final mm = arrive.minute.toString().padLeft(2, '0');
+    final ap = arrive.hour >= 12 ? 'PM' : 'AM';
+    return _card(
+        p,
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(c.destination?.label ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text('${routeSummary(plan)} · arrive $hh:$mm $ap'),
+          const SizedBox(height: 6),
+          Text('Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
+              style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: c.backToSearch, child: const Text('Back')))),
+            const SizedBox(width: 12),
+            Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton(onPressed: c.start, child: const Text('Start', style: TextStyle(fontSize: 19))))),
+          ]),
+        ]));
+  }
+
+  IconData _icon(TurnKind k) => switch (k) {
+        TurnKind.depart => Icons.navigation,
+        TurnKind.straight => Icons.arrow_upward,
+        TurnKind.slightRight => Icons.turn_slight_right,
+        TurnKind.right => Icons.turn_right,
+        TurnKind.sharpRight => Icons.turn_sharp_right,
+        TurnKind.uTurn => Icons.u_turn_left,
+        TurnKind.sharpLeft => Icons.turn_sharp_left,
+        TurnKind.left => Icons.turn_left,
+        TurnKind.slightLeft => Icons.turn_slight_left,
+        TurnKind.ramp => Icons.ramp_right,
+        TurnKind.arrive => Icons.flag,
+      };
+
+  Widget _guidePanels(CurbPalette p) {
+    final s = c.session!;
+    final next = s.nextStep;
+    final then = s.stepIndex + 1 < s.steps.length ? s.steps[s.stepIndex + 1] : null;
+    final eta = s.eta;
+    final hh = eta.hour % 12 == 0 ? 12 : eta.hour % 12;
+    final mm = eta.minute.toString().padLeft(2, '0');
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.surfaceHi)),
+        child: Semantics(
+          liveRegion: true,
+          child: Row(children: [
+            Icon(next == null ? Icons.flag : _icon(next.kind), size: 52, color: p.accent),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(NavText.distance(s.distToNextM), style: TextStyle(color: p.onSurface, fontSize: 30, fontWeight: FontWeight.w700)),
+                Text(next == null ? 'Arriving' : NavText.instruction(next), style: TextStyle(color: p.onSurface, fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (then != null && next != null && next.legM < 400)
+                  Text('Then ${NavText.instruction(then).toLowerCase()}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+      if (s.notice != null)
+        Container(
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
+          child: Text(s.notice!, style: TextStyle(color: p.onSurface, fontSize: 16)),
+        ),
+      const Spacer(),
+      Container(
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.surfaceHi)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${NavText.duration(s.remainingS)} · ${NavText.distance(s.remainingM)}', style: TextStyle(color: p.onSurface, fontSize: 20, fontWeight: FontWeight.w600)),
+              Text('Arrive $hh:$mm ${eta.hour >= 12 ? 'PM' : 'AM'}${s.currentStreet.isEmpty ? '' : ' · ${s.currentStreet}'}',
+                  style: TextStyle(color: p.onSurface.withValues(alpha: 0.85), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+          IconButton(
+              tooltip: c.muted ? 'Unmute voice' : 'Mute voice',
+              iconSize: 28,
+              constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+              onPressed: c.toggleMute,
+              icon: Icon(c.muted ? Icons.volume_off : Icons.volume_up, color: p.onSurface)),
+          FilledButton.tonal(
+              style: FilledButton.styleFrom(minimumSize: const Size(72, 52)),
+              onPressed: () {
+                c.end();
+              },
+              child: const Text('End')),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _arrivedPanel(CurbPalette p) => _card(
+      p,
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('You have arrived', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(c.destination?.label ?? ''),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')))),
+          const SizedBox(width: 12),
+          Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton.icon(onPressed: () => Navigator.of(context).pop('park'), icon: const Icon(Icons.local_parking), label: const Text('Park here')))),
+        ]),
+      ]),
+      margin: const EdgeInsets.all(12));
+}
+
+/// Entry from the map: opens the drive screen; returns true when the driver asked to park on arrival.
+Future<bool> openDriveScreen(BuildContext context) async {
+  final r = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const NavScreen()));
+  return r == 'park';
+}
+
+/// Geometry helper for tests and the map: bounds of a route.
+({LatLngPoint sw, LatLngPoint ne}) routeBounds(List<LatLngPoint> g) => (
+      sw: LatLngPoint(g.map((p) => p.lat).reduce(math.min), g.map((p) => p.lng).reduce(math.min)),
+      ne: LatLngPoint(g.map((p) => p.lat).reduce(math.max), g.map((p) => p.lng).reduce(math.max)),
+    );

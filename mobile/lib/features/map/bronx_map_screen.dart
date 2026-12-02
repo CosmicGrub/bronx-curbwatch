@@ -28,6 +28,7 @@ import '../../core/privacy/photo_vault.dart' show PhotoStoreException;
 import '../../core/vault/spot_photo.dart';
 import '../../core/location/walk_back.dart';
 import '../../core/session/experience_mode.dart';
+import '../nav/nav_screen.dart';
 import '../../core/session/walking_only.dart';
 import '../../core/location/find_car.dart';
 import '../../core/ocr/receipt_ocr_service.dart';
@@ -959,6 +960,14 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                     tooltip: CurbL10n.t.hudTooltipMapView(_viewName(_view)),
                     active: _view != MapViewMode.flat,
                     onTap: _cycleView),
+                const SizedBox(height: 8),
+                _MiniFab(
+                    icon: Icons.directions_car,
+                    tooltip: 'Drive to an address',
+                    onTap: () async {
+                      final park = await openDriveScreen(context);
+                      if (park && mounted) await _parkNow();
+                    }),
                 const SizedBox(height: 8),
                 // Curb dots on the map are not reachable with TalkBack; this list is the accessible way to pick a curb.
                 _MiniFab(

@@ -14,10 +14,22 @@ void main() {
   late Geocoder geo;
   late Router router;
 
+  var loadMs = 0, indexMs = 0;
   setUpAll(() {
+    final sw = Stopwatch()..start();
     g = RoadGraph.fromBytes(File('assets/nav/nyc_roads.cwg').readAsBytesSync());
+    loadMs = sw.elapsedMilliseconds;
+    sw.reset();
     geo = Geocoder(g);
+    indexMs = sw.elapsedMilliseconds;
     router = Router(g);
+  });
+
+  test('load time is reported and sane (VM debug build, desktop CPU; phones will be slower)', () {
+    // ignore: avoid_print
+    print("graph decode $loadMs ms, geocoder index $indexMs ms");
+    expect(loadMs, lessThan(8000));
+    expect(indexMs, lessThan(8000));
   });
 
   test('graph covers all five boroughs', () {

@@ -356,6 +356,8 @@ class RoadGraph {
   static const boroughNames = ['', 'Manhattan', 'The Bronx', 'Brooklyn', 'Queens', 'Staten Island'];
   String boroughOf(int seg) => boroughNames[_segBoro[seg].clamp(0, 5)];
 
+  int nameIdxOf(int seg) => _segName[seg];
+
   String nameOf(int seg) => names[_segName[seg]];
   String keyOf(int seg) => _nameKeys[_segName[seg]];
   String nameKeyOfIdx(int nameIdx) => _nameKeys[nameIdx];
