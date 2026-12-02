@@ -164,15 +164,19 @@ object AutomotiveState {
         notifyChanged()
     }
 
-    /** Car -> Flutter. Falls back to a durable queue when no Dart handler answers. */
-    fun dispatch(ctx: Context, method: String, args: Map<String, Any?>) {
+    /**
+     * Car -> Flutter. Falls back to a durable queue when no Dart handler answers.
+     * [onResult] runs on the main thread with true when the app handled it, false when it was only queued
+     * (the phone app is not running; the action applies when it next opens, for up to 30 minutes).
+     */
+    fun dispatch(ctx: Context, method: String, args: Map<String, Any?>, onResult: ((Boolean) -> Unit)? = null) {
         val ch = channel
-        if (ch == null) { enqueue(ctx, method, args); return }
+        if (ch == null) { enqueue(ctx, method, args); main.post { onResult?.invoke(false) }; return }
         main.post {
             ch.invokeMethod(method, args, object : MethodChannel.Result {
-                override fun success(result: Any?) {}
-                override fun error(code: String, message: String?, details: Any?) = enqueue(ctx, method, args)
-                override fun notImplemented() = enqueue(ctx, method, args)
+                override fun success(result: Any?) { onResult?.invoke(true) }
+                override fun error(code: String, message: String?, details: Any?) { enqueue(ctx, method, args); onResult?.invoke(false) }
+                override fun notImplemented() { enqueue(ctx, method, args); onResult?.invoke(false) }
             })
         }
     }

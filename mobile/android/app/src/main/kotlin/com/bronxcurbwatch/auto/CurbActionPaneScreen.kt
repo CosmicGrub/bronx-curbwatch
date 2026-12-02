@@ -77,16 +77,20 @@ class CurbActionPaneScreen(
             if (session == null) {
                 pane.addAction(
                     Action.Builder().setTitle("Park Here & Arm").setOnClickListener {
-                        AutomotiveState.dispatch(carContext, "onParkHere", mapOf("segmentId" to segmentId))
-                        CarToast.makeText(carContext, "Armed: alerts set for $title", CarToast.LENGTH_LONG).show()
+                        AutomotiveState.dispatch(carContext, "onParkHere", mapOf("segmentId" to segmentId)) { handled ->
+                            val msg = if (handled) "Armed: alerts set for $title" else "Saved. Open CurbWatch on your phone to arm alerts for $title"
+                            CarToast.makeText(carContext, msg, CarToast.LENGTH_LONG).show()
+                        }
                         screenManager.popToRoot()
                     }.build()
                 )
             } else {
                 pane.addAction(
                     Action.Builder().setTitle("I'm Leaving").setOnClickListener {
-                        AutomotiveState.dispatch(carContext, "onDeparture", mapOf("segmentId" to session.segmentId))
-                        CarToast.makeText(carContext, "Spot released", CarToast.LENGTH_SHORT).show()
+                        AutomotiveState.dispatch(carContext, "onDeparture", mapOf("segmentId" to session.segmentId)) { handled ->
+                            val msg = if (handled) "Spot released" else "Saved. Open CurbWatch on your phone to release the spot"
+                            CarToast.makeText(carContext, msg, CarToast.LENGTH_SHORT).show()
+                        }
                         screenManager.popToRoot()
                     }.build()
                 )
