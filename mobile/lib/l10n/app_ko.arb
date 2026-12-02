@@ -441,5 +441,8 @@
   "navTryAgain": "다시 시도",
   "navResumeTrip": "{place}(으)로 이동 재개",
   "navBatteryTip": "화면이 꺼져 있어도 안내를 계속하려면 배터리 설정에서 CurbWatch를 허용하세요.",
-  "navBatteryOpen": "배터리 설정 열기"
+  "navBatteryOpen": "배터리 설정 열기",
+  "verdictAnswerUnsure": "확실하지 않음",
+  "verdictUnsureNoSigns": "이 구간의 표지판 데이터가 없습니다. 주차 전에 표지판을 확인하세요.",
+  "verdictUnsureOldPack": "이 도로 데이터는 {days}일 전 것입니다. 주차 전에 표지판을 확인하세요."
 }

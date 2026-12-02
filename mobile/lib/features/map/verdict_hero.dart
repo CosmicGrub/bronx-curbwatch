@@ -26,6 +26,14 @@ class VerdictSummary {
   /// [nowWall] (NYC wall clock) only decides whether the time needs a weekday ("Until Thu 4:30 PM").
   factory VerdictSummary.from(CurbVerdict v, {DateTime? nowWall}) {
     final now = nowWall ?? NycClock.nowWall();
+    // "Allowed" with thin or old data is shown as "Not sure" in the caution colours; the engine verdict itself is unchanged.
+    if (v.verdict == Verdict.allowed && v.uncertainty != null) {
+      return VerdictSummary(
+        verdict: Verdict.restricted,
+        answer: CurbL10n.t.verdictAnswerUnsure,
+        reason: v.uncertainty == Uncertainty.noSignData ? CurbL10n.t.verdictUnsureNoSigns : CurbL10n.t.verdictUnsureOldPack((v.packAgeDays ?? 0).toString()),
+      );
+    }
     final answer = switch (v.verdict) {
       Verdict.forbidden => CurbL10n.t.verdictAnswerNo,
       Verdict.allowed => CurbL10n.t.verdictAnswerYes,

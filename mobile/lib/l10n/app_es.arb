@@ -441,5 +441,8 @@
   "navTryAgain": "Reintentar",
   "navResumeTrip": "Reanudar viaje a {place}",
   "navBatteryTip": "Para seguir guiando con la pantalla apagada, permite CurbWatch en los ajustes de batería.",
-  "navBatteryOpen": "Abrir ajustes de batería"
+  "navBatteryOpen": "Abrir ajustes de batería",
+  "verdictAnswerUnsure": "No estoy seguro",
+  "verdictUnsureNoSigns": "No hay datos de señales para esta cuadra. Lee las señales antes de estacionar.",
+  "verdictUnsureOldPack": "Estos datos de la calle tienen {days} días. Lee las señales antes de estacionar."
 }

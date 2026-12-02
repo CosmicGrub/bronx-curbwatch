@@ -2114,5 +2114,15 @@
     }
   },
   "navBatteryTip": "To keep guiding with the screen off, allow CurbWatch in your battery settings.",
-  "navBatteryOpen": "Open battery settings"
+  "navBatteryOpen": "Open battery settings",
+  "verdictAnswerUnsure": "Not sure",
+  "verdictUnsureNoSigns": "No sign data for this block. Read the posted signs before you park.",
+  "verdictUnsureOldPack": "This street data is {days} days old. Read the posted signs before you park.",
+  "@verdictUnsureOldPack": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  }
 }

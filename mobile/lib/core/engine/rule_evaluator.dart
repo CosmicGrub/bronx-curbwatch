@@ -15,6 +15,12 @@ import '../l10n/curb_l10n.dart';
 
 enum Verdict { allowed, restricted, forbidden }
 
+/// Why an "allowed" answer should not be trusted blindly. Never changes [Verdict] itself, only how the answer is worded.
+enum Uncertainty { noSignData, oldPack }
+
+/// A pack older than this is called out under an "allowed" answer.
+const packStaleAfter = Duration(days: 45);
+
 enum FindingSeverity { info, soft, hard }
 
 /// Legal references shown beside findings. The "34 RCNY § 4-08" part is never translated; the words in brackets follow the language.
@@ -102,6 +108,7 @@ class EvalInput {
     this.meter,
     this.permits = const [],
     this.parkedSince,
+    this.packBuiltAt,
   });
 
   final CurbSegment segment;
@@ -121,6 +128,9 @@ class EvalInput {
 
   /// Wall-clock time the vehicle has been continuously parked here (commercial cap, 7-day guard).
   final DateTime? parkedSince;
+
+  /// When the street pack in use was built (NYC wall clock); null when unknown.
+  final DateTime? packBuiltAt;
 }
 
 class CurbVerdict {
@@ -136,7 +146,13 @@ class CurbVerdict {
     required this.usableFeet,
     required this.requiredFeet,
     required this.sweeperMythLocked,
+    this.uncertainty,
+    this.packAgeDays,
   });
+
+  /// Set only when [verdict] is allowed but the data behind it is thin or old.
+  final Uncertainty? uncertainty;
+  final int? packAgeDays;
 
   final Verdict verdict;
   final String headline;
@@ -610,7 +626,21 @@ class RuleEvaluator {
       Verdict.allowed => CurbL10n.t.ruleOkHeadline(horizon.inHours >= 1 ? CurbL10n.t.ruleSpanHours(horizon.inHours.toString()) : CurbL10n.t.ruleSpanMinutes(horizon.inMinutes.toString())),
     };
 
+    Uncertainty? uncertainty;
+    int? packAgeDays;
+    if (verdict == Verdict.allowed) {
+      final built = i.packBuiltAt;
+      if (i.rules.isEmpty && i.meter == null) {
+        uncertainty = Uncertainty.noSignData;
+      } else if (built != null && now.difference(built) > packStaleAfter) {
+        uncertainty = Uncertainty.oldPack;
+        packAgeDays = now.difference(built).inDays;
+      }
+    }
+
     return CurbVerdict(
+      uncertainty: uncertainty,
+      packAgeDays: packAgeDays,
       verdict: verdict,
       headline: headline,
       findings: List.unmodifiable(findings),

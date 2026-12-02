@@ -313,6 +313,14 @@ class SessionController extends ChangeNotifier {
 
   Map<String, String> packInfo = const {};
 
+  /// When the open street pack was built, from its metadata (null when missing or unreadable).
+  DateTime? _packBuiltAt() {
+    final raw = packInfo['built_at'];
+    if (raw == null) return null;
+    final t = DateTime.tryParse(raw);
+    return t == null ? null : DateTime(t.year, t.month, t.day, t.hour, t.minute);
+  }
+
   Future<void> setDrivingMode(bool v) async {
     drivingMode = v;
     await db.setSetting('driving_mode', v ? '1' : '0');
@@ -558,6 +566,7 @@ class SessionController extends ChangeNotifier {
       meter: meter,
       permits: permits,
       parkedSince: parkedSinceWall,
+      packBuiltAt: _packBuiltAt(),
     ));
   }
 
@@ -587,6 +596,7 @@ class SessionController extends ChangeNotifier {
         overrides: overrides,
         overlays: _overlaysAt(s.lat, s.lng),
         permits: permits[s.segmentId] ?? const [],
+        packBuiltAt: _packBuiltAt(),
       ));
       out.add(CurbEval(
         segment: s,

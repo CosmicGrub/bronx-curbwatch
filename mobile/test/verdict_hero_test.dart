@@ -25,10 +25,49 @@ CurbVerdict eval(List<SignRule> rules, {DateTime? now, MeterZone? meter}) {
   ));
 }
 
+/// A sign that exists but never applies, so the block has sign data and the verdict is a trustworthy "allowed".
+final _neverActive = [rule(RuleCategory.noParking, start: 8 * 60, end: 10 * 60, days: 0)];
+
 void main() {
+  group('Not sure', () {
+    test('no sign data at all: "Not sure" in the caution family, engine verdict still allowed', () {
+      final v = eval(const []);
+      expect(v.verdict, Verdict.allowed);
+      expect(v.uncertainty, Uncertainty.noSignData);
+      final s = VerdictSummary.from(v, nowWall: wed(12));
+      expect(s.answer, 'Not sure');
+      expect(s.verdict, Verdict.restricted);
+      expect(s.reason, contains('Read the posted signs'));
+    });
+
+    test('a block with sign data and a fresh pack stays a plain "Yes"', () {
+      final v = eval(_neverActive);
+      expect(v.uncertainty, isNull);
+      expect(VerdictSummary.from(v, nowWall: wed(12)).answer, 'Yes');
+    });
+
+    test('an old pack under an allowed answer says how old', () {
+      final n = wed(12);
+      final v = RuleEvaluator.evaluate(EvalInput(
+        segment: seg(), rules: _neverActive, profile: VehicleProfile.civilianDefault, mission: Mission.parkUnattended,
+        now: n, overrides: quiet(n), overlays: const [], permits: const [], packBuiltAt: n.subtract(const Duration(days: 60)),
+      ));
+      expect(v.uncertainty, Uncertainty.oldPack);
+      expect(v.packAgeDays, 60);
+      expect(VerdictSummary.from(v, nowWall: n).reason, contains('60 days old'));
+    });
+
+    test('a restriction is never softened to "Not sure"', () {
+      final v = eval([rule(RuleCategory.noStanding)]);
+      expect(v.verdict, Verdict.forbidden);
+      expect(v.uncertainty, isNull);
+      expect(VerdictSummary.from(v, nowWall: wed(12)).answer, 'No');
+    });
+  });
+
   group('VerdictSummary', () {
     test('allowed: "Yes" and the evaluator headline as the reason', () {
-      final v = eval(const []);
+      final v = eval(_neverActive);
       final s = VerdictSummary.from(v, nowWall: wed(12));
       expect(s.answer, 'Yes');
       expect(s.reason, v.headline);
@@ -70,7 +109,7 @@ void main() {
 
     test('the summary never changes the verdict: every input verdict maps to its own colour and answer family', () {
       final cases = {
-        Verdict.allowed: eval(const []),
+        Verdict.allowed: eval(_neverActive),
         Verdict.restricted: eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60)]),
         Verdict.forbidden: eval([rule(RuleCategory.noStopping)]),
       };
@@ -114,7 +153,7 @@ void main() {
 
     for (final e in {Verdict.allowed: 'Yes', Verdict.forbidden: 'No'}.entries) {
       testWidgets('${e.key.name} at text scale 1.6 wraps without overflow', (t) async {
-        final v = e.key == Verdict.allowed ? eval(const []) : eval([rule(RuleCategory.noStanding)]);
+        final v = e.key == Verdict.allowed ? eval(_neverActive) : eval([rule(RuleCategory.noStanding)]);
         await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12)), scale: 1.6));
         expect(t.takeException(), isNull);
         expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).data, e.value);
