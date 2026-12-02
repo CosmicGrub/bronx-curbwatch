@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/diagnostics/crash_log.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -13,6 +14,7 @@ import '../../core/nav/nav_geo.dart';
 import '../../core/nav/nav_session.dart';
 import '../../core/nav/road_graph.dart';
 import '../../core/nav/router.dart';
+import '../../core/nav/tolls.dart';
 
 enum NavPhase { loading, search, preview, guiding, arrived, error }
 
@@ -32,12 +34,59 @@ abstract class NavPositionSource {
   Stream<NavFix> stream();
 }
 
+/// Remembers the driver's toll choices (how much to avoid tolls, E-ZPass or not) on the phone only.
+abstract class TollPrefsStore {
+  Future<void> load(TollPrefs into);
+  Future<void> save(TollPrefs from);
+}
+
+class SharedTollPrefsStore implements TollPrefsStore {
+  @override
+  Future<void> load(TollPrefs into) async {
+    final sp = await SharedPreferences.getInstance();
+    final m = sp.getString('nav.toll.mode'), pay = sp.getString('nav.toll.pay');
+    for (final v in TollMode.values) {
+      if (v.name == m) into.mode = v;
+    }
+    for (final v in TollPayment.values) {
+      if (v.name == pay) into.payment = v;
+    }
+  }
+
+  @override
+  Future<void> save(TollPrefs from) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('nav.toll.mode', from.mode.name);
+    await sp.setString('nav.toll.pay', from.payment.name);
+  }
+}
+
+/// In-memory store for tests.
+class MemoryTollPrefsStore implements TollPrefsStore {
+  String? mode, pay;
+  @override
+  Future<void> load(TollPrefs into) async {
+    for (final v in TollMode.values) {
+      if (v.name == mode) into.mode = v;
+    }
+    for (final v in TollPayment.values) {
+      if (v.name == pay) into.payment = v;
+    }
+  }
+
+  @override
+  Future<void> save(TollPrefs from) async {
+    mode = from.mode.name;
+    pay = from.payment.name;
+  }
+}
+
 /// Loads the citywide road data once and keeps it for the app's life.
 class NavData {
-  NavData(this.graph, {TrafficModel? traffic, LiveFeeds? feeds})
+  NavData(this.graph, {TrafficModel? traffic, TollTable? tolls, LiveFeeds? feeds})
       : geocoder = Geocoder(graph),
         feeds = feeds ?? LiveFeeds() {
-    conditions = RouteConditions(graph: graph, traffic: traffic, zone: CongestionZone.fromGraph(graph));
+    conditions = RouteConditions(graph: graph, traffic: traffic, zone: CongestionZone.fromGraph(graph), tollTable: tolls);
     router = conditions.makeRouter();
   }
   final RoadGraph graph;
@@ -55,7 +104,13 @@ class NavData {
         } catch (e, st) {
           CrashLog.recordError('nav speed profile', e, st);
         }
-        final d = NavData(g, traffic: traffic);
+        TollTable? tolls;
+        try {
+          tolls = TollTable.fromJsonString(await rootBundle.loadString('assets/nav/tolls.json'));
+        } catch (e, st) {
+          CrashLog.recordError('nav toll table', e, st);
+        }
+        final d = NavData(g, traffic: traffic, tolls: tolls);
         g.warmUp();
         return d;
       }();
@@ -70,14 +125,16 @@ class NavData {
 
 /// Screen logic for "drive to ...": search, preview, live guidance, arrival. No map code here, so it is testable.
 class NavController extends ChangeNotifier {
-  NavController({required this.positions, this.speak, Future<NavData> Function()? loader, DateTime Function()? clock})
+  NavController({required this.positions, this.speak, Future<NavData> Function()? loader, DateTime Function()? clock, TollPrefsStore? tollStore})
       : _loader = loader ?? NavData.load,
+        _tollStore = tollStore ?? SharedTollPrefsStore(),
         _clock = clock ?? DateTime.now;
 
   final NavPositionSource positions;
   final void Function(String text)? speak;
   final Future<NavData> Function() _loader;
   final DateTime Function() _clock;
+  final TollPrefsStore _tollStore;
 
   NavPhase phase = NavPhase.loading;
   String? error;
@@ -87,6 +144,14 @@ class NavController extends ChangeNotifier {
   NavSession? session;
   RoutePlan? previewPlan;
   String conditionsNote = '';
+
+  /// What the previewed route costs in tolls.
+  TollQuote quote = TollQuote.none;
+
+  /// A cheaper-in-tolls alternative to the previewed route, when one exists, with how much longer it takes.
+  RoutePlan? cheaperPlan;
+  TollQuote? cheaperQuote;
+  double cheaperExtraS = 0;
   NavFix? lastFix;
   bool muted = false;
   bool _disposed = false;
@@ -96,6 +161,11 @@ class NavController extends ChangeNotifier {
     try {
       data = await _loader();
       if (_disposed) return;
+      try {
+        await _tollStore.load(data!.conditions.tollPrefs);
+      } catch (e, st) {
+        CrashLog.recordError('nav toll prefs load', e, st);
+      }
       phase = NavPhase.search;
     } catch (e, st) {
       CrashLog.recordError('nav data load', e, st);
@@ -153,10 +223,70 @@ class NavController extends ChangeNotifier {
       return;
     }
     previewPlan = plan;
+    _priceAndAlternative(d, from, to, fix, plan);
     conditionsNote = d.conditions.describe(_clock());
     phase = NavPhase.preview;
     error = null;
     notifyListeners();
+  }
+
+  void _priceAndAlternative(NavData d, Snap from, Snap to, NavFix fix, RoutePlan plan) {
+    final cond = d.conditions;
+    final now = _clock();
+    quote = cond.quote(plan, now);
+    cheaperPlan = null;
+    cheaperQuote = null;
+    cheaperExtraS = 0;
+    if (!quote.hasTolls || cond.tolls == null || cond.tollPrefs.mode == TollMode.avoid) return;
+    final saved = cond.tollPrefs.mode;
+    cond.tollPrefs.mode = TollMode.avoid;
+    try {
+      final alt = d.router.route(from, to, heading: fix.heading, speedMps: fix.speedMps ?? 0, when: now);
+      if (alt != null) {
+        final aq = cond.quote(alt, now);
+        if (aq.total < quote.total - 0.005) {
+          cheaperPlan = alt;
+          cheaperQuote = aq;
+          cheaperExtraS = alt.timeS - plan.timeS;
+        }
+      }
+    } finally {
+      cond.tollPrefs.mode = saved;
+    }
+  }
+
+  /// Switch the preview to the cheaper-in-tolls route.
+  void useCheaperRoute() {
+    final alt = cheaperPlan, q = cheaperQuote;
+    if (alt == null || q == null) return;
+    previewPlan = alt;
+    quote = q;
+    cheaperPlan = null;
+    cheaperQuote = null;
+    cheaperExtraS = 0;
+    notifyListeners();
+  }
+
+  TollPrefs? get tollPrefs => data?.conditions.tollPrefs;
+
+  /// Change a toll choice, remember it, and refresh the route if one is on screen.
+  Future<void> setTolls({TollMode? mode, TollPayment? payment}) async {
+    final d = data;
+    if (d == null) return;
+    final p = d.conditions.tollPrefs;
+    if (mode != null) p.mode = mode;
+    if (payment != null) p.payment = payment;
+    try {
+      await _tollStore.save(p);
+    } catch (e, st) {
+      CrashLog.recordError('nav toll prefs save', e, st);
+    }
+    final dest = destination;
+    if (phase == NavPhase.preview && dest != null) {
+      await choose(dest);
+    } else {
+      notifyListeners();
+    }
   }
 
   void _fail(String message) {

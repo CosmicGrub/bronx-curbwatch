@@ -33,6 +33,17 @@ Implements Masterfile 27.3 items A-C in their foreground, offline form. Transit 
 #### Known limits (honest)
 - New messages are English only for now (the other 6 languages still need translating). No accuracy ring is drawn yet (the phone's own location dot is used). The web preview map has not been given the button. Not tested on a phone.
 
+### NOT in 0.11.0: Citywide driving navigation (merged locally; unreleased; simulated tests only, never run on a phone or in a car)
+#### Added
+- [NAV] **Citywide road graph** (`core/nav/road_graph.dart`, asset `assets/nav/nyc_roads.cwg`, 9.6 MB, built by `tools/nav/build_road_graph.py` from the city street centreline file): all five boroughs, 107,675 street segments, one-way aware (direction rule verified on the data), bridges and tunnels connect the boroughs.
+- [NAV] **Router, turn-by-turn, search and guidance** (`router.dart`, `maneuvers.dart`, `geocoder.dart`, `nav_session.dart`): turn costs, no illegal U-turns, named spoken steps, offline address/street/intersection search with a borough, off-route detection and reroute, arrival. **Drive screen** (`features/nav/`) and a Drive button on the map.
+- [NAV] **On foot or on wheels** (`core/session/experience_mode.dart`): with a car connected the app drops walking wording; 10 s grace after disconnect.
+- [NAV] **Rush hour, weather, closures, snow priority** (`conditions.dart`, `live_feeds.dart`, `assets/nav/speed_profile.json`): hour-of-week congestion from about 755,000 DOT speed readings, today's construction closures matched by position and street name, National Weather Service class by a fixed borough point (your position is never sent), plow-priority streets in snow.
+- [NAV] **Tolls** (`tolls.dart`, `assets/nav/tolls.json`): car prices for 9 MTA crossings and the Manhattan congestion toll (peak/overnight, E-ZPass or by mail, once-a-day, tunnel credit), charged on entry. Routing choices Fastest / Balanced / Avoid tolls and E-ZPass or not, remembered on the phone. The preview card lists each toll, offers a cheaper route with the extra minutes, and shows the rate date.
+#### Known limits (honest)
+- Nothing is device-tested; the screens have no widget tests. No turn restrictions, lanes or signals (not in any free city file). Traffic factors come from arterial sensors (thin in the Bronx). Weather multipliers and the snow-plow letters are assumptions. Addresses are interpolated. Navigation text and voice are English only.
+- Tolls: rates were read from agency pages on 2026-12-02 (Port Authority rates only from secondary sources, listed for information, not routed). The collection direction is verified only for the Verrazzano (toward Staten Island); the other crossings are assumed tolled both ways. The congestion line is fitted to 60th Street. Time of entry is taken as the departure time.
+
 ## 0.10.0 · 2026-12-01 · Guide me to the car, Car not there?, garage level (builds on `efb286b`)
 Implements the foreground-safe part of Masterfile 26.1 (items 5 compass arrow with haptics/voice, 10 car-missing flow, 8 garage level, 11 screen-reader announcements, 4 honest accuracy, 16 leave-by text). No device test; unit tests only. Everything needing background location, a new data pipeline or a hosted service is NOT built (see Masterfile 26.2).
 

@@ -9,6 +9,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/nav/geocoder.dart';
 import '../../core/nav/maneuvers.dart';
+import '../../core/nav/tolls.dart';
 import '../../core/nav/nav_geo.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/voice/voice_readout.dart';
@@ -311,6 +312,7 @@ class _NavScreenState extends State<NavScreen> {
               padding: const EdgeInsets.only(bottom: 6),
               child: Text('Accounts for: ${c.conditionsNote}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 15)),
             ),
+          ..._tollLines(p),
           Text('Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
               style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
           const SizedBox(height: 14),
@@ -320,6 +322,62 @@ class _NavScreenState extends State<NavScreen> {
             Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton(onPressed: c.start, child: const Text('Start', style: TextStyle(fontSize: 19))))),
           ]),
         ]));
+  }
+
+  /// Toll price, itemised, with the toll settings and a cheaper alternative when there is one.
+  List<Widget> _tollLines(CurbPalette p) {
+    final prefs = c.tollPrefs;
+    if (prefs == null || c.data?.conditions.tolls == null) return const [];
+    final table = c.data!.conditions.tolls!.table;
+    final q = c.quote;
+    final muted = TextStyle(color: p.onSurface.withValues(alpha: 0.85), fontSize: 14);
+    final alt = c.cheaperPlan, aq = c.cheaperQuote;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(q.hasTolls ? 'Tolls ${q.totalText} (${prefs.payment == TollPayment.ezpass ? 'E-ZPass' : 'by mail'})' : 'No tolls on this route',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      ),
+      for (final i in q.items)
+        Padding(
+          padding: const EdgeInsets.only(left: 8, bottom: 2),
+          child: Text('${i.label}  ${i.dollars < 0 ? '-' : ''}\$${i.dollars.abs().toStringAsFixed(2)}', style: muted),
+        ),
+      if (alt != null && aq != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                  'Cheaper way: ${aq.hasTolls ? aq.totalText : 'no tolls'}, ${c.cheaperExtraS >= 45 ? '+${NavText.duration(c.cheaperExtraS)}' : 'about the same time'}',
+                  style: const TextStyle(fontSize: 16)),
+            ),
+            FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size(72, 48)), onPressed: c.useCheaperRoute, child: const Text('Use it')),
+          ]),
+        ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final m in TollMode.values)
+            ChoiceChip(
+              label: Text(switch (m) { TollMode.ignore => 'Fastest', TollMode.balanced => 'Balanced', TollMode.avoid => 'Avoid tolls' }),
+              selected: prefs.mode == m,
+              onSelected: (_) => unawaited(c.setTolls(mode: m)),
+            ),
+          for (final t in TollPayment.values)
+            ChoiceChip(
+              label: Text(t == TollPayment.ezpass ? 'E-ZPass' : 'No E-ZPass'),
+              selected: prefs.payment == t,
+              onSelected: (_) => unawaited(c.setTolls(payment: t)),
+            ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text('Toll rates are for cars, in effect since ${table.ratesEffective}, last checked ${table.verifiedOn}. They change, and the congestion toll is charged once a day, so you may already have paid.',
+            style: muted),
+      ),
+    ];
   }
 
   IconData _icon(TurnKind k) => switch (k) {

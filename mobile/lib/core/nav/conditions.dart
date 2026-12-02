@@ -3,6 +3,7 @@ import 'nav_geo.dart';
 import 'road_graph.dart';
 import 'router.dart';
 import 'street_names.dart';
+import 'tolls.dart';
 
 enum WeatherKind { clear, rain, heavyRain, snow, ice, fog }
 
@@ -102,14 +103,19 @@ class CongestionZone {
 /// Everything that changes what a route costs: time of day, weather, closures, and the driver's own choices. One instance is
 /// shared with the [Router] through [timeFactor] and [blocked], so changing a field changes the next route.
 class RouteConditions {
-  RouteConditions({required this.graph, TrafficModel? traffic, this.zone}) : traffic = traffic ?? TrafficModel.empty();
+  RouteConditions({required this.graph, TrafficModel? traffic, this.zone, TollTable? tollTable})
+      : traffic = traffic ?? TrafficModel.empty(),
+        tolls = tollTable == null ? null : TollIndex(graph, tollTable);
 
   final RoadGraph graph;
   TrafficModel traffic;
   final CongestionZone? zone;
 
+  /// Toll crossings matched to street segments; null when no toll table was loaded (tolls are then not priced or avoided).
+  final TollIndex? tolls;
+  final TollPrefs tollPrefs = TollPrefs();
+
   WeatherKind weather = WeatherKind.clear;
-  bool avoidTollZone = false;
   bool useTraffic = true;
 
   /// Segment indexes closed for construction right now.
@@ -138,7 +144,6 @@ class RouteConditions {
       // in snow and ice, streets with no plow priority are cleared last: avoid them when there is a choice
       if ((weather == WeatherKind.snow || weather == WeatherKind.ice) && seg.snowClass == 0 && seg.rwType == 1) f *= 1.25;
     }
-    if (avoidTollZone && tolled(segIndex)) f *= 1.8;
     return f;
   }
 
@@ -161,8 +166,36 @@ class RouteConditions {
 
   bool blocked(RoadSeg seg, int segIndex) => closedSegs.contains(segIndex);
 
+  /// Dollars charged when driving from edge [a] onto edge [b]: a bridge or tunnel toll on the way in, or the congestion toll
+  /// when crossing into the zone. Tunnel credits are left out here (they only matter for the price shown).
+  double tollDollars(int a, int b, DateTime? when) {
+    final t = tolls;
+    if (t == null) return 0;
+    var d = 0.0;
+    final c = t.entered(a, b);
+    if (c >= 0) d += t.table.crossings[c].price(tollPrefs.payment);
+    if (a >= 0 && tolled(graph.eSeg[b]) && !tolled(graph.eSeg[a])) {
+      d += t.table.congestion.charge(when ?? DateTime.now(), tollPrefs.payment);
+    }
+    return d;
+  }
+
+  double extraCost(int a, int b, DateTime? when) {
+    final spd = tollPrefs.secondsPerDollar;
+    if (spd == 0) return 0;
+    final d = tollDollars(a, b, when);
+    return d == 0 ? 0 : d * spd;
+  }
+
+  /// What a finished route costs in tolls (display only).
+  TollQuote quote(RoutePlan plan, DateTime when) {
+    final t = tolls;
+    if (t == null) return TollQuote.none;
+    return quoteRoute(plan: plan, index: t, inCongestionZone: tolled, when: when, payment: tollPrefs.payment);
+  }
+
   /// A router that reads these conditions on every route.
-  Router makeRouter() => Router(graph, timeFactor: timeFactor, blocked: blocked);
+  Router makeRouter() => Router(graph, timeFactor: timeFactor, blocked: blocked, extraCost: extraCost);
 
   /// Short human line describing what is being factored in, for the preview card.
   String describe(DateTime when) {
@@ -170,7 +203,7 @@ class RouteConditions {
     if (useTraffic && !traffic.isEmpty) parts.add('typical traffic for this hour');
     if (weather != WeatherKind.clear) parts.add(_weatherName(weather));
     if (closedSegs.isNotEmpty) parts.add('${closedSegs.length} closed blocks avoided');
-    if (avoidTollZone) parts.add('avoiding the congestion zone');
+    if (tolls != null && tollPrefs.mode == TollMode.avoid) parts.add('avoiding tolls where possible');
     return parts.join(' · ');
   }
 

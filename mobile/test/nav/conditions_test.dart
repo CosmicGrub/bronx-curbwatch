@@ -10,7 +10,6 @@ import 'package:bronx_curbwatch/core/nav/conditions.dart';
 import 'package:bronx_curbwatch/core/nav/geocoder.dart';
 import 'package:bronx_curbwatch/core/nav/live_feeds.dart';
 import 'package:bronx_curbwatch/core/nav/road_graph.dart';
-import 'package:bronx_curbwatch/core/nav/router.dart';
 
 void main() {
   late RoadGraph g;
@@ -66,20 +65,6 @@ void main() {
     expect(snow.timeS, greaterThan(clear.timeS * 1.2));
     int unprioritised(List<int> edges) => edges.where((e) => g.segs[g.eSeg[e]].snowClass == 0 && g.segs[g.eSeg[e]].rwType == 1).length;
     expect(unprioritised(snow.edges), lessThanOrEqualTo(unprioritised(clear.edges)));
-  });
-
-  test('avoiding the toll zone does not put more of the route inside it', () {
-    final from = g.snap(40.7826, -73.9728)!; // upper west side
-    final to = g.snap(40.6826, -73.9754)!; // Barclays, Brooklyn
-    final c = RouteConditions(graph: g, traffic: traffic, zone: zone);
-    double tolledM(RoutePlan p) => p.edges.where((e) => c.tolled(g.eSeg[e])).fold<double>(0, (a, e) => a + g.segs[g.eSeg[e]].lengthM);
-
-    final r = c.makeRouter();
-    final base = r.route(from, to, when: DateTime(2026, 12, 1, 12))!;
-    c.avoidTollZone = true;
-    final avoid = r.route(from, to, when: DateTime(2026, 12, 1, 12))!;
-    expect(tolledM(avoid), lessThanOrEqualTo(tolledM(base) + 1));
-    expect(avoid.distanceM, greaterThan(0));
   });
 
   test('closure lines close the matching street only', () {

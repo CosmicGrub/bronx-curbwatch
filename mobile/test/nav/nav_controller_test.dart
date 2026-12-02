@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:bronx_curbwatch/core/nav/live_feeds.dart';
 import 'package:bronx_curbwatch/core/nav/nav_geo.dart';
 import 'package:bronx_curbwatch/core/nav/road_graph.dart';
+import 'package:bronx_curbwatch/core/nav/tolls.dart';
 import 'package:bronx_curbwatch/features/nav/nav_controller.dart';
 
 class FakePositions implements NavPositionSource {
@@ -24,10 +25,11 @@ class FakePositions implements NavPositionSource {
 void main() {
   late NavData data;
   setUpAll(() => data = NavData(RoadGraph.fromBytes(File('assets/nav/nyc_roads.cwg').readAsBytesSync()),
+      tolls: TollTable.fromJsonString(File('assets/nav/tolls.json').readAsStringSync()),
       feeds: LiveFeeds(client: MockClient((_) async => http.Response('[]', 200)))));
 
-  Future<NavController> ready(FakePositions p, List<String> said) async {
-    final c = NavController(positions: p, speak: said.add, loader: () async => data);
+  Future<NavController> ready(FakePositions p, List<String> said, {TollPrefsStore? store}) async {
+    final c = NavController(positions: p, speak: said.add, loader: () async => data, tollStore: store ?? MemoryTollPrefsStore());
     await c.init();
     return c;
   }
@@ -109,5 +111,43 @@ void main() {
     expect(c.previewPlan!.distanceM, greaterThan(20000));
     c.dispose();
     expect(metersBetween(40.6437, -74.0736, c.previewPlan!.origin.lat, c.previewPlan!.origin.lng), lessThan(250));
+  });
+
+  test('toll prices show in the preview, a cheaper route is offered, and choices are remembered and re-route', () async {
+    final store = MemoryTollPrefsStore();
+    // Midtown Manhattan to Long Island City: the fastest way is the Queens Midtown Tunnel (toll)
+    final p = FakePositions(const NavFix(40.7569, -73.9903, speedMps: 0));
+    final c = await ready(p, [], store: store);
+    data.conditions.tollPrefs
+      ..mode = TollMode.ignore
+      ..payment = TollPayment.ezpass;
+    c.search('Jackson Ave & Vernon Blvd, Queens');
+    await c.choose(c.results.first);
+    expect(c.phase, NavPhase.preview);
+    expect(c.quote.hasTolls, isTrue);
+    final fastTotal = c.quote.total;
+    expect(c.cheaperPlan, isNotNull);
+    expect(c.cheaperQuote!.total, lessThan(fastTotal));
+    expect(c.cheaperExtraS, greaterThan(0));
+    c.useCheaperRoute();
+    expect(c.quote.total, lessThan(fastTotal));
+    expect(c.cheaperPlan, isNull);
+
+    // choosing "avoid" is stored and the route refreshes
+    await c.setTolls(mode: TollMode.avoid);
+    expect(store.mode, 'avoid');
+    expect(c.phase, NavPhase.preview);
+    await c.setTolls(payment: TollPayment.mail);
+    expect(store.pay, 'mail');
+
+    // a new controller reads the saved choice back
+    final c2 = await ready(p, [], store: store);
+    expect(c2.tollPrefs!.mode, TollMode.avoid);
+    expect(c2.tollPrefs!.payment, TollPayment.mail);
+    data.conditions.tollPrefs
+      ..mode = TollMode.balanced
+      ..payment = TollPayment.ezpass;
+    c.dispose();
+    c2.dispose();
   });
 }

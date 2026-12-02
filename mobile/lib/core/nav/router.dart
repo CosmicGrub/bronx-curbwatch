@@ -11,6 +11,10 @@ typedef EdgeTimeFactor = double Function(RoadSeg seg, int segIndex, DateTime? wh
 /// Return true to forbid a segment entirely (closure, truck restriction, user avoid-list).
 typedef SegmentBlocked = bool Function(RoadSeg seg, int segIndex);
 
+/// Extra cost in seconds for driving from edge [fromEdge] onto edge [toEdge] (tolls, fees). Must be >= 0 so the search stays
+/// correct. [fromEdge] is -1 for the first edge of a route.
+typedef EdgeExtraCost = double Function(int fromEdge, int toEdge, DateTime? when);
+
 class RoutePlan {
   RoutePlan({
     required this.edges,
@@ -46,11 +50,12 @@ class TurnCosts {
 }
 
 class Router {
-  Router(this.graph, {this.timeFactor, this.blocked, this.turns = const TurnCosts()});
+  Router(this.graph, {this.timeFactor, this.blocked, this.extraCost, this.turns = const TurnCosts()});
 
   final RoadGraph graph;
   final EdgeTimeFactor? timeFactor;
   final SegmentBlocked? blocked;
+  final EdgeExtraCost? extraCost;
   final TurnCosts turns;
 
   // 70 mph in m/s: fastest thing the straight-line heuristic may assume.
@@ -149,7 +154,7 @@ class Router {
         final fs = graph.eSeg[f];
         if (blockedSeg(fs) && fs != from.seg) continue;
         if (_isUTurn(e, f) && !deadEnd) continue;
-        final tc = _turnCost(e, f);
+        final tc = _turnCost(e, f) + (extraCost == null ? 0.0 : math.max(0.0, extraCost!(e, f, when)));
         if (fs == destSeg) {
           final total = g[e] + tc + partialToDest(f);
           if (total < bestTotal) {
