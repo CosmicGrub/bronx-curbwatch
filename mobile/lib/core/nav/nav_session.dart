@@ -102,9 +102,10 @@ class NavSession extends ChangeNotifier {
   double get distToNextM => nextStep == null ? 0 : math.max(0, nextStep!.alongM - alongM);
 
   /// Start guiding. Returns false (state failed) when no route exists.
-  bool start(Snap origin, Snap dest, {double? heading, double speedMps = 0}) {
+  /// When [preview] is given, the route the person saw and chose is the one driven (no silent recalculation).
+  bool start(Snap origin, Snap dest, {double? heading, double speedMps = 0, RoutePlan? preview}) {
     _dest = dest;
-    final p = router.route(origin, dest, heading: heading, speedMps: speedMps, when: _clock());
+    final p = preview ?? router.route(origin, dest, heading: heading, speedMps: speedMps, when: _clock());
     if (p == null) {
       state = NavState.failed;
       notice = strings.noRouteFound;

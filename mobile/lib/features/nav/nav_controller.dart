@@ -478,7 +478,11 @@ class NavController extends ChangeNotifier {
     );
     s.addListener(notifyListeners);
     session = s;
-    if (!s.start(plan.origin, plan.dest, heading: walking ? null : lastFix?.heading, speedMps: walking ? 0 : lastFix?.speedMps ?? 0)) {
+    // Drive the route that was previewed unless the person has moved well away from where it begins (then recalculate).
+    final fix = lastFix;
+    final o = plan.geometry.isEmpty ? null : plan.geometry.first;
+    final moved = fix != null && o != null && metersBetween(fix.lat, fix.lng, o.lat, o.lng) > 80;
+    if (!s.start(plan.origin, plan.dest, heading: walking ? null : lastFix?.heading, speedMps: walking ? 0 : lastFix?.speedMps ?? 0, preview: moved ? null : plan)) {
       _fail(walking ? strings.errNoWalkRouteShort : strings.errNoDriveRouteShort);
       return;
     }

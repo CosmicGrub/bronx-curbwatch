@@ -430,7 +430,7 @@
     },
     "x-safety": true
   },
-  "verdictLabelAllowed": "Legal",
+  "verdictLabelAllowed": "No restriction found",
   "@verdictLabelAllowed": {
     "x-safety": true
   },
@@ -901,7 +901,7 @@
   "@ruleConstructionNowTitle": {
     "x-safety": true
   },
-  "ruleConstructionNowDetail": "{purpose} until {end}. Vehicles may be towed.",
+  "ruleConstructionNowDetail": "{purpose} until {end}. Work zones can be signed no-parking: read the posted signs.",
   "@ruleConstructionNowDetail": {
     "placeholders": {
       "purpose": {

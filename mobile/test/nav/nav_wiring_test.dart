@@ -111,6 +111,17 @@ void main() {
     c.dispose();
   });
 
+  test('Start drives the route that was previewed (same plan object), not a silent recalculation', () async {
+    final pos = FakePositions(const NavFix(40.8183, -73.9262, speedMps: 0));
+    final c = await ready(pos, <String>[]);
+    await c.chooseAt('Spot', 40.8230, -73.9250);
+    final previewed = c.previewPlan;
+    expect(previewed, isNotNull);
+    c.start();
+    expect(identical(c.session!.plan, previewed), isTrue);
+    c.dispose();
+  });
+
   test('arrival needs the route to be nearly done, not just a short straight line', () async {
     // metersBetween is symmetric; this pins the profile numbers the rule relies on
     expect(NavProfile.drive.arriveM * 4, 120);

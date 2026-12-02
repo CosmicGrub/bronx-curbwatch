@@ -195,7 +195,7 @@ class _NavScreenState extends State<NavScreen> {
           const LineLayerProperties(lineColor: '#4C9AFF', lineWidth: 7.0, lineOpacity: 0.95, lineCap: 'round', lineJoin: 'round'),
           enableInteraction: false);
       await m.addCircleLayer(
-          _dst, 'nav-dest-dot', const CircleLayerProperties(circleColor: '#E5484D', circleRadius: 9.0, circleStrokeColor: '#FFFFFF', circleStrokeWidth: 3.0),
+          _dst, 'nav-dest-dot', const CircleLayerProperties(circleColor: '#E5484D', circleRadius: 9.0, circleStrokeColor: '#ECECEC', circleStrokeWidth: 3.0),
           enableInteraction: false);
       _styleReady = true;
       await _drawRoute();

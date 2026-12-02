@@ -102,7 +102,7 @@ void main() {
   group('English default is unchanged', () {
     test('no setting means English text', () {
       expect(CurbL10n.current.tag, 'en');
-      expect(CurbColors.labelForVerdict(Verdict.allowed), 'Legal');
+      expect(CurbColors.labelForVerdict(Verdict.allowed), 'No restriction found');
       expect(CurbColors.labelForVerdict(Verdict.restricted), 'Restricted soon');
       expect(CurbColors.labelForVerdict(Verdict.forbidden), 'No parking');
       expect(RuleCategory.noStanding.label, 'No Standing');

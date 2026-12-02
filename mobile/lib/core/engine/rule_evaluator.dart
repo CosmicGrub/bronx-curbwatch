@@ -517,8 +517,10 @@ class RuleEvaluator {
       for (final pm in i.permits) {
         if (!pm.end.isAfter(now)) continue;
         if (!pm.start.isAfter(now)) {
+          // A permit alone never proves a curb is closed (most are sidewalk or paperwork permits and carry no side or hours),
+          // so it is a caution. Hard closures come from the street-closure feed or a posted sign.
           add(Finding(
-            severity: FindingSeverity.hard,
+            severity: FindingSeverity.soft,
             category: RuleCategory.noStopping,
             title: CurbL10n.t.ruleConstructionNowTitle,
             detail: CurbL10n.t.ruleConstructionNowDetail(pm.purpose ?? CurbL10n.t.ruleStreetWorkDefault, _dayHm(pm.end, now)),
