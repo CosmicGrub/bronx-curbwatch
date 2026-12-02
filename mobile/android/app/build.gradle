@@ -29,6 +29,56 @@ def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAl
 def allowDebugSigning = (project.findProperty("allowDebugSigning") ?: System.getenv("ALLOW_DEBUG_SIGNING") ?: "")
         .toString() in ["1", "true", "TRUE", "yes"]
 
+// ---- Release gate: pinned manifest key (fail closed) and Dart obfuscation --------------------------------------
+// The app verifies every pack manifest and live-overrides document against an Ed25519 public key pinned at BUILD time
+// (--dart-define=CURBWATCH_MANIFEST_PUBKEY=<base64 of the raw 32-byte key>). With no key the app rejects every document, so a
+// release that talks to a server (CURBWATCH_API set) but has no valid key would be a release that can never update. It is refused
+// here instead of discovered on a phone. A build without CURBWATCH_API runs on bundled data only and needs no key.
+//
+// Recommended release command (Dart obfuscation makes the shipped code harder to read; archive build/symbols with the release,
+// it is the only way to de-obfuscate Dart crash traces; keep R8's mapping.txt too):
+//   flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols \
+//       --dart-define=CURBWATCH_API=https://... --dart-define=CURBWATCH_MANIFEST_PUBKEY=<base64 32 bytes>
+// tools/release/build_release.sh and .github/workflows/build.yml must pass the same flags (see backend/SECURITY_FOLLOWUPS.md).
+def releaseDartDefines = {
+    def out = [:]
+    def raw = project.findProperty("dart-defines")
+    if (raw) {
+        raw.toString().split(",").each { enc ->
+            try {
+                def kv = new String(enc.trim().decodeBase64(), "UTF-8")
+                def i = kv.indexOf("=")
+                if (i > 0) out[kv.substring(0, i)] = kv.substring(i + 1)
+            } catch (Exception ignored) { /* a malformed define is ignored, as Flutter ignores it */ }
+        }
+    }
+    return out
+}
+
+tasks.register("verifyReleaseDartDefines") {
+    group = "verification"
+    description = "Fails when a server-enabled release has no valid pinned manifest public key; warns when Dart obfuscation is off."
+    doLast {
+        def d = releaseDartDefines()
+        def api = (d["CURBWATCH_API"] ?: "").trim()
+        if (api) {
+            def keys = ((d["CURBWATCH_MANIFEST_PUBKEY"] ?: "") + "," + (d["CURBWATCH_MANIFEST_PUBKEYS"] ?: ""))
+                    .split(",").collect { it.trim() }.findAll { it }
+            def valid = keys.findAll { k -> try { k.decodeBase64().length == 32 } catch (Exception ignored) { false } }
+            if (valid.isEmpty()) {
+                throw new GradleException(
+                    "CURBWATCH_API is set but CURBWATCH_MANIFEST_PUBKEY is empty or is not a base64-encoded 32-byte Ed25519 key. " +
+                    "The app fails closed without a pinned key (it would reject every pack and every live override). " +
+                    "Pass --dart-define=CURBWATCH_MANIFEST_PUBKEY=<base64 raw public key>; see backend/SECURITY_FOLLOWUPS.md.")
+            }
+        }
+        if (!(project.findProperty("dart-obfuscation") ?: "").toString().equalsIgnoreCase("true")) {
+            logger.warn("WARNING: this release build is NOT Dart-obfuscated. Add --obfuscate --split-debug-info=build/symbols " +
+                    "to `flutter build` and archive build/symbols (see the comment above releaseDartDefines in app/build.gradle).")
+        }
+    }
+}
+
 android {
     namespace "com.bronxcurbwatch"
     compileSdk 36
@@ -94,6 +144,10 @@ dependencies {
     implementation "androidx.core:core-ktx:1.15.0"
     implementation "com.google.android.gms:play-services-location:21.3.0"   // Activity Recognition transitions (R3)
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+}
+
+tasks.configureEach { task ->
+    if (task.name ==~ /(package|assemble|bundle)Release.*/) task.dependsOn("verifyReleaseDartDefines")
 }
 
 // Abort release builds that would be signed with the wrong key. Runs before any release packaging/signing task.
