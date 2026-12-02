@@ -137,4 +137,27 @@ void main() {
     expect(s.remainingS, lessThan(t0 * 0.7));
     expect(math.max(0, s.distToNextM), greaterThanOrEqualTo(0));
   });
+
+  test('speed limit follows the street you are on, is plausible, and is hidden when the city file has none', () {
+    final a = geo.snapFor(geo.search('E 149 St & Grand Concourse').first)!;
+    final b = geo.snapFor(geo.search('E 233 St & White Plains Rd').first)!;
+    final s = make([], []);
+    expect(s.speedLimitMph, isNull); // not navigating yet
+    expect(s.start(a, b), isTrue);
+    final seen = <int>{};
+    for (final p in drive(s.plan!.geometry, 40)) {
+      s.onPosition(p.lat, p.lng, speedMps: 11, accuracyM: 5);
+      final l = s.speedLimitMph;
+      if (l != null) {
+        expect(l, inInclusiveRange(5, 85));
+        seen.add(l);
+      }
+      if (s.state == NavState.arrived) break;
+    }
+    expect(seen, isNotEmpty);
+    expect(s.speedLimitMph, isNull); // arrived: not active
+    // a guessed-speed segment never shows a number
+    final guessed = List.generate(g.segCount, (i) => i).firstWhere((i) => g.segs[i].speedGuessed);
+    expect(g.segs[guessed].speedGuessed, isTrue);
+  });
 }

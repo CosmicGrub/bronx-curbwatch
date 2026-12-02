@@ -53,6 +53,23 @@ class NavSession extends ChangeNotifier {
   double get remainingM => math.max(0, totalM - alongM);
   double get remainingS => totalM <= 0 ? 0 : (plan!.timeS * remainingM / totalM);
   DateTime get eta => _clock().add(Duration(seconds: remainingS.round()));
+  /// Posted speed limit (mph) of the street segment you are on, or null when the city file has none for it (the router then
+  /// uses a default speed, which is not a limit and is never shown).
+  int? get speedLimitMph {
+    final pl = plan;
+    if (pl == null || pl.edges.isEmpty || !active) return null;
+    var i = 0;
+    for (var k = 0; k < pl.edgeGeomStart.length; k++) {
+      if (pl.edgeGeomStart[k] <= _geomHint) {
+        i = k;
+      } else {
+        break;
+      }
+    }
+    final seg = graph.segs[graph.eSeg[pl.edges[i]]];
+    return seg.speedGuessed ? null : seg.mph;
+  }
+
   NavStep? get nextStep => stepIndex < steps.length ? steps[stepIndex] : null;
   double get distToNextM => nextStep == null ? 0 : math.max(0, nextStep!.alongM - alongM);
 

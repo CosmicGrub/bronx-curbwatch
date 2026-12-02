@@ -23,7 +23,7 @@ import io.flutter.plugin.common.MethodChannel
  *   com.bronxcurbwatch/automotive  Dart <-> Android Auto car UI
  *   com.bronxcurbwatch/bluetooth   car-stereo auto-pin
  *   com.bronxcurbwatch/rtt         Wi-Fi scan + IEEE 802.11mc ranging
- *   com.bronxcurbwatch/screen      FLAG_SECURE on screens that show plates, tickets, photos or saved places
+ *   com.bronxcurbwatch/screen      FLAG_SECURE on screens that show plates, tickets, photos or saved places; setKeepOn keeps the screen awake during navigation
  */
 class MainActivity : FlutterActivity() {
 
@@ -111,6 +111,14 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread {
                         if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        result.success(null)
+                    }
+                }
+                "setKeepOn" -> {
+                    val on = call.argument<Boolean>("on") == true
+                    runOnUiThread {
+                        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         result.success(null)
                     }
                 }

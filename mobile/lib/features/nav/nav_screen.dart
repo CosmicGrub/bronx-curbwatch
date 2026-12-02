@@ -8,6 +8,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/nav/geocoder.dart';
+import '../../core/nav/keep_awake.dart';
 import '../../core/nav/maneuvers.dart';
 import '../../core/nav/tolls.dart';
 import '../../core/nav/nav_geo.dart';
@@ -79,6 +80,7 @@ class _NavScreenState extends State<NavScreen> {
   void dispose() {
     _debounce?.cancel();
     c.removeListener(_onChange);
+    _setAwake(false);
     c.dispose();
     _query.dispose();
     unawaited(_voice.stop());
@@ -86,9 +88,17 @@ class _NavScreenState extends State<NavScreen> {
   }
 
   NavPhase? _lastPhase;
+  bool _awake = false;
+  void _setAwake(bool on) {
+    if (on == _awake) return;
+    _awake = on;
+    unawaited(on ? KeepAwake.instance.acquire() : KeepAwake.instance.release());
+  }
+
   void _onChange() {
     if (!mounted) return;
     setState(() {});
+    _setAwake(c.phase == NavPhase.guiding);
     final phaseChanged = _lastPhase != c.phase;
     _lastPhase = c.phase;
     unawaited(_drawRoute(fit: phaseChanged && c.phase == NavPhase.preview));
@@ -313,6 +323,9 @@ class _NavScreenState extends State<NavScreen> {
               child: Text('Accounts for: ${c.conditionsNote}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 15)),
             ),
           ..._tollLines(p),
+          Text('Speed cameras run around the clock in school zones, and their locations are not published.',
+              style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
+          const SizedBox(height: 4),
           Text('Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
               style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
           const SizedBox(height: 14),
@@ -380,6 +393,19 @@ class _NavScreenState extends State<NavScreen> {
     ];
   }
 
+  /// Speed-limit sign: warm off-white disc with a dark ring (no pure white, no flashing).
+  Widget _limitSign(CurbPalette p, int mph) => Semantics(
+        label: 'Speed limit $mph miles per hour',
+        child: Container(
+          width: 58,
+          height: 58,
+          margin: const EdgeInsets.only(left: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: const Color(0xFFF1EDE3), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF9B2B25), width: 4)),
+          child: Text('$mph', style: const TextStyle(color: Color(0xFF14181F), fontSize: 24, fontWeight: FontWeight.w800)),
+        ),
+      );
+
   IconData _icon(TurnKind k) => switch (k) {
         TurnKind.depart => Icons.navigation,
         TurnKind.straight => Icons.arrow_upward,
@@ -420,6 +446,7 @@ class _NavScreenState extends State<NavScreen> {
                   Text('Then ${NavText.instruction(then).toLowerCase()}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
+            if (s.speedLimitMph != null) _limitSign(p, s.speedLimitMph!),
           ]),
         ),
       ),
