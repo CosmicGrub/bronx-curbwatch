@@ -8,6 +8,7 @@ import 'package:bronx_curbwatch/core/session/closures_service.dart';
 import 'package:bronx_curbwatch/core/session/community_reports_service.dart';
 import 'package:bronx_curbwatch/core/session/pack_sync_service.dart';
 import 'package:bronx_curbwatch/core/session/paper_sign_rules.dart';
+import 'package:bronx_curbwatch/core/storage/device_profile_repository.dart' show SecretStore;
 import 'package:bronx_curbwatch/core/sync/curbwatch_api.dart';
 import 'package:bronx_curbwatch/core/sync/manifest_signature.dart';
 import 'package:bronx_curbwatch/core/sync/nyc_open_data.dart';
@@ -31,8 +32,9 @@ class _Api implements CurbWatchApi {
   _Api({this.manifest, this.manifestError});
   List<PackInfo>? manifest;
   Object? manifestError;
-  final String? reportResult = 'accepted';
   final posted = <List<String>>[];
+  final tokens = <String?>[];
+  int registered = 0;
   @override
   Future<List<PackInfo>> fetchManifest() async {
     if (manifestError != null) throw manifestError!;
@@ -42,15 +44,32 @@ class _Api implements CurbWatchApi {
   @override
   Future<File> downloadPack(PackInfo pack, File target) async => target;
   @override
-  Future<String?> postReport(String segmentId, String kind, String installId) async {
+  Future<String?> registerInstall(String installId) async {
+    registered++;
+    return 'issued-for-$installId';
+  }
+
+  @override
+  Future<ReportOutcome> postReportOutcome(String segmentId, String kind, String installId, {String? token}) async {
     posted.add([segmentId, kind, installId]);
-    return reportResult;
+    tokens.add(token);
+    return ReportOutcome.accepted;
   }
 
   @override
   Future<List<CommunityReport>> reportsFor(String segmentId) async => [CommunityReport('sign_missing', 3)];
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('api.${invocation.memberName}');
+}
+
+class _MemSecrets implements SecretStore {
+  final m = <String, String>{};
+  @override
+  Future<String?> read(String key) async => m[key];
+  @override
+  Future<void> write(String key, String value) async => m[key] = value;
+  @override
+  Future<void> delete(String key) async => m.remove(key);
 }
 
 VaultEntry _sign(String id, {String seg = 'S1', DateTime? from, DateTime? to, int days = 0x7F}) => VaultEntry(
@@ -139,19 +158,21 @@ void main() {
     test('creates one install token, reuses it and sends it with the report', () async {
       final db = CountingDb();
       final api = _Api();
-      final svc = CommunityReportsService(db: db, api: api);
+      final svc = CommunityReportsService(db: db, api: api, secrets: _MemSecrets());
       expect(await svc.report('S1', 'sign_missing'), 'accepted');
       expect(await svc.report('S2', 'rule_wrong'), 'accepted');
       expect(api.posted, hasLength(2));
       expect(api.posted[0][2], api.posted[1][2]);
       expect(api.posted[0][2].length, greaterThanOrEqualTo(8));
       expect(db.settings[CommunityReportsService.installIdKey], api.posted[0][2]);
+      expect(api.registered, 1, reason: 'registered once, then the stored token is reused');
+      expect(api.tokens, everyElement('issued-for-${api.posted[0][2]}'));
       expect((await svc.forSegment('S1')).single.count, 3);
     });
 
     test('a too-short stored token is replaced', () async {
       final db = CountingDb()..settings['install_id'] = 'abc';
-      final id = await CommunityReportsService(db: db, api: _Api()).installId();
+      final id = await CommunityReportsService(db: db, api: _Api(), secrets: _MemSecrets()).installId();
       expect(id.length, greaterThan(8));
     });
   });

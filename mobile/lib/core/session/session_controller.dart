@@ -254,6 +254,12 @@ class SessionController extends ChangeNotifier {
   Future<String?> reportCurb(String segmentId, String kind) =>
       _reports.report(segmentId, kind);
 
+  /// Sends crowd reports that were kept while the phone or server was offline. Never throws.
+  Future<int> flushQueuedReports() => _reports.flushQueued();
+
+  /// "Delete all my data": erases the install token from the secure store (throws if it cannot).
+  Future<void> clearInstallToken() => _reports.clearInstallToken();
+
   /// Asks the server for a block's recent reports, but only when the person opted in to sharing (the request itself tells the
   /// server which block they looked at).
   Future<List<CommunityReport>> communityReports(String segmentId) async =>
@@ -449,6 +455,7 @@ class SessionController extends ChangeNotifier {
       await db.setSetting('overrides_json', jsonEncode(j));
       statusMessage =
           overrides.fromServer ? 'Live overrides updated' : statusMessage;
+      unawaited(flushQueuedReports()); // the server answered, so queued crowd reports can go out now
     } catch (e, st) {
       CrashLog.recordError('overrides refresh', e, st);
       // A document that failed verification is not "offline": say so, and really drop back to the statutory calendar

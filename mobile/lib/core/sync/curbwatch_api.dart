@@ -327,25 +327,65 @@ class CurbWatchApi {
 
   static const Set<int> _any2xx = {200, 201, 202, 204};
 
+  /// Header the server requires on `POST /v1/reports` (token issued by `POST /v1/installs`).
+  static const installTokenHeader = 'X-Install-Token';
+
+  /// Asks the server for the install token bound to [installId] (`POST /v1/installs`). Returns null when the server is
+  /// unreachable, rate limited, not configured (503) or answers something unusable; never throws and never retries.
+  Future<String?> registerInstall(String installId) async {
+    if (blockedFor('installs') > Duration.zero) return null;
+    try {
+      final r = await _http
+          .post(_u('/v1/installs'), headers: {'content-type': 'application/json'}, body: jsonEncode({'install_id': installId}))
+          .timeout(const Duration(seconds: 6));
+      _check(r.statusCode, r.headers, r.body, 'installs', ok: const {200, 201});
+      final j = jsonDecode(r.body);
+      final t = j is Map ? j['token'] : null;
+      return t is String && t.length >= 8 && t.length <= 512 ? t : null;
+    } on RateLimitedException {
+      return null; // silent-ok: _check recorded the block; registration is retried only after the wait, by the next report.
+    } catch (e, st) {
+      CrashLog.recordError('install registration', e, st);
+      return null;
+    }
+  }
+
   /// Community report vote. Returns 'accepted', 'limited' (daily cap reached; no request is sent again until the next UTC day,
   /// even after a restart), 'slow_down' (per-IP rate limit; try again in about a minute) or null (offline / failed / rejected).
-  /// Nothing is ever retried automatically.
-  Future<String?> postReport(String segmentId, String kind, String installId) async {
+  /// Nothing is ever retried automatically. Callers that need to tell "queue and retry later" from "rejected" use [postReportOutcome].
+  Future<String?> postReport(String segmentId, String kind, String installId, {String? token}) async =>
+      switch (await postReportOutcome(segmentId, kind, installId, token: token)) {
+        ReportOutcome.accepted => 'accepted',
+        ReportOutcome.limited => 'limited',
+        ReportOutcome.slowDown => 'slow_down',
+        _ => null,
+      };
+
+  /// Same request as [postReport] with the outcome spelled out. Sends [token] as `X-Install-Token` when given.
+  /// 401 -> [ReportOutcome.unauthorized] (token missing, wrong or from another secret: re-register); network errors,
+  /// timeouts and 5xx (including 503 "server not configured") -> [ReportOutcome.transient] (worth queueing); any other 4xx
+  /// (for example 422 unknown segment) -> [ReportOutcome.rejected] (never retried).
+  Future<ReportOutcome> postReportOutcome(String segmentId, String kind, String installId, {String? token}) async {
     await _loadCaps();
-    if (_dailyBlocked('reports')) return 'limited';
-    if (blockedFor('reports') > Duration.zero) return 'slow_down';
+    if (_dailyBlocked('reports')) return ReportOutcome.limited;
+    if (blockedFor('reports') > Duration.zero) return ReportOutcome.slowDown;
     try {
       final r = await _http
           .post(_u('/v1/reports'),
-              headers: {'content-type': 'application/json'}, body: jsonEncode({'segment_id': segmentId, 'kind': kind, 'reporter': installId}))
+              headers: {'content-type': 'application/json', if (token != null && token.isNotEmpty) installTokenHeader: token},
+              body: jsonEncode({'segment_id': segmentId, 'kind': kind, 'reporter': installId}))
           .timeout(const Duration(seconds: 6));
       _check(r.statusCode, r.headers, r.body, 'reports', ok: const {202});
-      return 'accepted';
+      return ReportOutcome.accepted;
     } on RateLimitedException catch (e) {
-      return e.daily ? 'limited' : 'slow_down';
+      return e.daily ? ReportOutcome.limited : ReportOutcome.slowDown;
+    } on PermanentHttpException catch (e, st) {
+      if (e.status == 401) return ReportOutcome.unauthorized;
+      CrashLog.recordError('community report', e, st);
+      return ReportOutcome.rejected;
     } catch (e, st) {
-      CrashLog.recordError('community report', e, st); // the inspector shows "Could not send. Check your connection."; other 4xx/5xx are permanent for this tap
-      return null;
+      CrashLog.recordError('community report', e, st); // the inspector shows "Could not send. Check your connection."
+      return ReportOutcome.transient;
     }
   }
 
@@ -366,6 +406,9 @@ class CurbWatchApi {
     }
   }
 }
+
+/// How one report submission ended; see [CurbWatchApi.postReportOutcome].
+enum ReportOutcome { accepted, limited, slowDown, unauthorized, transient, rejected }
 
 class CommunityReport {
   const CommunityReport(this.kind, this.count);
