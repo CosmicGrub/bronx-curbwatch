@@ -307,5 +307,16 @@
   "settingsBlurbData": "Paquet de données de la carte, stockage, sauvegarde des réglages",
   "settingsBlurbPrivacy": "Consentement pour la plaque, exporter ou supprimer mes données",
   "settingsBlurbDiagnostics": "Journal d'erreurs local",
-  "settingsBlurbAbout": "Version, crédits, licences, limites"
+  "settingsBlurbAbout": "Version, crédits, licences, limites",
+  "pinpointFinding": "Recherche de votre position exacte…",
+  "pinpointHere": "Vous êtes ici, à environ {ft} pieds ({m} m) près.",
+  "pinpointRough": "Position approximative, à environ {ft} pieds ({m} m) près. Allez à découvert et touchez de nouveau pour un meilleur point.",
+  "pinpointWeak": "Signal faible : la position peut être décalée de {ft} pieds ({m} m). Allez à découvert et touchez de nouveau.",
+  "pinpointStale": "Il s'agit d'une position plus ancienne (il y a {seconds} s), pas votre position en direct. Touchez de nouveau quand le signal revient.",
+  "pinpointFailServiceOff": "La localisation est désactivée sur ce téléphone. Activez-la, puis touchez le bouton de localisation.",
+  "pinpointFailDenied": "L'autorisation de localisation n'a pas été accordée. Touchez de nouveau le bouton de localisation pour l'autoriser.",
+  "pinpointFailDeniedForever": "L'autorisation de localisation est bloquée. Autorisez-la dans les Réglages du téléphone pour cette appli, puis touchez de nouveau.",
+  "pinpointFailNoFix": "Pas encore de position. Allez à découvert et touchez de nouveau le bouton de localisation.",
+  "pinpointFollowOn": "Suivi de votre position activé. Faites glisser la carte pour l'arrêter.",
+  "pinpointFollowOff": "Suivi de votre position arrêté."
 }

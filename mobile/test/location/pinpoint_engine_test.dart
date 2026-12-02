@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:bronx_curbwatch/core/l10n/curb_l10n.dart';
+import 'package:bronx_curbwatch/core/l10n/curb_locales.dart';
 import 'package:bronx_curbwatch/core/location/pinpoint_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,5 +85,64 @@ void main() {
   test('failure messages are plain and distinct', () {
     final all = PinpointFailure.values.map(PinpointEngine.describeFailure).toSet();
     expect(all.length, PinpointFailure.values.length);
+  });
+
+  group('messages (typed, translated, numbers stay right)', () {
+    PinpointResult res(double acc, {int age = 1, PinpointQuality? q}) => PinpointResult(
+        lat: 40.82, lng: -73.91, accuracyM: acc, quality: q ?? PinpointEngine.qualityFor(acc, ageSeconds: age), ageSeconds: age, samples: 1);
+
+    test('messageFor carries the kind and whole numbers, not text', () {
+      expect(PinpointEngine.messageFor(res(5)), const PinpointMessage(PinpointMessageKind.here, ft: 16, m: 5));
+      expect(PinpointEngine.messageFor(res(20)).kind, PinpointMessageKind.here);
+      expect(PinpointEngine.messageFor(res(35)), const PinpointMessage(PinpointMessageKind.rough, ft: 115, m: 35));
+      expect(PinpointEngine.messageFor(res(80)), const PinpointMessage(PinpointMessageKind.weak, ft: 262, m: 80));
+      expect(PinpointEngine.messageFor(res(5, age: 125)), const PinpointMessage(PinpointMessageKind.stale, seconds: 125));
+      expect(PinpointEngine.failureMessage(PinpointFailure.noFix).kind, PinpointMessageKind.failNoFix);
+    });
+
+    test('English wording is exactly what the app said before translations', () {
+      CurbL10n.configure('');
+      expect(PinpointEngine.describe(res(5)), 'You are here, within about 16 ft (5 m).');
+      expect(PinpointEngine.describe(res(35)), 'Rough position, within about 115 ft (35 m). Move into the open and tap again for a better fix.');
+      expect(PinpointEngine.describe(res(80)), 'Weak signal: the position could be off by 262 ft (80 m). Move into the open and tap again.');
+      expect(PinpointEngine.describe(res(5, age: 125)), 'This is an older position (125s old), not your live location. Tap again once the signal returns.');
+      expect(PinpointEngine.describeFailure(PinpointFailure.serviceOff), 'Location is turned off on this phone. Turn it on, then tap the locate button.');
+      expect(const PinpointMessage(PinpointMessageKind.finding).text(CurbL10n.t), 'Finding your exact position…');
+      expect(const PinpointMessage(PinpointMessageKind.followOn).text(CurbL10n.t), 'Following your position. Drag the map to stop.');
+      expect(const PinpointMessage(PinpointMessageKind.followOff).text(CurbL10n.t), 'Stopped following your position.');
+    });
+
+    final shipped = [for (final l in CurbLocales.all) if (CurbLocales.isShipped(l) && l.tag != 'en') l];
+    test('every shipped language renders every message with the right numbers and no leftover placeholders', () {
+      expect(shipped.length, 6);
+      final msgs = [
+        for (final k in PinpointMessageKind.values) PinpointMessage(k, ft: 262, m: 80, seconds: 125),
+      ];
+      for (final l in shipped) {
+        final t = CurbL10n.forTag(l.tag);
+        final seen = <String>{};
+        for (final m in msgs) {
+          final out = m.text(t);
+          expect(out.trim(), isNotEmpty, reason: '${l.tag} ${m.kind}');
+          expect(out, isNot(contains('{')), reason: '${l.tag} ${m.kind} has an unfilled placeholder');
+          expect(out, isNot(contains('}')), reason: '${l.tag} ${m.kind}');
+          expect(out, isNot(m.text(CurbL10n.forTag('en'))), reason: '${l.tag} ${m.kind} is still English');
+          if (m.kind == PinpointMessageKind.here || m.kind == PinpointMessageKind.rough || m.kind == PinpointMessageKind.weak) {
+            expect(out, contains('262'), reason: '${l.tag} ${m.kind} feet');
+            expect(out, contains('80'), reason: '${l.tag} ${m.kind} metres');
+          }
+          if (m.kind == PinpointMessageKind.stale) expect(out, contains('125'), reason: '${l.tag} seconds');
+          seen.add(out);
+        }
+        expect(seen.length, msgs.length, reason: '${l.tag}: every message is distinct');
+      }
+    });
+
+    test('describe follows the app language when none is passed', () {
+      CurbL10n.configure('es');
+      addTearDown(() => CurbL10n.configure(''));
+      expect(PinpointEngine.describe(res(5)), contains('16 pies'));
+      expect(PinpointEngine.describe(res(5), l: CurbL10n.forTag('en')), contains('16 ft'));
+    });
   });
 }

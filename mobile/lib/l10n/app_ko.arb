@@ -307,5 +307,16 @@
   "settingsBlurbData": "지도 데이터 팩, 저장 공간, 설정 백업",
   "settingsBlurbPrivacy": "번호판 동의, 내 데이터 내보내기 또는 삭제",
   "settingsBlurbDiagnostics": "기기 내 오류 기록",
-  "settingsBlurbAbout": "버전, 크레딧, 라이선스, 한계"
+  "settingsBlurbAbout": "버전, 크레딧, 라이선스, 한계",
+  "pinpointFinding": "정확한 위치를 찾는 중…",
+  "pinpointHere": "현재 위치입니다. 오차 약 {ft}피트({m}m).",
+  "pinpointRough": "대략적인 위치입니다. 오차 약 {ft}피트({m}m). 탁 트인 곳으로 이동한 뒤 다시 눌러 더 정확한 위치를 확인하세요.",
+  "pinpointWeak": "신호가 약합니다. 위치가 {ft}피트({m}m)까지 어긋날 수 있습니다. 탁 트인 곳으로 이동한 뒤 다시 누르세요.",
+  "pinpointStale": "이전 위치입니다({seconds}초 전). 실시간 위치가 아닙니다. 신호가 돌아오면 다시 누르세요.",
+  "pinpointFailServiceOff": "이 휴대전화의 위치 서비스가 꺼져 있습니다. 켠 다음 위치 버튼을 누르세요.",
+  "pinpointFailDenied": "위치 권한이 허용되지 않았습니다. 위치 버튼을 다시 눌러 허용하세요.",
+  "pinpointFailDeniedForever": "위치 권한이 차단되어 있습니다. 휴대전화 설정에서 이 앱의 권한을 허용한 다음 다시 누르세요.",
+  "pinpointFailNoFix": "아직 위치를 찾지 못했습니다. 탁 트인 곳으로 이동한 뒤 위치 버튼을 다시 누르세요.",
+  "pinpointFollowOn": "내 위치를 따라가는 중입니다. 지도를 끌면 멈춥니다.",
+  "pinpointFollowOff": "내 위치 따라가기를 멈췄습니다."
 }

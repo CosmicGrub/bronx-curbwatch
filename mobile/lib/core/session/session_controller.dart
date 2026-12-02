@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../automotive/automotive_bridge.dart';
 import '../automotive/session_deadline.dart';
 import '../diagnostics/crash_log.dart';
+import '../l10n/curb_l10n.dart';
 import '../engine/rule_evaluator.dart';
 import '../location/bluetooth_auto_pin_service.dart';
 import '../location/geo_utils.dart';
@@ -631,19 +632,19 @@ class SessionController extends ChangeNotifier {
   /// Find the exact current position (samples GPS until accurate), say how good it is, and snap the curb fix to it.
   /// A stale cached position is never presented as live. Callers move the map to the returned result.
   Future<PinpointOutcome> pinpoint() async {
-    statusMessage = 'Finding your exact position…';
+    statusMessage = const PinpointMessage(PinpointMessageKind.finding).text(CurbL10n.t);
     _notify();
     final o = await pinpointSource.locate();
     final r = o.result;
     if (r == null) {
-      statusMessage = PinpointEngine.describeFailure(o.failure ?? PinpointFailure.noFix);
+      statusMessage = PinpointEngine.describeFailure(o.failure ?? PinpointFailure.noFix, l: CurbL10n.t);
       _notify();
       return o;
     }
     if (!r.isStale) {
       lastFix = await fusion.resolve(lat: r.lat, lng: r.lng, accuracyM: r.accuracyM) ?? lastFix;
     }
-    statusMessage = PinpointEngine.describe(r);
+    statusMessage = PinpointEngine.describe(r, l: CurbL10n.t);
     _notify();
     return o;
   }

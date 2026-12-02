@@ -37,7 +37,9 @@ import 'likelihood_widgets.dart';
 import 'map_overlay_layout.dart';
 import 'experience/kerb_layers.dart';
 import 'experience/kerb_renderer.dart';
+import 'experience/accuracy_ring_layer.dart';
 import 'experience/draw_signature.dart';
+import '../../core/location/pinpoint_engine.dart';
 import 'experience/transit_layers.dart';
 import 'experience/transit_renderer.dart';
 import '../../core/transit/transit_models.dart';
@@ -79,6 +81,13 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   late final CoalescingRunner _redrawRunner = CoalescingRunner(_redrawNow,
       onError: (e, st) => CrashLog.record('map redraw', '$e', st));
 
+  /// The accuracy ring around the latest pinpoint fix (own runner, so it can never be drawn twice).
+  late final AccuracyRingLayer _ring = AccuracyRingLayer(
+      controller: () => _map,
+      isReady: () => _styleReady,
+      styleGen: () => _styleGen,
+      isDark: () => CurbColors.palette.brightness == Brightness.dark);
+
   @override
   void initState() {
     super.initState();
@@ -113,6 +122,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     AppearanceNotifier.instance.removeListener(_onAppearance);
     _disc.removeListener(_redraw);
     _redrawRunner.dispose();
+    _ring.dispose();
     _disc.dispose();
     _kerb?.stopPulse();
     _debounce?.cancel();
@@ -720,16 +730,24 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     final r = o.result;
     if (r == null || !mounted) return;
     AppHaptics.confirm();
+    // The accuracy ring marks this one fix. A stale cached position gets no ring (it is not where the user is now), and
+    // while following the plugin's own location dot is the guide, so no ring is drawn. A new fix replaces the old ring.
+    if (r.isStale || _follow) {
+      unawaited(_ring.clear());
+    } else {
+      unawaited(_ring.show(r.lat, r.lng, r.accuracyM));
+    }
     await _cam(r.lat, r.lng, r.zoom);
     if (!r.isStale) await c.refreshNearby(lat: r.lat, lng: r.lng);
   }
 
   void _toggleFollow() {
     setState(() => _follow = !_follow);
-    if (_follow) unawaited(_locate());
-    c.announce(_follow
-        ? 'Following your position. Drag the map to stop.'
-        : 'Stopped following your position.');
+    if (_follow) {
+      unawaited(_ring.clear()); // following replaces the ring
+      unawaited(_locate());
+    }
+    c.announce(PinpointMessage(_follow ? PinpointMessageKind.followOn : PinpointMessageKind.followOff).text(CurbL10n.t));
   }
 
   Future<void> _recentre(double lat, double lng) async {
@@ -795,6 +813,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
               unawaited(_updateTransit());
             }
             _redraw();
+            unawaited(_ring.styleReloaded()); // the new style holds no ring: redraw it if one is still wanted
           },
           onCameraIdle: _onCameraIdle,
           onMapClick: _onMapTap,

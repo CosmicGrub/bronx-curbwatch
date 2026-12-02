@@ -307,5 +307,16 @@
   "settingsBlurbData": "Paquete de datos del mapa, almacenamiento, copia de ajustes",
   "settingsBlurbPrivacy": "Consentimiento de placa, exportar o borrar mis datos",
   "settingsBlurbDiagnostics": "Registro local de errores",
-  "settingsBlurbAbout": "Versión, créditos, licencias, limitaciones"
+  "settingsBlurbAbout": "Versión, créditos, licencias, limitaciones",
+  "pinpointFinding": "Buscando su posición exacta…",
+  "pinpointHere": "Usted está aquí, con un margen de unos {ft} pies ({m} m).",
+  "pinpointRough": "Posición aproximada, con un margen de unos {ft} pies ({m} m). Salga a un lugar abierto y toque de nuevo para obtener una mejor ubicación.",
+  "pinpointWeak": "Señal débil: la posición podría desviarse {ft} pies ({m} m). Salga a un lugar abierto y toque de nuevo.",
+  "pinpointStale": "Esta es una posición anterior (de hace {seconds} s), no su ubicación en vivo. Toque de nuevo cuando vuelva la señal.",
+  "pinpointFailServiceOff": "La ubicación está desactivada en este teléfono. Actívela y luego toque el botón de ubicación.",
+  "pinpointFailDenied": "No se concedió el permiso de ubicación. Toque de nuevo el botón de ubicación para permitirlo.",
+  "pinpointFailDeniedForever": "El permiso de ubicación está bloqueado. Permítalo en los Ajustes del teléfono para esta app y luego toque de nuevo.",
+  "pinpointFailNoFix": "Todavía no hay posición. Salga a un lugar abierto y toque de nuevo el botón de ubicación.",
+  "pinpointFollowOn": "Siguiendo su posición. Arrastre el mapa para detenerlo.",
+  "pinpointFollowOff": "Se dejó de seguir su posición."
 }

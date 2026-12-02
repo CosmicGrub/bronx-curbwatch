@@ -307,5 +307,16 @@
   "settingsBlurbData": "地图数据包、存储、设置备份",
   "settingsBlurbPrivacy": "车牌同意、导出或删除我的数据",
   "settingsBlurbDiagnostics": "本地错误日志",
-  "settingsBlurbAbout": "版本、鸣谢、许可、局限"
+  "settingsBlurbAbout": "版本、鸣谢、许可、局限",
+  "pinpointFinding": "正在查找您的准确位置…",
+  "pinpointHere": "您在这里，误差约 {ft} 英尺（{m} 米）。",
+  "pinpointRough": "位置较粗略，误差约 {ft} 英尺（{m} 米）。请移到空旷处，再点一次以获得更准确的定位。",
+  "pinpointWeak": "信号弱：位置可能偏差 {ft} 英尺（{m} 米）。请移到空旷处，再点一次。",
+  "pinpointStale": "这是较早的位置（{seconds} 秒前），不是您的实时位置。信号恢复后请再点一次。",
+  "pinpointFailServiceOff": "此手机的定位已关闭。请开启后，再点定位按钮。",
+  "pinpointFailDenied": "未授予定位权限。再点一次定位按钮以允许。",
+  "pinpointFailDeniedForever": "定位权限已被禁止。请在手机设置中为此应用允许，然后再点一次。",
+  "pinpointFailNoFix": "尚未获得位置。请移到空旷处，再点一次定位按钮。",
+  "pinpointFollowOn": "正在跟随您的位置。拖动地图即可停止。",
+  "pinpointFollowOff": "已停止跟随您的位置。"
 }

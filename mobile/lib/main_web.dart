@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 // Browser preview: pure-Dart engine + synthetic seed, no native plugins (no SQLite, OCR, Bluetooth, car bridge).
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,11 +9,14 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 import 'core/app_bootstrap.dart';
 import 'core/engine/rule_evaluator.dart';
+import 'core/l10n/curb_l10n.dart';
 import 'core/location/geo_utils.dart';
+import 'core/location/pinpoint_engine.dart';
 import 'core/models/curb_models.dart';
 import 'core/models/override_state.dart';
 import 'core/models/vehicle_profile.dart';
 import 'core/theme/app_theme.dart';
+import 'features/map/experience/accuracy_ring_layer.dart';
 
 void main() => runApp(const WebPreviewApp());
 
@@ -63,6 +67,15 @@ class _PreviewScreenState extends State<PreviewScreen> {
   _Seed? _seed;
   MapLibreMapController? _map;
   bool _styleReady = false;
+  int _styleGen = 0;
+  late final AccuracyRingLayer _ring = AccuracyRingLayer(
+      controller: () => _map,
+      isReady: () => _styleReady,
+      styleGen: () => _styleGen,
+      isDark: () => CurbColors.palette.brightness == Brightness.dark);
+  final PinpointSource _pinpointSource = GeolocatorPinpointSource();
+  bool _locating = false;
+  String _locateStatus = '';
   VehicleClass _vc = VehicleClass.civilianPov;
   Mission _mission = Mission.parkUnattended;
   late DateTime _now = _initialNow();
@@ -145,6 +158,39 @@ class _PreviewScreenState extends State<PreviewScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _ring.dispose();
+    super.dispose();
+  }
+
+  /// Pinpoint me in the browser: the same engine as the phone app (samples until accurate, never shows a stale position as
+  /// live), through the browser's location API. Needs https or localhost and the user's permission. Moves the map to the
+  /// fix, draws the accuracy ring and says how accurate it is. The phone's follow mode and cached position do not exist here.
+  Future<void> _locate() async {
+    if (_locating) return;
+    setState(() {
+      _locating = true;
+      _locateStatus = const PinpointMessage(PinpointMessageKind.finding).text(CurbL10n.t);
+    });
+    final o = await _pinpointSource.locate();
+    if (!mounted) return;
+    final r = o.result;
+    setState(() {
+      _locating = false;
+      _locateStatus = r == null
+          ? PinpointEngine.describeFailure(o.failure ?? PinpointFailure.noFix, l: CurbL10n.t)
+          : PinpointEngine.describe(r, l: CurbL10n.t);
+    });
+    if (r == null) return;
+    if (r.isStale) {
+      unawaited(_ring.clear());
+    } else {
+      unawaited(_ring.show(r.lat, r.lng, r.accuracyM));
+    }
+    await _map?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(r.lat, r.lng), r.zoom));
+  }
+
   void _onMapCreated(MapLibreMapController c) {
     _map = c;
     c.onCircleTapped.add((circle) {
@@ -169,15 +215,31 @@ class _PreviewScreenState extends State<PreviewScreen> {
           : Flex(direction: wide ? Axis.horizontal : Axis.vertical, children: [
               Expanded(
                 flex: 3,
-                child: MapLibreMap(
+                child: Stack(children: [
+                 Positioned.fill(child: MapLibreMap(
                   styleString: 'https://tiles.openfreemap.org/styles/liberty',
                   initialCameraPosition: const CameraPosition(target: LatLng(40.835, -73.905), zoom: 12.6),
                   onMapCreated: _onMapCreated,
                   onStyleLoadedCallback: () {
                     _styleReady = true;
+                    _styleGen++;
                     _redraw();
+                    unawaited(_ring.styleReloaded());
                   },
+                )),
+                 Positioned(
+                  right: 12,
+                  bottom: 28,
+                  child: FloatingActionButton.small(
+                    key: const ValueKey('web-locate'),
+                    tooltip: 'Locate me (uses your browser location)',
+                    onPressed: _locating ? null : _locate,
+                    child: _locating
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.my_location),
+                  ),
                 ),
+                ]),
               ),
               SizedBox(width: wide ? 400 : null, height: wide ? null : 330, child: panel),
             ]),
@@ -193,6 +255,10 @@ class _PreviewScreenState extends State<PreviewScreen> {
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text('Bronx CurbWatch', style: Theme.of(context).textTheme.titleLarge),
           const Text('Web preview. Synthetic demo data, not real Bronx curbs. Android/iOS app adds GPS, OCR, alarms and car displays.', style: TextStyle(fontSize: 12, color: Colors.white60)),
+          if (_locateStatus.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(_locateStatus, key: const ValueKey('web-locate-status'), style: const TextStyle(fontSize: 12)),
+          ],
           const SizedBox(height: 14),
           DropdownButtonFormField<VehicleClass>(
             initialValue: _vc,

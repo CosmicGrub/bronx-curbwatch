@@ -1514,5 +1514,78 @@
   "settingsBlurbData": "Map data pack, storage, settings backup",
   "settingsBlurbPrivacy": "Plate consent, export or delete my data",
   "settingsBlurbDiagnostics": "Local error log",
-  "settingsBlurbAbout": "Version, credits, licences, limitations"
+  "settingsBlurbAbout": "Version, credits, licences, limitations",
+  "pinpointFinding": "Finding your exact position…",
+  "@pinpointFinding": {
+    "description": "Map strip while the phone is sampling GPS for the Pinpoint me button."
+  },
+  "pinpointHere": "You are here, within about {ft} ft ({m} m).",
+  "@pinpointHere": {
+    "description": "Pinpoint result, exact or good fix. ft and m are the accuracy radius, already rounded to whole numbers (Western digits).",
+    "placeholders": {
+      "ft": {
+        "type": "String"
+      },
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "pinpointRough": "Rough position, within about {ft} ft ({m} m). Move into the open and tap again for a better fix.",
+  "@pinpointRough": {
+    "description": "Pinpoint result, rough fix. ft and m are the accuracy radius.",
+    "placeholders": {
+      "ft": {
+        "type": "String"
+      },
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "pinpointWeak": "Weak signal: the position could be off by {ft} ft ({m} m). Move into the open and tap again.",
+  "@pinpointWeak": {
+    "description": "Pinpoint result, poor fix. ft and m are the possible error.",
+    "placeholders": {
+      "ft": {
+        "type": "String"
+      },
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "pinpointStale": "This is an older position ({seconds}s old), not your live location. Tap again once the signal returns.",
+  "@pinpointStale": {
+    "description": "Pinpoint result that is an old cached position. seconds is its age in whole seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "pinpointFailServiceOff": "Location is turned off on this phone. Turn it on, then tap the locate button.",
+  "@pinpointFailServiceOff": {
+    "description": "Pinpoint failure: phone location service is off."
+  },
+  "pinpointFailDenied": "Location permission was not granted. Tap the locate button again to allow it.",
+  "@pinpointFailDenied": {
+    "description": "Pinpoint failure: location permission not granted this time."
+  },
+  "pinpointFailDeniedForever": "Location permission is blocked. Allow it in the phone Settings for this app, then tap again.",
+  "@pinpointFailDeniedForever": {
+    "description": "Pinpoint failure: location permission is blocked in system settings."
+  },
+  "pinpointFailNoFix": "No position yet. Move into the open and tap the locate button again.",
+  "@pinpointFailNoFix": {
+    "description": "Pinpoint failure: no usable GPS position."
+  },
+  "pinpointFollowOn": "Following your position. Drag the map to stop.",
+  "@pinpointFollowOn": {
+    "description": "Map strip when follow mode is turned on (long-press on the locate button)."
+  },
+  "pinpointFollowOff": "Stopped following your position.",
+  "@pinpointFollowOff": {
+    "description": "Map strip when follow mode is turned off."
+  }
 }

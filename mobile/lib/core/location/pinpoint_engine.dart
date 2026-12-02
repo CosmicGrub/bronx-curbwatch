@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../diagnostics/crash_log.dart';
+import '../l10n/curb_l10n.dart';
 
 /// "Pinpoint me": find the user's exact position and snap any map to it, however far the map has been panned.
 ///
@@ -44,6 +47,53 @@ class PinpointResult {
 
   bool get isStale => quality == PinpointQuality.stale;
   double get zoom => PinpointEngine.zoomForAccuracy(accuracyM);
+}
+
+/// Which Pinpoint sentence to show. The words live in the l10n ARB files (keys pinpoint*), never in this file.
+enum PinpointMessageKind {
+  finding,
+  here,
+  rough,
+  weak,
+  stale,
+  failServiceOff,
+  failDenied,
+  failDeniedForever,
+  failNoFix,
+  followOn,
+  followOff,
+}
+
+/// A Pinpoint status line as data: the sentence kind plus the numbers that go in it (feet, metres, seconds, always whole
+/// numbers with Western digits). [text] renders it in any language and puts the numbers in through placeholders, so a
+/// translation can never drop or reorder them wrongly.
+class PinpointMessage {
+  const PinpointMessage(this.kind, {this.ft = 0, this.m = 0, this.seconds = 0});
+  final PinpointMessageKind kind;
+  final int ft; // accuracy in feet
+  final int m; // accuracy in metres
+  final int seconds; // age of a stale fix
+
+  String text(AppLocalizations l) => switch (kind) {
+        PinpointMessageKind.finding => l.pinpointFinding,
+        PinpointMessageKind.here => l.pinpointHere('$ft', '$m'),
+        PinpointMessageKind.rough => l.pinpointRough('$ft', '$m'),
+        PinpointMessageKind.weak => l.pinpointWeak('$ft', '$m'),
+        PinpointMessageKind.stale => l.pinpointStale('$seconds'),
+        PinpointMessageKind.failServiceOff => l.pinpointFailServiceOff,
+        PinpointMessageKind.failDenied => l.pinpointFailDenied,
+        PinpointMessageKind.failDeniedForever => l.pinpointFailDeniedForever,
+        PinpointMessageKind.failNoFix => l.pinpointFailNoFix,
+        PinpointMessageKind.followOn => l.pinpointFollowOn,
+        PinpointMessageKind.followOff => l.pinpointFollowOff,
+      };
+
+  @override
+  bool operator ==(Object other) => other is PinpointMessage && other.kind == kind && other.ft == ft && other.m == m && other.seconds == seconds;
+  @override
+  int get hashCode => Object.hash(kind, ft, m, seconds);
+  @override
+  String toString() => 'PinpointMessage($kind, ft: $ft, m: $m, seconds: $seconds)';
 }
 
 class PinpointEngine {
@@ -114,36 +164,35 @@ class PinpointEngine {
     return 16;
   }
 
-  /// Plain-words status line for the map strip.
-  static String describe(PinpointResult r) {
+  /// What to tell the user about [r], as data: which sentence and the numbers in it. Pure and language-free, so it can be
+  /// tested without any text; [PinpointMessage.text] turns it into the user's language.
+  static PinpointMessage messageFor(PinpointResult r) {
     final ft = (r.accuracyM * 3.28084).round();
     final m = r.accuracyM.round();
     switch (r.quality) {
       case PinpointQuality.exact:
-        return 'You are here, within about $ft ft ($m m).';
       case PinpointQuality.good:
-        return 'You are here, within about $ft ft ($m m).';
+        return PinpointMessage(PinpointMessageKind.here, ft: ft, m: m);
       case PinpointQuality.rough:
-        return 'Rough position, within about $ft ft ($m m). Move into the open and tap again for a better fix.';
+        return PinpointMessage(PinpointMessageKind.rough, ft: ft, m: m);
       case PinpointQuality.poor:
-        return 'Weak signal: the position could be off by $ft ft ($m m). Move into the open and tap again.';
+        return PinpointMessage(PinpointMessageKind.weak, ft: ft, m: m);
       case PinpointQuality.stale:
-        return 'This is an older position (${r.ageSeconds}s old), not your live location. Tap again once the signal returns.';
+        return PinpointMessage(PinpointMessageKind.stale, seconds: r.ageSeconds);
     }
   }
 
-  static String describeFailure(PinpointFailure f) {
-    switch (f) {
-      case PinpointFailure.serviceOff:
-        return 'Location is turned off on this phone. Turn it on, then tap the locate button.';
-      case PinpointFailure.denied:
-        return 'Location permission was not granted. Tap the locate button again to allow it.';
-      case PinpointFailure.deniedForever:
-        return 'Location permission is blocked. Allow it in the phone Settings for this app, then tap again.';
-      case PinpointFailure.noFix:
-        return 'No position yet. Move into the open and tap the locate button again.';
-    }
-  }
+  static PinpointMessage failureMessage(PinpointFailure f) => PinpointMessage(switch (f) {
+        PinpointFailure.serviceOff => PinpointMessageKind.failServiceOff,
+        PinpointFailure.denied => PinpointMessageKind.failDenied,
+        PinpointFailure.deniedForever => PinpointMessageKind.failDeniedForever,
+        PinpointFailure.noFix => PinpointMessageKind.failNoFix,
+      });
+
+  /// Plain-words status line for the map strip, in [l] (default: the app's current language).
+  static String describe(PinpointResult r, {AppLocalizations? l}) => messageFor(r).text(l ?? CurbL10n.t);
+
+  static String describeFailure(PinpointFailure f, {AppLocalizations? l}) => failureMessage(f).text(l ?? CurbL10n.t);
 
   /// Collect samples from [stream] until one reaches [target] accuracy or [limit] passes.
   static Future<List<PinpointSample>> gather(
@@ -195,8 +244,11 @@ class GeolocatorPinpointSource implements PinpointSource {
 
       final samples = <PinpointSample>[];
       // A cached position is useful only as a labelled fallback: its timestamp is kept, so it is flagged stale when old.
-      final cached = await Geolocator.getLastKnownPosition();
-      if (cached != null) samples.add(_from(cached));
+      // Browsers have no "last known position" (geolocator_web throws), so the web preview samples live readings only.
+      if (!kIsWeb) {
+        final cached = await Geolocator.getLastKnownPosition();
+        if (cached != null) samples.add(_from(cached));
+      }
       final live = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 0),
       ).map(_from);
