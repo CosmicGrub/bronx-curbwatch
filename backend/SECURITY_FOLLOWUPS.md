@@ -135,3 +135,54 @@ without a device. Doing it blind risks losing every user's vault.
    They already have a 30-minute TTL and are wiped and verified by "Delete all my data".
 8. Tests: unit tests with a fake opener for the migration state machine (plaintext, half-migrated, wrong key, lost key); one instrumented
    test on a real device/emulator for the SQLCipher round trip; check APK size (+3 to 4 MB per ABI) and 16 KB page-size support.
+
+## Mobile hardening, second pass (2026-12-02, later the same day)
+
+This section supersedes the "Deferred" entries above for findings 2, 9, 10 (iOS blur), 14 and the finding 5 mobile half. Same caveat as above: nothing here ran on a device or emulator. Dart is covered by unit/widget tests (full `flutter test` green, `flutter analyze` clean),
+the debug APK (arm64) was built with Gradle and contains `libsqlcipher.so` (16 KB-aligned, LOAD align 0x4000), Swift was NOT compiled.
+
+| Item | Status |
+|---|---|
+| Finding 14, background location | Done: `ACCESS_BACKGROUND_LOCATION` removed; both receivers record time only; foreground fix on resume / notification tap |
+| Finding 2, DB encryption | Done in code (SQLCipher via `sqflite_sqlcipher` 3.4.1), device round trip NOT run |
+| Finding 9, photo fail-closed | Done |
+| Finding 10, iOS snapshot blur | Written (`SceneDelegate.swift`), not compiled |
+| Finding 5 mobile half, daily reporter id | Design note below, no code, server unchanged |
+
+### Finding 14: what changed and what was lost
+* `BluetoothAclReceiver` / `ActivityTransitionReceiver` no longer call `getLastKnownLocation`; the event is `{type|activity, transition, address, timestampMs}`.
+  A stereo disconnect posts a high-priority notification (`CarStopNotifier`, 30 min timeout, no coordinates) that opens the app.
+* Dart: `SessionController.deferCarStop` stores only an epoch-ms in settings (`pending_car_stop_v1`); `resolvePendingCarStop` runs on resume / after boot with ONE
+  foreground fix: cue <= 3 min old pins the spot, 3-30 min only shows the "Park here?" prompt, > 30 min is dropped. `GeolocatorGps.currentFix()` returns null unless the app is `resumed`.
+* Lost capability: the position at the instant of disconnect / end of driving; reconnect auto-end of a session and the motion "Park here?" prompt wait until the app is on screen.
+  Old queued events that still carry coordinates (written by the previous build) are honoured once.
+* Not verified: notification delivery on Android 13+ (POST_NOTIFICATIONS) and OEM battery killers, the cold start from a notification tap; `ForegroundGate` relies on Flutter's lifecycle state at that moment.
+* iOS: `NSLocationAlwaysAndWhenInUseUsageDescription` kept (geolocator's binary references the Always API, App Store validation wants the key); its text now says the app only uses location while open.
+
+### Finding 2: database encryption, what was built
+* `mobile/lib/core/storage/user_db_crypto.dart` (state machine, no plugin import), `sqlcipher_gateway.dart` (real SQLCipher gateway and `openExistingUserDb` for the WorkManager isolate),
+  `LocalCurbDb.open` now asks the migrator for a plan. Key: 32 random bytes as 64 hex chars in the existing `SecretStore` under `curbwatch.db_key.v1`.
+* Migration (once, at open): plaintext found -> `ATTACH ... KEY`, `sqlcipher_export`, copy `user_version` -> row count of EVERY table compared plaintext vs encrypted -> `integrity_check`
+  -> rename plaintext to `.bak`, encrypted into place -> reopen with the key and compare counts again. Any failure before the end restores the untouched plaintext and the app runs on it;
+  retried next launch. The plaintext `.bak` is erased (zero-overwrite + delete) at the next launch that opens the encrypted file; "Delete all my data" erases `.bak`, `.enc.tmp`, `.unreadable` and sidecars and counts leftovers as data remaining.
+* Key lost / wrong key: the file is moved to `.unreadable` (single slot), a new key is created, the app starts empty and `statusMessage` says so. A keystore that THROWS never deletes anything:
+  plaintext file -> keeps using it; encrypted file -> in-memory database for the session with a "locked" notice, file untouched.
+* Tests: `test/user_db_crypto_test.dart` (23 cases, fake gateway: fresh install, migration, row-count skew, integrity failure, export failure, post-swap failure, keystore refuses/throws/drops writes, key lost, wrong key, malformed key, WAL present, residue) and the wipe test in `security_hardening_test.dart`.
+* NOT done / NOT verified:
+  - A real SQLCipher round trip on a device (ATTACH + `sqlcipher_export` with `sqflite_sqlcipher` 3.4.1, passphrase mode keys, `PRAGMA user_version` copy, behaviour of `readOnly:true` opens on an encrypted file). This is the first thing to run on a phone: install the previous build, create a session + vault entry, upgrade, check the data and `.bak` lifecycle.
+  - iOS (CocoaPods `SQLCipher 4.10.0` / `FMDB/SQLCipher`): not built. Check for a duplicate-symbol clash with the system SQLite used by `sqflite_darwin` for the seed pack.
+  - Plan step 5 (wipe as key + file deletion) was NOT done: the wipe still deletes rows with `secure_delete`, `VACUUM` and a WAL truncate, now on the encrypted file, and additionally removes the migration leftovers. Rotating the key after a wipe is a cheap follow-up (`PRAGMA rekey`).
+  - Plan step 7 (native queues): the Android Bluetooth / motion queues now hold only times and the device address (no coordinates). `curbwatch_auto` (Android Auto) and the iOS `cw.*` keys still hold coordinates in plain preferences with a 30 minute TTL.
+  - APK size: `libsqlcipher.so` is 3.6 MB (armeabi-v7a), 5.2 MB (arm64-v8a), 5.7 MB (x86_64) in the debug APK; release size not measured.
+  - A WorkManager run racing the first-launch migration is theoretically possible (the worker opens the file read/write without migrating); the swap is a rename, so the worst case is the worker failing and WorkManager retrying.
+
+### Finding 5, mobile half: daily reporter-id rotation, design note (no code, server semantics unchanged)
+Today (read from `api/report_guard.py`): one stable random `install_id` plus an install token. The stored reporter value is `HMAC(pepper, segment|install_id)`, so rows for DIFFERENT segments cannot be joined without the
+pepper, but rows for the SAME segment on different days share one value; that is exactly the "one vote per segment+kind per install" dedupe. The daily-limit key is `HMAC(pepper, utc-day|install_id)` in a separate counters table purged after the day. Time is floored to the hour.
+Goal: reports on different days must not be linkable to one device.
+Options:
+1. **Client rotates the id daily** (`HMAC(installSecret, utcDay)`), registering each day. `POST /v1/installs` is capped at 10/day per network, so a shared network (campus, CGNAT, a household with several phones) exhausts it; dedupe becomes per day (up to 14 votes per segment from one person while reports live 14 days); every registration is a new token that attestation must vouch for. Product change plus server semantics change.
+2. **Add the UTC day to the stored hash** (`HMAC(pepper, day|segment|install_id)`). No client change and no extra registrations; a stolen database cannot link even same-segment rows across days. Same dedupe change as option 1 (per day), and no protection against the operator, who sees the stable id on the wire.
+3. **Blind tokens** (Privacy Pass / RSA blind signatures): register once with attestation, receive a batch of unlinkable one-use tokens, spend one per report. Unlinkable even from the operator and the rate limits stay meaningful. Needs server issuance code and a client crypto dependency; only worth it once real attestation exists.
+4. **Leave as is** until public aggregates (k-anonymity, banding) exist.
+Recommendation: do not rotate on the client (option 1 spends the registration cap, changes dedupe and adds little for a database-leak threat that the pepper already covers across segments). Decide the threat model first: if it is "a leaked database", option 2 is a one-line server change you can take together with the dedupe decision; if it is "the operator must not be able to link days", only option 3 does that, and it should follow real attestation. Until then option 4 is acceptable.
