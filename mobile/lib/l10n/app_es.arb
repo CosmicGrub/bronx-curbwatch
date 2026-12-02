@@ -331,5 +331,20 @@
   "hudTooltipCarMore": "Otras formas de llegar al auto",
   "hudActionFollow": "Mantener el mapa en mi posición",
   "inspectorSignsRule": "El letrero de la calle siempre manda. Si un letrero y esta app no coinciden, siga el letrero.",
-  "welcomeLocationWhy": "¿Por qué la ubicación? Bronx CurbWatch pide su ubicación solo cuando toca el botón de ubicar o estacionar, para encontrar el borde de la acera donde está. Nunca lo rastrea en segundo plano. Si dice que no, el mapa sigue funcionando: puede buscar o tocar cualquier acera para leer sus reglas, y la app le explica cómo activar la ubicación más tarde."
+  "welcomeLocationWhy": "¿Por qué la ubicación? Bronx CurbWatch pide su ubicación solo cuando toca el botón de ubicar o estacionar, para encontrar el borde de la acera donde está. Nunca lo rastrea en segundo plano. Si dice que no, el mapa sigue funcionando: puede buscar o tocar cualquier acera para leer sus reglas, y la app le explica cómo activar la ubicación más tarde.",
+  "alertsStaleBanner": "Alertas en vivo sin comprobar: última actualización {time}. Las señales de la calle siempre mandan.",
+  "alertsNeverBanner": "Las alertas en vivo aún no se han comprobado. Que no se muestre ninguna no significa que no haya. Las señales de la calle siempre mandan.",
+  "alertsCheckingBanner": "Comprobando las alertas de la ciudad en vivo...",
+  "alertsRetry": "Reintentar",
+  "packBuiltLine": "Datos de calles creados el {date}.",
+  "packOldLine": "Datos de calles creados el {date}, hace {days} días. Pueden estar desactualizados. Revise las señales.",
+  "mapKeyStadium": "Zona del estadio",
+  "mapKeyIndustrial": "Zona industrial",
+  "mapKeyBusLane": "Carril bus (discontinuo)",
+  "mapKeyStation": "Estación",
+  "mapKeySubway": "Línea de metro",
+  "mapKeySelectBus": "Select Bus",
+  "mapKeyLocalBus": "Autobús local",
+  "mapKeySemantics": "Leyenda del mapa: {items}",
+  "pinpointOpenSettings": "Abrir ajustes"
 }

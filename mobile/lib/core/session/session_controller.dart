@@ -16,6 +16,7 @@ import '../location/geo_utils.dart';
 import '../location/meter_drift_guard.dart';
 import '../location/pinpoint_engine.dart';
 import '../location/positioning_fusion_engine.dart';
+import '../models/data_freshness.dart';
 import '../models/curb_models.dart';
 import '../location/side_inference.dart';
 import '../location/travel_heading.dart';
@@ -438,7 +439,23 @@ class SessionController extends ChangeNotifier {
   // Overrides
   // ----------------------------------------------------------------------------------------------
 
+  /// Real instant of the last SUCCESSFUL live-overrides fetch (persisted). `overrides.fetchedAt` cannot be used: it is
+  /// stamped "now" whenever a cached document is re-decoded at launch, so it would make old data look fresh.
+  DateTime? overridesCheckedAt;
+  bool overridesAttempted = false;
+  bool overridesRefreshFailed = false;
+  bool overridesRefreshing = false;
+
+  AlertsStatus alertsStatusAt([DateTime? nowUtc]) => alertsStatus(
+      liveDocInUse: overrides.fromServer,
+      checkedAt: overridesCheckedAt,
+      nowUtc: nowUtc ?? DateTime.now().toUtc(),
+      attempted: overridesAttempted,
+      lastAttemptFailed: overridesRefreshFailed);
+
   Future<void> _loadCachedOverrides() async {
+    overridesCheckedAt =
+        DateTime.tryParse(await db.getSetting('overrides_checked_at') ?? '')?.toUtc();
     final cached = OverrideState.tryDecodeCached(
         await db.getSetting('overrides_json'),
         NycClock.nowWall(),
@@ -450,14 +467,20 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> refreshOverrides() async {
+    overridesRefreshing = true;
+    _notify();
     try {
       final j = await api.fetchOverridesJson();
       overrides = OverrideState.fromServerJson(j, NycClock.nowWall());
       await db.setSetting('overrides_json', jsonEncode(j));
+      overridesCheckedAt = DateTime.now().toUtc();
+      overridesRefreshFailed = false;
+      await db.setSetting('overrides_checked_at', overridesCheckedAt!.toIso8601String());
       statusMessage =
           overrides.fromServer ? 'Live overrides updated' : statusMessage;
       unawaited(flushQueuedReports()); // the server answered, so queued crowd reports can go out now
     } catch (e, st) {
+      overridesRefreshFailed = true;
       CrashLog.recordError('overrides refresh', e, st);
       // A document that failed verification is not "offline": say so, and really drop back to the statutory calendar
       // (no earlier live overrides are kept, since the failure may mean someone is feeding the phone old or forged ones).
@@ -469,6 +492,8 @@ class SessionController extends ChangeNotifier {
           ? 'Live overrides could not be verified: using statutory holiday calendar'
           : 'Offline: using statutory holiday calendar';
     }
+    overridesAttempted = true;
+    overridesRefreshing = false;
     await refreshNearby(notify: false);
     _notify();
   }

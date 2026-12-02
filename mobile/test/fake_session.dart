@@ -69,7 +69,10 @@ class NoGps implements GpsSource {
 
 class _Alarms extends _Fake implements AlarmScheduler {}
 
-class _Bridge extends _Fake implements AutomotiveBridge {}
+class _Bridge extends _Fake implements AutomotiveBridge {
+  @override
+  Future<void> pushCurbs(List<CarCurbPayload> curbs, {double? userLat, double? userLng}) async {}
+}
 
 class _Api extends _Fake implements CurbWatchApi {}
 

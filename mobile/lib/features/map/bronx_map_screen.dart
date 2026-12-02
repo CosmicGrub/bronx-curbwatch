@@ -12,6 +12,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../../core/engine/rule_evaluator.dart';
 import '../../core/location/geo_utils.dart';
 import '../../core/models/curb_models.dart';
+import '../../core/models/data_freshness.dart';
 import '../../core/models/override_state.dart';
 import '../../core/models/vehicle_profile.dart';
 import '../../core/session/discovery_controller.dart';
@@ -862,6 +863,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
             const SizedBox(height: 8),
             _MissionChips(controller: c),
             const SizedBox(height: 8),
+            _AlertsFreshnessBanner(controller: c),
             _OverrideBanner(controller: c),
             if (c.showAce || c.transitOnly)
               _MapKey(
@@ -1058,6 +1060,53 @@ class _MissionChips extends StatelessWidget {
             ),
         ]),
       );
+}
+
+/// Says so when the live city alerts could not be refreshed or are old, so an empty alert area is never read as "no alert".
+/// Hidden only while the last check succeeded recently. Announced to screen readers when it appears.
+class _AlertsFreshnessBanner extends StatelessWidget {
+  const _AlertsFreshnessBanner({required this.controller});
+  final SessionController controller;
+  @override
+  Widget build(BuildContext context) {
+    final st = controller.alertsStatusAt();
+    if (!st.needsNotice) return const SizedBox.shrink();
+    final t = CurbL10n.t;
+    final text = switch (st.kind) {
+      AlertsFreshness.checking => t.alertsCheckingBanner,
+      AlertsFreshness.neverChecked => t.alertsNeverBanner,
+      _ => st.lastChecked == null ? t.alertsNeverBanner : t.alertsStaleBanner(stampLocal(st.lastChecked!)),
+    };
+    final p = CurbColors.palette;
+    final busy = controller.overridesRefreshing;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        liveRegion: true,
+        container: true,
+        child: Material(
+          color: CurbColors.surface.withValues(alpha: 0.96),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: p.restrictedText, width: 1.5)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(children: [
+              Icon(st.kind == AlertsFreshness.checking ? Icons.sync : Icons.cloud_off, size: 20, color: p.restrictedText),
+              const SizedBox(width: 8),
+              Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: p.onSurface))),
+              if (st.canRetry)
+                TextButton(
+                  onPressed: busy ? null : () => controller.refreshOverrides(),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.accent),
+                  child: Text(CurbL10n.t.alertsRetry),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Today's / tomorrow's ASP suspensions and winter-weather warnings.
@@ -1610,7 +1659,11 @@ typedef MiniFabForTest = _MiniFab;
 @visibleForTesting
 typedef StatusStripForTest = _StatusStrip;
 @visibleForTesting
+typedef AlertsFreshnessBannerForTest = _AlertsFreshnessBanner;
+@visibleForTesting
 typedef ShuffleAssistantForTest = _ShuffleAssistant;
+@visibleForTesting
+typedef MapKeyForTest = _MapKey;
 
 /// A small key for the optional layers, so every colour on the map is explained while it is on screen. Text plus colour swatch
 /// (never colour alone) and one spoken label for screen readers.
@@ -1621,18 +1674,19 @@ class _MapKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = CurbL10n.t;
     final items = <(Color, String)>[
-      if (zones) (const Color(0xFFD64545), 'Stadium area'),
-      if (zones) (const Color(0xFF2EC4B6), 'Industrial zone'),
-      if (zones) (const Color(0xFFFF5A36), 'Bus lane (dashed)'),
-      if (transit) (const Color(0xFFFFFFFF), 'Station'),
-      if (transit) (const Color(0xFFE69F00), 'Subway line'),
-      if (transit) (const Color(0xFF2E9BFF), 'Select bus'),
-      if (transit) (const Color(0xFF7A8BA6), 'Local bus'),
+      if (zones) (const Color(0xFFD64545), t.mapKeyStadium),
+      if (zones) (const Color(0xFF2EC4B6), t.mapKeyIndustrial),
+      if (zones) (const Color(0xFFFF5A36), t.mapKeyBusLane),
+      if (transit) (const Color(0xFFFFFFFF), t.mapKeyStation),
+      if (transit) (const Color(0xFFE69F00), t.mapKeySubway),
+      if (transit) (const Color(0xFF2E9BFF), t.mapKeySelectBus),
+      if (transit) (const Color(0xFF7A8BA6), t.mapKeyLocalBus),
     ];
     return Semantics(
       container: true,
-      label: 'Map key: ${items.map((e) => e.$2).join(', ')}',
+      label: t.mapKeySemantics(items.map((e) => e.$2).join(', ')),
       child: ExcludeSemantics(
         child: Container(
           margin: const EdgeInsets.only(top: 6),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'transit_notes_view.dart';
 
 import '../../core/engine/rule_evaluator.dart';
+import '../../core/models/data_freshness.dart';
 import '../../core/location/geo_utils.dart';
 import '../../core/models/street_risk.dart';
 import '../../core/session/session_controller.dart';
@@ -225,6 +226,11 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
           child: Text(CurbL10n.t.inspectorSignsRule,
               style: theme.textTheme.bodySmall),
         ),
+        for (final n in dataAgeNotes(widget.controller))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(n, style: theme.textTheme.bodySmall),
+          ),
         TransitNotesView(
             controller: widget.controller, lat: seg.lat, lng: seg.lng),
         const SizedBox(height: 10),
@@ -419,4 +425,24 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
     return CurbL10n.t.whenWeekdayTime(
         CurbL10n.weekdayShort(t.weekday), DisplayFormat.clock(t));
   }
+}
+
+/// Data-age lines for the curb sheet: when the live alerts were not checked (so no alert is not read as "none"), and how old
+/// the street pack is. The pack line is skipped for the synthetic demo pack (it has its own banner) and when no date is known.
+@visibleForTesting
+List<String> dataAgeNotes(SessionController c, {DateTime? nowUtc}) {
+  final now = (nowUtc ?? DateTime.now()).toUtc();
+  final t = CurbL10n.t;
+  final out = <String>[];
+  final st = c.alertsStatusAt(now);
+  if (st.needsNotice && st.kind != AlertsFreshness.checking) {
+    out.add(st.lastChecked == null ? t.alertsNeverBanner : t.alertsStaleBanner(stampLocal(st.lastChecked!)));
+  }
+  final built = c.packInfo['built_at'];
+  final days = packAgeDays(built, now);
+  if (built != null && days != null && !c.packIsSynthetic) {
+    final date = packDateLabel(built);
+    out.add(days >= kPackOldDays ? t.packOldLine(date, days) : t.packBuiltLine(date));
+  }
+  return out;
 }

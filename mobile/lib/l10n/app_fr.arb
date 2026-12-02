@@ -331,5 +331,20 @@
   "hudTooltipCarMore": "Autres façons de rejoindre la voiture",
   "hudActionFollow": "Garder la carte sur ma position",
   "inspectorSignsRule": "Le panneau de la rue a toujours raison. Si un panneau et cette appli ne concordent pas, suivez le panneau.",
-  "welcomeLocationWhy": "Pourquoi la localisation ? Bronx CurbWatch demande votre position uniquement quand vous touchez le bouton de localisation ou de stationnement, pour trouver le trottoir où vous êtes. L'appli ne vous suit jamais en arrière-plan. Si vous refusez, la carte fonctionne quand même : vous pouvez chercher ou toucher n'importe quel trottoir pour lire ses règles, et l'appli vous explique comment activer la localisation plus tard."
+  "welcomeLocationWhy": "Pourquoi la localisation ? Bronx CurbWatch demande votre position uniquement quand vous touchez le bouton de localisation ou de stationnement, pour trouver le trottoir où vous êtes. L'appli ne vous suit jamais en arrière-plan. Si vous refusez, la carte fonctionne quand même : vous pouvez chercher ou toucher n'importe quel trottoir pour lire ses règles, et l'appli vous explique comment activer la localisation plus tard.",
+  "alertsStaleBanner": "Alertes en direct non vérifiées : dernière mise à jour {time}. Les panneaux de la rue priment toujours.",
+  "alertsNeverBanner": "Les alertes en direct n'ont pas encore été vérifiées. L'absence d'alerte affichée ne veut pas dire qu'il n'y en a pas. Les panneaux de la rue priment toujours.",
+  "alertsCheckingBanner": "Vérification des alertes en direct de la ville...",
+  "alertsRetry": "Réessayer",
+  "packBuiltLine": "Données des rues créées le {date}.",
+  "packOldLine": "Données des rues créées le {date}, il y a {days} jours. Elles peuvent être périmées. Vérifiez les panneaux.",
+  "mapKeyStadium": "Zone du stade",
+  "mapKeyIndustrial": "Zone industrielle",
+  "mapKeyBusLane": "Voie de bus (pointillé)",
+  "mapKeyStation": "Station",
+  "mapKeySubway": "Ligne de métro",
+  "mapKeySelectBus": "Select Bus",
+  "mapKeyLocalBus": "Bus local",
+  "mapKeySemantics": "Légende de la carte : {items}",
+  "pinpointOpenSettings": "Ouvrir les réglages"
 }

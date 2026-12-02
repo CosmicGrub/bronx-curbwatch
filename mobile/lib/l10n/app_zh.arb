@@ -331,5 +331,20 @@
   "hudTooltipCarMore": "前往车辆的其他方式",
   "hudActionFollow": "让地图跟随我的位置",
   "inspectorSignsRule": "街道标志始终优先。如果标志与本应用不一致，请以标志为准。",
-  "welcomeLocationWhy": "为什么需要位置？Bronx CurbWatch 仅在您点按定位或停车按钮时才请求位置，用来找到您所在的路缘。应用绝不会在后台追踪您。如果您选择拒绝，地图仍可使用：您可以搜索或点按任意路缘查看规则，应用也会告诉您以后如何开启位置。"
+  "welcomeLocationWhy": "为什么需要位置？Bronx CurbWatch 仅在您点按定位或停车按钮时才请求位置，用来找到您所在的路缘。应用绝不会在后台追踪您。如果您选择拒绝，地图仍可使用：您可以搜索或点按任意路缘查看规则，应用也会告诉您以后如何开启位置。",
+  "alertsStaleBanner": "未能检查实时提醒：上次更新于 {time}。街道标志始终优先。",
+  "alertsNeverBanner": "尚未检查实时提醒。没有显示提醒并不代表没有提醒。街道标志始终优先。",
+  "alertsCheckingBanner": "正在检查城市实时提醒...",
+  "alertsRetry": "重试",
+  "packBuiltLine": "街道数据生成于 {date}。",
+  "packOldLine": "街道数据生成于 {date}，距今 {days} 天。可能已过时，请查看标志。",
+  "mapKeyStadium": "体育场区域",
+  "mapKeyIndustrial": "工业区",
+  "mapKeyBusLane": "公交专用道（虚线）",
+  "mapKeyStation": "车站",
+  "mapKeySubway": "地铁线路",
+  "mapKeySelectBus": "Select Bus 快线",
+  "mapKeyLocalBus": "本地公交",
+  "mapKeySemantics": "地图图例：{items}",
+  "pinpointOpenSettings": "打开设置"
 }

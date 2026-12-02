@@ -72,6 +72,8 @@ class PrivacySection extends StatefulWidget {
           c.alertFinalMin = 15;
           c.closures = const [];
           c.overrides = OverrideState.offlineFallback(NycClock.nowWall());
+          c.overridesCheckedAt = null; // the wipe removed the stored check time: say "not checked" until the next fetch
+          c.overridesRefreshFailed = false;
           c.statusMessage = '';
           await c.refreshNearby();
         },
