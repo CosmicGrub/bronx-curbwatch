@@ -84,11 +84,26 @@ class MemoryTollPrefsStore implements TollPrefsStore {
 /// Loads the citywide road data once and keeps it for the app's life.
 class NavData {
   NavData(this.graph, {TrafficModel? traffic, TollTable? tolls, LiveFeeds? feeds})
-      : geocoder = Geocoder(graph),
+      : walking = false,
+        geocoder = Geocoder(graph),
         feeds = feeds ?? LiveFeeds() {
     conditions = RouteConditions(graph: graph, traffic: traffic, zone: CongestionZone.fromGraph(graph), tollTable: tolls);
     router = conditions.makeRouter();
   }
+
+  /// Pedestrian data: the walking graph, a walking-speed router, no traffic, tolls, weather or closures.
+  NavData.walking(this.graph, {LiveFeeds? feeds})
+      : walking = true,
+        geocoder = Geocoder(graph),
+        feeds = feeds ?? LiveFeeds() {
+    conditions = RouteConditions(graph: graph);
+    router = Router(graph, fixedSpeedMps: walkingMps, allowUTurns: true, turns: walkingTurnCosts, timeFactor: _walkFactor);
+  }
+
+  /// Step streets are slower than level ground (a guess, flagged: no step counts are in the data).
+  static double _walkFactor(RoadSeg seg, int segIndex, DateTime? when) => seg.rwType == 7 ? 1.5 : 1.0;
+
+  final bool walking;
   final RoadGraph graph;
   final Geocoder geocoder;
   final LiveFeeds feeds;
@@ -115,8 +130,17 @@ class NavData {
         return d;
       }();
 
+  static Future<NavData>? _loadingWalk;
+  static Future<NavData> loadWalking() => _loadingWalk ??= () async {
+        final g = await RoadGraph.loadAsset(path: 'assets/nav/nyc_walk.cwg');
+        final d = NavData.walking(g);
+        g.warmUp();
+        return d;
+      }();
+
   /// Pull today's closures and weather into the route costs. Safe to call offline: it keeps whatever it had.
   Future<void> refreshLive(int borough) async {
+    if (walking) return;
     final closures = await feeds.closures();
     if (closures != null) conditions.closedSegs = RouteConditions.matchClosures(graph, closures);
     conditions.weather = await feeds.weather(borough);
@@ -125,13 +149,16 @@ class NavData {
 
 /// Screen logic for "drive to ...": search, preview, live guidance, arrival. No map code here, so it is testable.
 class NavController extends ChangeNotifier {
-  NavController({required this.positions, this.speak, Future<NavData> Function()? loader, DateTime Function()? clock, TollPrefsStore? tollStore})
-      : _loader = loader ?? NavData.load,
+  NavController({required this.positions, this.speak, this.walking = false, Future<NavData> Function()? loader, DateTime Function()? clock, TollPrefsStore? tollStore})
+      : _loader = loader ?? (walking ? NavData.loadWalking : NavData.load),
         _tollStore = tollStore ?? SharedTollPrefsStore(),
         _clock = clock ?? DateTime.now;
 
   final NavPositionSource positions;
   final void Function(String text)? speak;
+
+  /// True for the on-foot screen: walking graph, walking speed, no tolls or driving wording.
+  final bool walking;
   final Future<NavData> Function() _loader;
   final DateTime Function() _clock;
   final TollPrefsStore _tollStore;
@@ -217,14 +244,21 @@ class NavController extends ChangeNotifier {
       return;
     }
     await d.refreshLive(d.graph.segs[from.seg].borough);
-    final plan = d.router.route(from, to, heading: fix.heading, speedMps: fix.speedMps ?? 0, when: _clock());
+    final plan = d.router.route(from, to, heading: walking ? null : fix.heading, speedMps: walking ? 0 : fix.speedMps ?? 0, when: _clock());
     if (plan == null) {
-      _fail('No driving route found to ${r.label}.');
+      _fail(walking
+          ? 'No walking route to ${r.label}. A river or highway may be in the way (Staten Island, for one, has no walkable link to the rest of the city).'
+          : 'No driving route found to ${r.label}.');
       return;
     }
     previewPlan = plan;
-    _priceAndAlternative(d, from, to, fix, plan);
-    conditionsNote = d.conditions.describe(_clock());
+    if (walking) {
+      quote = TollQuote.none;
+      conditionsNote = '';
+    } else {
+      _priceAndAlternative(d, from, to, fix, plan);
+      conditionsNote = d.conditions.describe(_clock());
+    }
     phase = NavPhase.preview;
     error = null;
     notifyListeners();
@@ -289,6 +323,19 @@ class NavController extends ChangeNotifier {
     }
   }
 
+  /// Route to a known spot (the saved car, a map point) instead of a searched address.
+  Future<void> chooseAt(String label, double lat, double lng) async {
+    final d = data;
+    if (d == null) return;
+    final s = d.graph.snap(lat, lng, maxM: 150);
+    if (s == null) {
+      destination = GeoResult(label: label, lat: lat, lng: lng, kind: GeoKind.address);
+      _fail(walking ? 'That spot is not near a mapped street or path.' : 'That spot is not near a mapped street.');
+      return;
+    }
+    await choose(GeoResult(label: label, lat: lat, lng: lng, kind: GeoKind.address, seg: s.seg, borough: d.graph.segs[s.seg].borough));
+  }
+
   void _fail(String message) {
     error = message;
     phase = NavPhase.search;
@@ -317,12 +364,13 @@ class NavController extends ChangeNotifier {
         _sub?.cancel();
         notifyListeners();
       },
+      profile: walking ? NavProfile.walk : NavProfile.drive,
       clock: _clock,
     );
     s.addListener(notifyListeners);
     session = s;
-    if (!s.start(plan.origin, plan.dest, heading: lastFix?.heading, speedMps: lastFix?.speedMps ?? 0)) {
-      _fail('No driving route found.');
+    if (!s.start(plan.origin, plan.dest, heading: walking ? null : lastFix?.heading, speedMps: walking ? 0 : lastFix?.speedMps ?? 0)) {
+      _fail(walking ? 'No walking route found.' : 'No driving route found.');
       return;
     }
     phase = NavPhase.guiding;

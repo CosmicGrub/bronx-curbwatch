@@ -64,5 +64,6 @@ flutter:
     - assets/db/bronx_transit.db
     - assets/web/seed.json
     - assets/nav/nyc_roads.cwg
+    - assets/nav/nyc_walk.cwg
     - assets/nav/speed_profile.json
     - assets/nav/tolls.json

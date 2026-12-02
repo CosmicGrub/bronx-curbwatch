@@ -151,11 +151,11 @@ class NavText {
   }
 
   /// Short imperative: "Turn left onto East 149th Street".
-  static String instruction(NavStep s) {
+  static String instruction(NavStep s, {bool walking = false}) {
     final onto = s.street.isEmpty ? '' : ' onto ${s.street}';
     switch (s.kind) {
       case TurnKind.depart:
-        return s.street.isEmpty ? 'Start driving' : 'Head out on ${s.street}';
+        return s.street.isEmpty ? (walking ? 'Start walking' : 'Start driving') : 'Head out on ${s.street}';
       case TurnKind.straight:
         return s.street.isEmpty ? 'Continue straight' : 'Continue onto ${s.street}';
       case TurnKind.slightRight:
@@ -180,8 +180,8 @@ class NavText {
   }
 
   /// "In 300 ft, turn left onto ...".
-  static String announcement(NavStep s, double distM) {
-    final base = instruction(s);
+  static String announcement(NavStep s, double distM, {bool walking = false}) {
+    final base = instruction(s, walking: walking);
     if (s.kind == TurnKind.arrive) return distM < 30 ? base : 'In ${distance(distM)}, ${base.toLowerCase()}';
     final lower = base[0].toLowerCase() + base.substring(1);
     return distM < 40 ? base : 'In ${distance(distM)}, $lower';

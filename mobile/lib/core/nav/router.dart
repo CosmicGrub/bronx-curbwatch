@@ -49,8 +49,14 @@ class TurnCosts {
   final double straight, slight, right, left, sharp, uTurn, junction;
 }
 
+/// Walking costs in seconds: crossing a street costs a wait for the signal, turns are nearly free, turning around is cheap.
+const TurnCosts walkingTurnCosts = TurnCosts(straight: 0, slight: 0, right: 1, left: 1, sharp: 2, uTurn: 8, junction: 6);
+
+/// Average adult walking speed, m/s (about 3 mph).
+const double walkingMps = 1.34;
+
 class Router {
-  Router(this.graph, {this.timeFactor, this.blocked, this.extraCost, this.turns = const TurnCosts()});
+  Router(this.graph, {this.timeFactor, this.blocked, this.extraCost, this.turns = const TurnCosts(), this.fixedSpeedMps, this.allowUTurns = false});
 
   final RoadGraph graph;
   final EdgeTimeFactor? timeFactor;
@@ -58,14 +64,20 @@ class Router {
   final EdgeExtraCost? extraCost;
   final TurnCosts turns;
 
-  // 70 mph in m/s: fastest thing the straight-line heuristic may assume.
-  static const double _maxMps = 31.3;
+  /// When set, every edge is travelled at this speed (walking) instead of the segment's posted speed.
+  final double? fixedSpeedMps;
+
+  /// Walking may turn around anywhere; driving may not except at dead ends.
+  final bool allowUTurns;
+
+  // 70 mph in m/s: fastest thing the straight-line heuristic may assume (the fixed speed when walking).
+  double get _maxMps => fixedSpeedMps ?? 31.3;
 
   double _edgeTime(int e, DateTime? when) {
     final s = graph.eSeg[e];
     final seg = graph.segs[s];
     final f = timeFactor == null ? 1.0 : math.max(0.2, timeFactor!(seg, s, when));
-    return graph.segs[s].lengthM / math.max(1.0, seg.mps) * f;
+    return graph.segs[s].lengthM / math.max(0.5, fixedSpeedMps ?? math.max(1.0, seg.mps)) * f;
   }
 
   double _turnCost(int a, int b) {
@@ -153,7 +165,7 @@ class Router {
       for (final f in outs) {
         final fs = graph.eSeg[f];
         if (blockedSeg(fs) && fs != from.seg) continue;
-        if (_isUTurn(e, f) && !deadEnd) continue;
+        if (_isUTurn(e, f) && !deadEnd && !allowUTurns) continue;
         final tc = _turnCost(e, f) + (extraCost == null ? 0.0 : math.max(0.0, extraCost!(e, f, when)));
         if (fs == destSeg) {
           final total = g[e] + tc + partialToDest(f);

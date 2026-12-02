@@ -50,9 +50,16 @@ class GeolocatorNavPositions implements NavPositionSource {
 
 /// "Drive to ...": search, route preview, live turn-by-turn, arrival. Pops with `'park'` when the driver taps "Park here".
 class NavScreen extends StatefulWidget {
-  const NavScreen({super.key, this.positions, this.voice});
+  const NavScreen({super.key, this.positions, this.voice, this.walking = false, this.initialLabel, this.initialLat, this.initialLng});
   final NavPositionSource? positions;
   final VoiceReadout? voice;
+
+  /// On-foot mode: walking graph and speed, no tolls, speed limit or driving wording.
+  final bool walking;
+
+  /// Start already routed to this spot (for example "walk to my car").
+  final String? initialLabel;
+  final double? initialLat, initialLng;
 
   @override
   State<NavScreen> createState() => _NavScreenState();
@@ -71,9 +78,12 @@ class _NavScreenState extends State<NavScreen> {
   void initState() {
     super.initState();
     _voice = widget.voice ?? VoiceReadout();
-    c = NavController(positions: widget.positions ?? GeolocatorNavPositions(), speak: (t) => unawaited(_voice.speak(t)));
+    c = NavController(positions: widget.positions ?? GeolocatorNavPositions(), speak: (t) => unawaited(_voice.speak(t)), walking: widget.walking);
     c.addListener(_onChange);
-    unawaited(c.init());
+    unawaited(c.init().then((_) {
+      final la = widget.initialLat, ln = widget.initialLng;
+      if (la != null && ln != null && mounted) return c.chooseAt(widget.initialLabel ?? 'Destination', la, ln);
+    }));
   }
 
   @override
@@ -323,10 +333,15 @@ class _NavScreenState extends State<NavScreen> {
               child: Text('Accounts for: ${c.conditionsNote}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 15)),
             ),
           ..._tollLines(p),
-          Text('Speed cameras run around the clock in school zones, and their locations are not published.',
-              style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
-          const SizedBox(height: 4),
-          Text('Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
+          if (!c.walking) ...[
+            Text('Speed cameras run around the clock in school zones, and their locations are not published.',
+                style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
+            const SizedBox(height: 4),
+          ],
+          Text(
+              c.walking
+                  ? 'Walking route along city street and path lines. Stairs, curb cuts, closed sidewalks and crossing signals are not known, so use your own judgement.'
+                  : 'Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
               style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
           const SizedBox(height: 14),
           Row(children: [
@@ -340,7 +355,7 @@ class _NavScreenState extends State<NavScreen> {
   /// Toll price, itemised, with the toll settings and a cheaper alternative when there is one.
   List<Widget> _tollLines(CurbPalette p) {
     final prefs = c.tollPrefs;
-    if (prefs == null || c.data?.conditions.tolls == null) return const [];
+    if (c.walking || prefs == null || c.data?.conditions.tolls == null) return const [];
     final table = c.data!.conditions.tolls!.table;
     final q = c.quote;
     final muted = TextStyle(color: p.onSurface.withValues(alpha: 0.85), fontSize: 14);
@@ -441,12 +456,12 @@ class _NavScreenState extends State<NavScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(NavText.distance(s.distToNextM), style: TextStyle(color: p.onSurface, fontSize: 30, fontWeight: FontWeight.w700)),
-                Text(next == null ? 'Arriving' : NavText.instruction(next), style: TextStyle(color: p.onSurface, fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(next == null ? 'Arriving' : NavText.instruction(next, walking: c.walking), style: TextStyle(color: p.onSurface, fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (then != null && next != null && next.legM < 400)
-                  Text('Then ${NavText.instruction(then).toLowerCase()}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text('Then ${NavText.instruction(then, walking: c.walking).toLowerCase()}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
-            if (s.speedLimitMph != null) _limitSign(p, s.speedLimitMph!),
+            if (!c.walking && s.speedLimitMph != null) _limitSign(p, s.speedLimitMph!),
           ]),
         ),
       ),
@@ -496,8 +511,10 @@ class _NavScreenState extends State<NavScreen> {
         const SizedBox(height: 14),
         Row(children: [
           Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')))),
-          const SizedBox(width: 12),
-          Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton.icon(onPressed: () => Navigator.of(context).pop('park'), icon: const Icon(Icons.local_parking), label: const Text('Park here')))),
+          if (!c.walking) ...[
+            const SizedBox(width: 12),
+            Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton.icon(onPressed: () => Navigator.of(context).pop('park'), icon: const Icon(Icons.local_parking), label: const Text('Park here')))),
+          ],
         ]),
       ]),
       margin: const EdgeInsets.all(12));
@@ -508,6 +525,10 @@ Future<bool> openDriveScreen(BuildContext context) async {
   final r = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const NavScreen()));
   return r == 'park';
 }
+
+/// Entry from the map when on foot: walk to a searched place, or straight to a known spot such as the saved car.
+Future<void> openWalkScreen(BuildContext context, {String? label, double? lat, double? lng}) =>
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => NavScreen(walking: true, initialLabel: label, initialLat: lat, initialLng: lng)));
 
 /// Geometry helper for tests and the map: bounds of a route.
 ({LatLngPoint sw, LatLngPoint ne}) routeBounds(List<LatLngPoint> g) => (

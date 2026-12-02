@@ -969,6 +969,15 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                       if (park && mounted) await _parkNow();
                     }),
                 const SizedBox(height: 8),
+                if (c.experience.walkingAllowed) ...[
+                  _MiniFab(
+                      icon: Icons.directions_walk,
+                      tooltip: c.session != null ? 'Walk back to the car' : 'Walk to an address',
+                      onTap: () => c.session != null
+                          ? openWalkScreen(context, label: 'My car', lat: c.session!.lat, lng: c.session!.lng)
+                          : openWalkScreen(context)),
+                  const SizedBox(height: 8),
+                ],
                 // Curb dots on the map are not reachable with TalkBack; this list is the accessible way to pick a curb.
                 _MiniFab(
                     icon: Icons.list_alt,

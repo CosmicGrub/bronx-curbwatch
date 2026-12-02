@@ -16,14 +16,37 @@ Usage: python3 tools/nav/build_road_graph.py --lake /home/claude/datalake --file
 """
 import argparse, collections, json, math, os, struct, sys
 
-# LION rw_type values we treat as drivable. Meanings are from background knowledge of the LION data dictionary (UNVERIFIED):
-# 1 street, 2 highway, 3 bridge, 4 tunnel, 9 ramp. Everything else (paths, boardwalk, steps, driveways, alleys, ferry,
-# non-physical, U-turn links) is left out.
+# LION rw_type values we treat as drivable. Meanings checked 2026-12-02 against the street names in each class:
+# 1 street, 2 highway, 3 bridge (also holds pedestrian/bike paths on bridges), 4 tunnel, 5 boardwalk, 6 path or trail,
+# 7 step street / pedestrian path, 8 driveway, 9 ramp, 10 alley, 12 unclear, 13 connector, 14 ferry route.
+# Drivable: 1, 2, 3, 4, 9. Everything else (paths, boardwalk, steps, driveways, alleys, ferry, connectors) is left out.
 DRIVABLE = {"1", "2", "3", "4", "9"}
 DEFAULT_MPH = {"1": 25, "2": 40, "3": 30, "4": 35, "9": 25}   # NYC default limit is 25 mph; others are a guess, flagged
 ABBR = {"AVE": "Avenue", "ST": "Street", "RD": "Road", "BLVD": "Boulevard", "PL": "Place", "DR": "Drive", "PKWY": "Parkway",
         "EXPY": "Expressway", "HWY": "Highway", "CT": "Court", "LN": "Lane", "TER": "Terrace", "SQ": "Square",
         "CONC": "Concourse", "BRG": "Bridge", "PLZ": "Plaza", "CIR": "Circle", "WAY": "Way", "TPKE": "Turnpike"}
+
+# Walking mode (--mode walk): which segments a pedestrian may use. Ordinary streets, boardwalks, paths, step streets and the
+# NV (no vehicles) paths on bridges; NOT highways, ramps, connectors, driveways, alleys, ferries. Bridges and tunnels that carry
+# traffic are kept only when they are ordinary streets or marked as pedestrian paths: the big vehicle crossings are named below
+# because their roadways have no sidewalk (their pedestrian paths are separate segments).
+WALK_ALWAYS = {"1", "5", "6", "7"}
+VEHICLE_ONLY_NAMES = ("EXPY", "EXPWY", "PKWY", "PY ", "QUEENSBORO", "WILLIAMSBURG", "MANHATTAN BRG", "BROOKLYN BRG",
+                      "KENNEDY", "VERRAZZANO", "WHITESTONE", "THROGS", "GEORGE WASHINGTON BRG", "ALEXANDER HAMILTON",
+                      "HENRY HUDSON", "TUNL", "TNNL", "UNDERPASS", "GOETHALS", "OUTERBRIDGE", "BAYONNE BRG")
+PED_WORDS = ("PED", "BIKE", "PATH", "WALK", "FOOT", "GREENWAY")
+
+
+def walkable(r):
+    rw, td, name = str(r.get("rw_type")), r.get("trafdir"), (r.get("full_street_name") or "").upper()
+    if rw in WALK_ALWAYS:
+        return True
+    if rw in ("3", "4"):
+        if td == "NV" or any(w in name for w in PED_WORDS):
+            return True
+        return not any(v in name for v in VEHICLE_ONLY_NAMES) and rw == "3"
+    return False
+
 
 K = 111320.0
 
@@ -107,12 +130,32 @@ def scc_edges(n, edges):
     return {i for i in range(n) if comp[i] == big}, len(sizes)
 
 
+def components_at_least(n, pairs, segs, edges, min_segs):
+    """Undirected components; keep every component that holds at least [min_segs] segments (walking has islands: Staten Island,
+    the Rockaways, City Island are separate pieces and must stay)."""
+    parent = list(range(n))
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    for u, v in pairs:
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            parent[ru] = rv
+    count = collections.Counter(find(e[0]) for e in edges if e[3] == 0)
+    keep_roots = {r for r, c in count.items() if c >= min_segs}
+    return {i for i in range(n) if find(i) in keep_roots}, len(keep_roots)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lake", required=True)
     ap.add_argument("--file", default="centerline.json", help="centerline file inside --lake (centerline_nyc.json for all five boroughs)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--mode", choices=("drive", "walk"), default="drive")
+    ap.add_argument("--min-component", type=int, default=15, help="walk mode: drop disconnected pieces with fewer segments")
     a = ap.parse_args()
+    walk = a.mode == "walk"
     rows = json.load(open(os.path.join(a.lake, a.file)))
 
     node_id = {}; nodes = []
@@ -131,11 +174,16 @@ def main():
     segs = []  # one per drivable physical segment
     skipped = collections.Counter()
     for r in rows:
-        if r.get("rw_type") not in DRIVABLE:
-            skipped["not drivable type"] += 1; continue
-        td = r.get("trafdir")
-        if td not in ("TW", "FT", "TF"):
-            skipped["NV or missing direction"] += 1; continue
+        if walk:
+            if not walkable(r):
+                skipped["not walkable"] += 1; continue
+            td = "TW"          # a pedestrian may go either way on every segment
+        else:
+            if r.get("rw_type") not in DRIVABLE:
+                skipped["not drivable type"] += 1; continue
+            td = r.get("trafdir")
+            if td not in ("TW", "FT", "TF"):
+                skipped["NV or missing direction"] += 1; continue
         if not r.get("the_geom"):
             skipped["no geometry"] += 1; continue
         pts = line_of(r)
@@ -144,7 +192,7 @@ def main():
         mph = num(r.get("posted_speed"))
         guessed = mph is None
         if guessed:
-            mph = DEFAULT_MPH[r["rw_type"]]
+            mph = DEFAULT_MPH.get(r["rw_type"], 25)
         segs.append(dict(pts=pts, td=td, mph=mph, guessed=guessed, rw=r["rw_type"], name=r.get("full_street_name") or "",
                          ll=hn(r.get("l_low_hn")), lh=hn(r.get("l_high_hn")), rl=hn(r.get("r_low_hn")), rh=hn(r.get("r_high_hn")),
                          zip=r.get("l_zip") or r.get("r_zip") or "", lanes=num(r.get("number_travel_lanes"), 0),
@@ -165,7 +213,10 @@ def main():
         if s["td"] in ("TW", "TF"):
             edges.append((s["b"], s["a"], si, 1))
 
-    keep, ncomp = scc_edges(len(nodes), edges)
+    if walk:
+        keep, ncomp = components_at_least(len(nodes), [(e[0], e[1]) for e in edges], segs, edges, a.min_component)
+    else:
+        keep, ncomp = scc_edges(len(nodes), edges)
     edges = [e for e in edges if e[0] in keep and e[1] in keep]
     used_nodes = sorted({e[0] for e in edges} | {e[1] for e in edges})
     remap = {old: new for new, old in enumerate(used_nodes)}
@@ -183,7 +234,7 @@ def main():
     size = write_cwg(a.out, name_list, out_nodes, out_segs, out_edges, lonlat)
     print(json.dumps({
         "rows": len(rows), "drivable_segments_before_scc": len(segs), "nodes": len(out_nodes), "segments_kept": len(out_segs),
-        "directed_edges": len(out_edges), "components_found": ncomp, "skipped": dict(skipped),
+        "mode": a.mode, "directed_edges": len(out_edges), "components_found": ncomp, "skipped": dict(skipped),
         "default_speed_segments": sum(1 for s in out_segs if s["guessed"]), "bytes": size}, indent=1))
 
 

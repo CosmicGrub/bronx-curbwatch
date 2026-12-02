@@ -9,6 +9,25 @@ import 'router.dart';
 
 enum NavState { idle, active, rerouting, arrived, failed }
 
+/// Distances and timings that differ between driving and walking.
+class NavProfile {
+  const NavProfile({
+    required this.walking,
+    required this.farM,
+    required this.farS,
+    required this.nearM,
+    required this.nearS,
+    required this.arriveM,
+    required this.offRouteM,
+    required this.hardOffRouteM,
+  });
+  final bool walking;
+  final double farM, farS, nearM, nearS, arriveM, offRouteM, hardOffRouteM;
+
+  static const drive = NavProfile(walking: false, farM: 350, farS: 40, nearM: 70, nearS: 9, arriveM: 30, offRouteM: 35, hardOffRouteM: 80);
+  static const walk = NavProfile(walking: true, farM: 90, farS: 25, nearM: 25, nearS: 7, arriveM: 15, offRouteM: 22, hardOffRouteM: 50);
+}
+
 /// Live guidance along a [RoutePlan]: where you are on the route, the next instruction, off-route detection with automatic
 /// rerouting, and spoken prompts. Position in, state out; it never stores or sends where you have been.
 class NavSession extends ChangeNotifier {
@@ -17,8 +36,11 @@ class NavSession extends ChangeNotifier {
     required this.router,
     this.speak,
     this.onArrived,
+    this.profile = NavProfile.drive,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
+
+  final NavProfile profile;
 
   final RoadGraph graph;
   final Router router;
@@ -124,7 +146,7 @@ class NavSession extends ChangeNotifier {
       _departSaid = true;
       final s = steps.first;
       final first = steps.length > 1 ? steps[1] : null;
-      speak?.call(first == null ? NavText.instruction(s) : '${NavText.instruction(s)}, then ${NavText.announcement(first, first.alongM).toLowerCase()}');
+      speak?.call(first == null ? NavText.instruction(s, walking: profile.walking) : '${NavText.instruction(s, walking: profile.walking)}, then ${NavText.announcement(first, first.alongM, walking: profile.walking).toLowerCase()}');
     }
 
     final proj = _project(lat, lng);
@@ -135,7 +157,7 @@ class NavSession extends ChangeNotifier {
     // arrival
     final dest = plan!.geometry.last;
     final toDest = metersBetween(lat, lng, dest.lat, dest.lng);
-    if (toDest <= 30 || (remainingM <= 20 && crossM < 40)) {
+    if (toDest <= profile.arriveM || (remainingM <= 20 && crossM < 40)) {
       state = NavState.arrived;
       notice = null;
       speak?.call('You have arrived');
@@ -145,10 +167,10 @@ class NavSession extends ChangeNotifier {
     }
 
     // off route?
-    final limit = math.max(35.0, accuracyM * 1.5);
+    final limit = math.max(profile.offRouteM, accuracyM * 1.5);
     if (accuracyM <= 60 && (crossM > limit)) {
       _offCount++;
-      if (_offCount >= 2 || crossM > 80) {
+      if (_offCount >= 2 || crossM > profile.hardOffRouteM) {
         _reroute(lat, lng, heading);
         return;
       }
@@ -169,12 +191,12 @@ class NavSession extends ChangeNotifier {
     final s = nextStep;
     if (s == null || speak == null) return;
     final d = distToNextM;
-    final far = math.max(350.0, speedMps * 40);
-    final near = math.max(70.0, speedMps * 9);
+    final far = math.max(profile.farM, speedMps * profile.farS);
+    final near = math.max(profile.nearM, speedMps * profile.nearS);
     if (d <= near) {
-      if (_nearSaid.add(stepIndex)) speak!(NavText.announcement(s, d < 40 ? 0 : d));
+      if (_nearSaid.add(stepIndex)) speak!(NavText.announcement(s, d < 40 ? 0 : d, walking: profile.walking));
     } else if (d <= far && s.legM + (s.alongM - (stepIndex > 0 ? steps[stepIndex - 1].alongM : 0)) > far) {
-      if (_farSaid.add(stepIndex)) speak!(NavText.announcement(s, d));
+      if (_farSaid.add(stepIndex)) speak!(NavText.announcement(s, d, walking: profile.walking));
     }
   }
 
@@ -203,7 +225,7 @@ class NavSession extends ChangeNotifier {
     state = NavState.active;
     notice = null;
     _departSaid = true;
-    speak?.call('Rerouting. ${steps.length > 1 ? NavText.announcement(steps[1], steps[1].alongM) : ''}');
+    speak?.call('Rerouting. ${steps.length > 1 ? NavText.announcement(steps[1], steps[1].alongM, walking: profile.walking) : ''}');
     notifyListeners();
   }
 
