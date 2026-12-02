@@ -1,4 +1,5 @@
 import 'nav_geo.dart';
+import 'nav_strings.dart';
 import 'road_graph.dart';
 import 'router.dart';
 import 'street_names.dart';
@@ -37,6 +38,10 @@ class NavStep {
 class Maneuvers {
   const Maneuvers._();
 
+  /// Marker stored in [NavStep.street] for a ramp. It is data, not display text: [NavText] swaps it for the word in the
+  /// active language, so a step built once can be spoken in any language.
+  static const rampStreet = 'the ramp';
+
   static TurnKind kindFor(double angle) {
     final a = angle.abs();
     if (a < 25) return TurnKind.straight;
@@ -56,7 +61,7 @@ class Maneuvers {
     String nameFor(int e) {
       final s = g.segs[g.eSeg[e]];
       final raw = g.names[s.nameIdx];
-      return StreetNames.isRamp(raw, rwType: s.rwType) ? 'the ramp' : StreetNames.speak(raw);
+      return StreetNames.isRamp(raw, rwType: s.rwType) ? rampStreet : StreetNames.speak(raw);
     }
 
     final starts = plan.edgeGeomStart;
@@ -129,61 +134,64 @@ class Maneuvers {
   }
 }
 
-/// Wording and distance formatting (US units: feet under a tenth of a mile, then miles).
+/// Wording and distance formatting (US units: feet under a tenth of a mile, then miles). All words come from [NavStrings]
+/// (English unless another language is injected), so the screen and the voice read the same text.
 class NavText {
   const NavText._();
 
-  static String distance(double m) {
+  static String distance(double m, {NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
     final ft = m / 0.3048;
     if (ft < 528) {
       final r = ft < 100 ? (ft / 10).round() * 10 : (ft / 50).round() * 50;
-      return '${r < 10 ? 10 : r} ft';
+      return st.feet(r < 10 ? 10 : r);
     }
     final mi = m / 1609.344;
-    return mi < 10 ? '${mi.toStringAsFixed(1)} mi' : '${mi.round()} mi';
+    return mi < 10 ? st.milesDecimal(mi.toStringAsFixed(1)) : st.milesWhole(mi.round());
   }
 
-  static String duration(double s) {
-    if (s < 45) return '<1 min';
+  static String duration(double s, {NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
+    if (s < 45) return st.underMinute;
     final min = (s / 60).round();
-    if (min < 60) return '$min min';
-    return '${min ~/ 60} h ${min % 60} min';
+    if (min < 60) return st.minutes(min);
+    return st.hoursMinutes(min ~/ 60, min % 60);
   }
+
+  /// A street as shown or spoken: the ramp marker becomes "the ramp" in the active language, names pass through.
+  static String street(String s, {NavStrings? strings}) => s == Maneuvers.rampStreet ? (strings ?? NavStrings.english).theRamp : s;
 
   /// Short imperative: "Turn left onto East 149th Street".
-  static String instruction(NavStep s, {bool walking = false}) {
-    final onto = s.street.isEmpty ? '' : ' onto ${s.street}';
-    switch (s.kind) {
-      case TurnKind.depart:
-        return s.street.isEmpty ? (walking ? 'Start walking' : 'Start driving') : 'Head out on ${s.street}';
-      case TurnKind.straight:
-        return s.street.isEmpty ? 'Continue straight' : 'Continue onto ${s.street}';
-      case TurnKind.slightRight:
-        return 'Bear right$onto';
-      case TurnKind.slightLeft:
-        return 'Bear left$onto';
-      case TurnKind.right:
-        return 'Turn right$onto';
-      case TurnKind.left:
-        return 'Turn left$onto';
-      case TurnKind.sharpRight:
-        return 'Make a sharp right$onto';
-      case TurnKind.sharpLeft:
-        return 'Make a sharp left$onto';
-      case TurnKind.uTurn:
-        return 'Make a U-turn';
-      case TurnKind.ramp:
-        return s.street.isEmpty ? 'Take the ramp' : 'Take the ramp to ${s.street}';
-      case TurnKind.arrive:
-        return 'You have arrived';
-    }
+  static String instruction(NavStep s, {bool walking = false, NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
+    return st.turn(s.kind, street(s.street, strings: st), walking: walking);
   }
 
   /// "In 300 ft, turn left onto ...".
-  static String announcement(NavStep s, double distM, {bool walking = false}) {
-    final base = instruction(s, walking: walking);
-    if (s.kind == TurnKind.arrive) return distM < 30 ? base : 'In ${distance(distM)}, ${base.toLowerCase()}';
-    final lower = base[0].toLowerCase() + base.substring(1);
-    return distM < 40 ? base : 'In ${distance(distM)}, $lower';
+  static String announcement(NavStep s, double distM, {bool walking = false, NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
+    final base = instruction(s, walking: walking, strings: st);
+    final near = s.kind == TurnKind.arrive ? 30 : 40;
+    return distM < near ? base : st.announceAhead(distance(distM, strings: st), st.lowerFirst(base, keep: street(s.street, strings: st)));
+  }
+
+  /// "Then turn left onto ..." (second line of the guidance card).
+  static String thenLine(NavStep s, {bool walking = false, NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
+    return st.then(st.lead(instruction(s, walking: walking, strings: st), keep: street(s.street, strings: st)));
+  }
+
+  /// First spoken prompt: the departure instruction, then the first turn when there is one.
+  static String departure(NavStep first, NavStep? next, {bool walking = false, NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
+    final head = instruction(first, walking: walking, strings: st);
+    if (next == null) return head;
+    return st.spokenDepartThen(head, st.lead(announcement(next, next.alongM, walking: walking, strings: st), keep: street(next.street, strings: st)));
+  }
+
+  /// Spoken after an off-route reroute: "Rerouting. In 300 ft, turn left ...".
+  static String rerouted(NavStep? next, {bool walking = false, NavStrings? strings}) {
+    final st = strings ?? NavStrings.english;
+    return st.spokenRerouting(next == null ? '' : announcement(next, next.alongM, walking: walking, strings: st));
   }
 }

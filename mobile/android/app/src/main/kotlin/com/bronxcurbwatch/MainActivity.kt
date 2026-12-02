@@ -6,6 +6,9 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.WindowManager
@@ -23,7 +26,7 @@ import io.flutter.plugin.common.MethodChannel
  *   com.bronxcurbwatch/automotive  Dart <-> Android Auto car UI
  *   com.bronxcurbwatch/bluetooth   car-stereo auto-pin
  *   com.bronxcurbwatch/rtt         Wi-Fi scan + IEEE 802.11mc ranging
- *   com.bronxcurbwatch/screen      FLAG_SECURE on screens that show plates, tickets, photos or saved places; setKeepOn keeps the screen awake during navigation
+ *   com.bronxcurbwatch/screen      FLAG_SECURE on screens that show plates, tickets, photos or saved places; setKeepOn keeps the screen awake during navigation; batteryUnrestricted / openBatterySettings for the 'keep guiding with the screen off' prompt
  */
 class MainActivity : FlutterActivity() {
 
@@ -112,6 +115,20 @@ class MainActivity : FlutterActivity() {
                         if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         result.success(null)
+                    }
+                }
+                "batteryUnrestricted" -> {
+                    // True when Android will not put this app under battery optimization (the main cause of guidance stopping with the screen off).
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                }
+                "openBatterySettings" -> {
+                    // Opens the system list of battery-optimization exemptions. No special permission: the person chooses.
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
                     }
                 }
                 "setKeepOn" -> {

@@ -14,6 +14,7 @@ import '../../core/privacy/photo_vault.dart';
 import '../../core/privacy/privacy_source.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
+import '../nav/nav_controller.dart' show clearNavPrefs;
 import '../../core/privacy/temp_exports.dart';
 
 /// Settings > "Your data": protection status, "Export my data" and "Delete all my data" (typed confirmation).
@@ -75,6 +76,7 @@ class PrivacySection extends StatefulWidget {
           c.overridesCheckedAt = null; // the wipe removed the stored check time: say "not checked" until the next fetch
           c.overridesRefreshFailed = false;
           c.statusMessage = '';
+          await clearNavPrefs(); // toll choices and any unfinished trip
           await c.refreshNearby();
         },
       );

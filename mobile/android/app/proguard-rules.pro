@@ -31,3 +31,11 @@
 -keep class com.bronxcurbwatch.ActivityBootReceiver { <init>(); }
 # Activity Recognition Transition API results are Parcelables read by Play services; its own consumer rules cover the
 # gms classes. Our code touches them only through public API, so no extra gms rule is added.
+
+# flutter_local_notifications stores scheduled notifications with Gson (reflection on its model classes); R8 would
+# otherwise rename their fields and scheduled alerts would fail to reload after a restart.
+-keep class com.dexterous.flutterlocalnotifications.models.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken

@@ -1713,5 +1713,406 @@
       }
     },
     "x-safety": true
-  }
+  },
+  "navDistFeet": "{count, plural, =1{1 ft} other{{count} ft}}",
+  "@navDistFeet": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "x-safety": true
+  },
+  "navDistMilesWhole": "{count, plural, =1{1 mi} other{{count} mi}}",
+  "@navDistMilesWhole": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "x-safety": true
+  },
+  "navDistMilesDecimal": "{value} mi",
+  "@navDistMilesDecimal": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navDurationUnderMinute": "<1 min",
+  "navDurationMinutes": "{minutes} min",
+  "@navDurationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "navDurationHoursMinutes": "{hours} h {minutes} min",
+  "@navDurationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "navStartWalking": "Start walking",
+  "@navStartWalking": {
+    "x-safety": true
+  },
+  "navStartDriving": "Start driving",
+  "@navStartDriving": {
+    "x-safety": true
+  },
+  "navHeadOutOn": "Head out on {street}",
+  "@navHeadOutOn": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navContinueStraight": "Continue straight",
+  "@navContinueStraight": {
+    "x-safety": true
+  },
+  "navContinueOnto": "Continue onto {street}",
+  "@navContinueOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navBearRight": "Bear right",
+  "@navBearRight": {
+    "x-safety": true
+  },
+  "navBearRightOnto": "Bear right onto {street}",
+  "@navBearRightOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navBearLeft": "Bear left",
+  "@navBearLeft": {
+    "x-safety": true
+  },
+  "navBearLeftOnto": "Bear left onto {street}",
+  "@navBearLeftOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navTurnRight": "Turn right",
+  "@navTurnRight": {
+    "x-safety": true
+  },
+  "navTurnRightOnto": "Turn right onto {street}",
+  "@navTurnRightOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navTurnLeft": "Turn left",
+  "@navTurnLeft": {
+    "x-safety": true
+  },
+  "navTurnLeftOnto": "Turn left onto {street}",
+  "@navTurnLeftOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navSharpRight": "Make a sharp right",
+  "@navSharpRight": {
+    "x-safety": true
+  },
+  "navSharpRightOnto": "Make a sharp right onto {street}",
+  "@navSharpRightOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navSharpLeft": "Make a sharp left",
+  "@navSharpLeft": {
+    "x-safety": true
+  },
+  "navSharpLeftOnto": "Make a sharp left onto {street}",
+  "@navSharpLeftOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navUTurn": "Make a U-turn",
+  "@navUTurn": {
+    "x-safety": true
+  },
+  "navTakeRamp": "Take the ramp",
+  "@navTakeRamp": {
+    "x-safety": true
+  },
+  "navTakeRampTo": "Take the ramp to {street}",
+  "@navTakeRampTo": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navTheRamp": "the ramp",
+  "@navTheRamp": {
+    "x-safety": true
+  },
+  "navYouHaveArrived": "You have arrived",
+  "@navYouHaveArrived": {
+    "x-safety": true
+  },
+  "navAnnounceAhead": "In {distance}, {instruction}",
+  "@navAnnounceAhead": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "instruction": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navThen": "Then {instruction}",
+  "@navThen": {
+    "placeholders": {
+      "instruction": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navSpokenDepartThen": "{first}, then {next}",
+  "@navSpokenDepartThen": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "next": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navSpokenRerouting": "Rerouting. {next}",
+  "@navSpokenRerouting": {
+    "placeholders": {
+      "next": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navRerouting": "Rerouting",
+  "navNoRouteFound": "No route found",
+  "navNoRoadNearby": "No road nearby: head to a street",
+  "@navNoRoadNearby": {
+    "x-safety": true
+  },
+  "navNoRouteFromHere": "No route from here",
+  "navArriving": "Arriving",
+  "navErrLoadStreetData": "Could not load the street data.",
+  "navErrTurnOnLocation": "Turn on location to get directions from where you are.",
+  "@navErrTurnOnLocation": {
+    "x-safety": true
+  },
+  "navErrNotNearStreet": "You are not near a mapped street. Move to a road and try again.",
+  "@navErrNotNearStreet": {
+    "x-safety": true
+  },
+  "navErrPlaceNotOnStreet": "That place is not on a mapped street.",
+  "navErrNoWalkRoute": "No walking route to {place}. A river or highway may be in the way (Staten Island, for one, has no walkable link to the rest of the city).",
+  "@navErrNoWalkRoute": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navErrNoDriveRoute": "No driving route found to {place}.",
+  "@navErrNoDriveRoute": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "navErrSpotNotNearWalk": "That spot is not near a mapped street or path.",
+  "navErrSpotNotNearDrive": "That spot is not near a mapped street.",
+  "navErrNoWalkRouteShort": "No walking route found.",
+  "navErrNoDriveRouteShort": "No driving route found.",
+  "navLoading": "Loading street data…",
+  "navSomethingWrong": "Something went wrong.",
+  "navBack": "Back",
+  "navSearchHint": "Where to? Address, intersection or street",
+  "navDefaultDestination": "Destination",
+  "navSummaryArrive": "{summary} · arrive {time}",
+  "@navSummaryArrive": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "navArriveEta": "Arrive {time}",
+  "@navArriveEta": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "navArriveEtaStreet": "Arrive {time} · {street}",
+  "@navArriveEtaStreet": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "street": {
+        "type": "String"
+      }
+    }
+  },
+  "navAccountsFor": "Accounts for: {note}",
+  "@navAccountsFor": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navSpeedCameras": "Speed cameras run around the clock in school zones, and their locations are not published.",
+  "@navSpeedCameras": {
+    "x-safety": true
+  },
+  "navWalkingDisclaimer": "Walking route along city street and path lines. Stairs, curb cuts, closed sidewalks and crossing signals are not known, so use your own judgement.",
+  "@navWalkingDisclaimer": {
+    "x-safety": true
+  },
+  "navDrivingDisclaimer": "Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.",
+  "@navDrivingDisclaimer": {
+    "x-safety": true
+  },
+  "navStart": "Start",
+  "navEnd": "End",
+  "navDone": "Done",
+  "navParkHere": "Park here",
+  "navMuteVoice": "Mute voice",
+  "navUnmuteVoice": "Unmute voice",
+  "navSpeedLimitSemantics": "{mph, plural, =1{Speed limit 1 mile per hour} other{Speed limit {mph} miles per hour}}",
+  "@navSpeedLimitSemantics": {
+    "placeholders": {
+      "mph": {
+        "type": "int"
+      }
+    },
+    "x-safety": true
+  },
+  "navTollsTotal": "Tolls {total} ({payment})",
+  "@navTollsTotal": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "payment": {
+        "type": "String"
+      }
+    }
+  },
+  "navPayEzpass": "E-ZPass",
+  "navPayByMail": "by mail",
+  "navNoTolls": "No tolls on this route",
+  "navCheaperWay": "Cheaper way: {tolls}, {time}",
+  "@navCheaperWay": {
+    "placeholders": {
+      "tolls": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "navNoTollsShort": "no tolls",
+  "navExtraTime": "+{duration}",
+  "@navExtraTime": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "navSameTime": "about the same time",
+  "navUseIt": "Use it",
+  "navTollFastest": "Fastest",
+  "navTollBalanced": "Balanced",
+  "navTollAvoid": "Avoid tolls",
+  "navNoEzpass": "No E-ZPass",
+  "navTollRatesNote": "Toll rates are for cars, in effect since {effective}, last checked {checked}. They change, and the congestion toll is charged once a day, so you may already have paid.",
+  "@navTollRatesNote": {
+    "placeholders": {
+      "effective": {
+        "type": "String"
+      },
+      "checked": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navTollCongestionPeak": "Congestion toll (peak)",
+  "navTollCongestionOvernight": "Congestion toll (overnight)",
+  "navTollTunnelCredit": "Tunnel credit",
+  "navNotifTitle": "Navigation active",
+  "navNotifText": "Using your location for turn-by-turn guidance.",
+  "navNotifChannel": "Navigation guidance",
+  "navTryAgain": "Try again",
+  "navResumeTrip": "Resume trip to {place}",
+  "@navResumeTrip": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "navBatteryTip": "To keep guiding with the screen off, allow CurbWatch in your battery settings.",
+  "navBatteryOpen": "Open battery settings"
 }

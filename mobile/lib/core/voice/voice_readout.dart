@@ -10,19 +10,46 @@ class VoiceReadout {
   /// Speech rate from Settings (0.5 is the original value).
   double rate = 0.5;
 
-  Future<void> speak(String text) async {
-    if (_broken || text.trim().isEmpty) return;
+  /// Speaks [text]. Returns false when nothing was said because the phone has no voice for [languages] (candidate tags, best
+  /// first); text in another language is never read with an English voice. The default is the original English-only path.
+  Future<bool> speak(String text, {List<String> languages = const ['en-US']}) async {
+    if (_broken || text.trim().isEmpty) return true;
     try {
       final t = _tts ??= FlutterTts();
-      await t.setLanguage('en-US');
+      var lang = 'en-US';
+      if (!(languages.length == 1 && languages.first == 'en-US')) {
+        final found = await _firstAvailable(t, languages);
+        if (found == null) return false;
+        lang = found;
+      }
+      await t.setLanguage(lang);
       await t.setSpeechRate(rate);
       await t.stop();
       await t.speak(text);
+      return true;
     } catch (e, st) {
       _broken = true;
       CrashLog.recordError('text to speech', e, st);
       debugPrint('TTS unavailable: $e');
+      return true;
     }
+  }
+
+  final Map<String, String?> _langCache = {};
+
+  Future<String?> _firstAvailable(FlutterTts t, List<String> tags) async {
+    final key = tags.join('|');
+    if (_langCache.containsKey(key)) return _langCache[key];
+    String? found;
+    for (final tag in tags) {
+      final r = await t.isLanguageAvailable(tag);
+      if (r == true || r == 1) {
+        found = tag;
+        break;
+      }
+    }
+    _langCache[key] = found;
+    return found;
   }
 
   Future<void> stop() async {

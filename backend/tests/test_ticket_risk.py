@@ -187,3 +187,17 @@ def test_bad_arguments(tmp_path, capsys):
     p = _pack(tmp_path)
     assert tr.main(["--pack", str(p), "--from", "2026-12-02", "--to", "2026-12-01", "--rows-json", str(p)]) == 1
     assert tr.main(["--pack", str(p), "--from", "garbage", "--rows-json", str(p)]) == 2
+
+
+def test_shipped_seed_pack_is_k_anonymous():
+    """Project rule: every aggregate that ships is k>=5. Guards the Bronx seed pack bundled in the app."""
+    import sqlite3
+    from pathlib import Path
+
+    seed = Path(__file__).resolve().parents[2] / "mobile" / "assets" / "db" / "bronx_curbs_seed.db"
+    con = sqlite3.connect(f"file:{seed}?mode=ro", uri=True)
+    try:
+        assert con.execute("SELECT COUNT(*) FROM ticket_risk WHERE n < 5").fetchone()[0] == 0
+        assert con.execute("SELECT COUNT(*) FROM street_risk WHERE total < 5").fetchone()[0] == 0
+    finally:
+        con.close()

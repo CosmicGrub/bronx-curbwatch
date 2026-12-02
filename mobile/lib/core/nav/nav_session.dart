@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'maneuvers.dart';
 import 'nav_geo.dart';
+import 'nav_strings.dart';
 import 'road_graph.dart';
 import 'router.dart';
 
@@ -38,7 +39,12 @@ class NavSession extends ChangeNotifier {
     this.onArrived,
     this.profile = NavProfile.drive,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    NavStrings? strings,
+  })  : _clock = clock ?? DateTime.now,
+        strings = strings ?? NavStrings.english;
+
+  /// Words for the notices and spoken prompts (English unless the screen injects the active language).
+  final NavStrings strings;
 
   final NavProfile profile;
 
@@ -101,7 +107,7 @@ class NavSession extends ChangeNotifier {
     final p = router.route(origin, dest, heading: heading, speedMps: speedMps, when: _clock());
     if (p == null) {
       state = NavState.failed;
-      notice = 'No route found';
+      notice = strings.noRouteFound;
       plan = null;
       steps = const [];
       notifyListeners();
@@ -144,9 +150,7 @@ class NavSession extends ChangeNotifier {
 
     if (!_departSaid && steps.isNotEmpty) {
       _departSaid = true;
-      final s = steps.first;
-      final first = steps.length > 1 ? steps[1] : null;
-      speak?.call(first == null ? NavText.instruction(s, walking: profile.walking) : '${NavText.instruction(s, walking: profile.walking)}, then ${NavText.announcement(first, first.alongM, walking: profile.walking).toLowerCase()}');
+      speak?.call(NavText.departure(steps.first, steps.length > 1 ? steps[1] : null, walking: profile.walking, strings: strings));
     }
 
     final proj = _project(lat, lng);
@@ -157,10 +161,11 @@ class NavSession extends ChangeNotifier {
     // arrival
     final dest = plan!.geometry.last;
     final toDest = metersBetween(lat, lng, dest.lat, dest.lng);
-    if (toDest <= profile.arriveM || (remainingM <= 20 && crossM < 40)) {
+    // Straight-line closeness alone is not arrival (a one-way block or a wall can put the street next door a long way round).
+    if ((toDest <= profile.arriveM && remainingM <= profile.arriveM * 4) || (remainingM <= 20 && crossM < 40)) {
       state = NavState.arrived;
       notice = null;
-      speak?.call('You have arrived');
+      speak?.call(strings.youHaveArrived);
       onArrived?.call(dest);
       notifyListeners();
       return;
@@ -194,9 +199,9 @@ class NavSession extends ChangeNotifier {
     final far = math.max(profile.farM, speedMps * profile.farS);
     final near = math.max(profile.nearM, speedMps * profile.nearS);
     if (d <= near) {
-      if (_nearSaid.add(stepIndex)) speak!(NavText.announcement(s, d < 40 ? 0 : d, walking: profile.walking));
+      if (_nearSaid.add(stepIndex)) speak!(NavText.announcement(s, d < 40 ? 0 : d, walking: profile.walking, strings: strings));
     } else if (d <= far && s.legM + (s.alongM - (stepIndex > 0 ? steps[stepIndex - 1].alongM : 0)) > far) {
-      if (_farSaid.add(stepIndex)) speak!(NavText.announcement(s, d, walking: profile.walking));
+      if (_farSaid.add(stepIndex)) speak!(NavText.announcement(s, d, walking: profile.walking, strings: strings));
     }
   }
 
@@ -206,17 +211,17 @@ class NavSession extends ChangeNotifier {
     _lastReroute = now;
     final here = graph.snap(lat, lng, maxM: 120);
     if (here == null) {
-      notice = 'No road nearby: head to a street';
+      notice = strings.noRoadNearby;
       notifyListeners();
       return;
     }
     state = NavState.rerouting;
-    notice = 'Rerouting';
+    notice = strings.rerouting;
     notifyListeners();
     final p = router.route(here, _dest!, heading: heading, speedMps: speedMps, when: now);
     if (p == null) {
       state = NavState.active;
-      notice = 'No route from here';
+      notice = strings.noRouteFromHere;
       notifyListeners();
       return;
     }
@@ -225,7 +230,7 @@ class NavSession extends ChangeNotifier {
     state = NavState.active;
     notice = null;
     _departSaid = true;
-    speak?.call('Rerouting. ${steps.length > 1 ? NavText.announcement(steps[1], steps[1].alongM, walking: profile.walking) : ''}');
+    speak?.call(NavText.rerouted(steps.length > 1 ? steps[1] : null, walking: profile.walking, strings: strings));
     notifyListeners();
   }
 

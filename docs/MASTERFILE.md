@@ -642,3 +642,8 @@ Full plan: `research/SECURITY_PLAN.md`. Source: three read-only expert reviews (
 **Recommendations (walking/parking):** (1) decide pack hosting (a download host the app may reach; GitHub Releases needs a hosts exception) before building the loader; (2) measure walk and drive graph load time on a real phone; (3) add stair and curb-cut data only if a free city file exists; (4) test the Walk screen outdoors before any release.
 **Open owner decisions:** OSM share-alike licence, Apple CarPlay maps entitlement, Play navigation listing.
 
+## Standing rule: no spend (2026-12-02)
+The project spends no money on any service. Paid hosting, paid APIs and developer accounts (Play $25, Apple $99) are owner decisions. Donations are welcome; an optional "Support this project" link (no tracking) needs the owner's donation URL. Pack hosting, if approved, is free GitHub Releases only, with no paid fallback.
+
+## Wiring audit round (2026-12-02)
+Five read-only audits (nav, settings/privacy, native, build, parking) found 2 blockers each in native and parking. Fixed in the tree: nav race, stream error, retry, resume, battery tip, arrival rule, data wipe of nav prefs, privacy policy, Gson rules, installPack guard. Open: iOS pbxproj, car "queued" wording, permit hard-finding, parked-session restore, pack delivery for the other four boroughs, credits additions, LICENSE. Nothing has been device-tested.

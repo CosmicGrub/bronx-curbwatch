@@ -67,3 +67,4 @@ flutter:
     - assets/nav/nyc_walk.cwg
     - assets/nav/speed_profile.json
     - assets/nav/tolls.json
+    - assets/nav/clearances.json

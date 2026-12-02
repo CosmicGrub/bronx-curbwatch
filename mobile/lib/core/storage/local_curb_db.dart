@@ -28,7 +28,7 @@ class LocalCurbDb {
   static const expectedSchemaVersion = 3;
 
   /// Bump when the bundled seed asset is replaced so existing installs pick up the new data.
-  static const bundledSeedRevision = '5-live-bronx-axis-2026-12-01';
+  static const bundledSeedRevision = '6-ticket-risk-k5-2026-12-02';
 
   Database _seed;
   Database get seed => _seed;
@@ -194,6 +194,10 @@ class LocalCurbDb {
   /// non-trivial row count), swaps through a temp file + rename, keeps the old pack as `<seed>.bak` and restores it if the
   /// new one will not open. Throws [PackInstallException]; the app always keeps a working seed database.
   Future<void> installPack(File downloaded) async {
+    // The download is the Bronx pack. Never lay it over Manhattan, Brooklyn, Queens or Staten Island.
+    if (_activePack != PackRegistry.bronx && !await switchPack(PackRegistry.bronx)) {
+      throw PackInstallException('Bronx pack is not available to update while another borough is open');
+    }
     int? current;
     try {
       current = Sqflite.firstIntValue(await _seed.rawQuery('SELECT COUNT(*) FROM curb_segments'));

@@ -90,6 +90,15 @@ def inspect_pack(path: str, quick: bool = False) -> dict[str, Any]:
     return info
 
 
+def _scalar(path: str, sql: str) -> int:
+    import sqlite3
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return int(con.execute(sql).fetchone()[0] or 0)
+    finally:
+        con.close()
+
+
 def verify(path: str, min_segments: int, min_rules: int, require_ticket_risk: bool, min_ticket_cells: int = 5000, *,
            min_schema: int = SUPPORTED_SCHEMA_MIN, max_schema: int = SUPPORTED_SCHEMA_MAX, expect_boro: Optional[str] = None,
            min_built_at: Optional[str] = None, manifest_entry: Optional[dict] = None, quick: bool = False,
@@ -151,6 +160,15 @@ def verify(path: str, min_segments: int, min_rules: int, require_ticket_risk: bo
         t = rows.get("ticket_risk", 0)
         if t < min_ticket_cells:
             problems.append(f"ticket_risk={t} < {min_ticket_cells}")
+    if rows.get("ticket_risk", 0):
+        # Project rule: anything aggregated from tickets is k>=5 (no cell, and no street total, below 5).
+        low = _scalar(path, "SELECT COUNT(*) FROM ticket_risk WHERE n < 5")
+        if low:
+            problems.append(f"ticket_risk has {low} cells with n < 5 (k>=5 rule)")
+        if rows.get("street_risk", 0):
+            lowt = _scalar(path, "SELECT COUNT(*) FROM street_risk WHERE total < 5")
+            if lowt:
+                problems.append(f"street_risk has {lowt} streets with total < 5 (k>=5 rule)")
     if check_stats and meta.get("stats"):
         try:
             stats = json.loads(meta["stats"])

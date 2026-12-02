@@ -9,7 +9,16 @@
   "bytes": 95688400,
   "sha256": "8635b7b26a3baf13df45b297f07477942a261e18ac5a10278c73976e4fbf96bd",
   "url": "https://data.cityofnewyork.us/d/5zhs-2jue",
-  "fetched_utc": "2026-12-01T22:33:36Z"
+  "fetched_utc": "2026-12-01T22:33:36Z",
+  "source_updated_utc": "2026-12-01T02:01:36Z",
+  "fingerprint": "e599a806f54bd522",
+  "kind": "base",
+  "age_days": 1,
+  "age_label": "source updated 2026-12-01 (1 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "sidewalk": {
   "id": "52n9-sdep",
@@ -21,7 +30,16 @@
   "bytes": 82023695,
   "sha256": "abeba88074a18253fabe536bf01e6c4a74f75c9f9e2980e5c97a6ba2a2bbc772",
   "url": "https://data.cityofnewyork.us/d/52n9-sdep",
-  "fetched_utc": "2026-12-01T22:35:05Z"
+  "fetched_utc": "2026-12-01T22:35:05Z",
+  "source_updated_utc": "2024-04-24T20:20:22Z",
+  "fingerprint": "9e6d612a9264e7c1",
+  "kind": "base",
+  "age_days": 951,
+  "age_label": "source updated 2024-04-24 (951 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "curbs": {
   "id": "5xvt-8cbk",
@@ -33,7 +51,16 @@
   "bytes": 71188324,
   "sha256": "903eee2d76a1c14158e1a6a7952b0b1b0001d3ed434728e02a66688d4c5cb7a2",
   "url": "https://data.cityofnewyork.us/d/5xvt-8cbk",
-  "fetched_utc": "2026-12-01T22:36:16Z"
+  "fetched_utc": "2026-12-01T22:36:16Z",
+  "source_updated_utc": "2024-04-24T20:45:48Z",
+  "fingerprint": "f4e120bff60dcdc6",
+  "kind": "base",
+  "age_days": 951,
+  "age_label": "source updated 2024-04-24 (951 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "roadbed": {
   "id": "i36f-5ih7",
@@ -45,7 +72,16 @@
   "bytes": 82887879,
   "sha256": "0b5f006b15b9026e232b618fc2f97dea3b847628e01808b1c4821291eeb0196d",
   "url": "https://data.cityofnewyork.us/d/i36f-5ih7",
-  "fetched_utc": "2026-12-01T22:38:26Z"
+  "fetched_utc": "2026-12-01T22:38:26Z",
+  "source_updated_utc": "2024-04-24T20:25:27Z",
+  "fingerprint": "9633f2cdb139bf11",
+  "kind": "base",
+  "age_days": 951,
+  "age_label": "source updated 2024-04-24 (951 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "plazas": {
   "id": "ue2e-9jm2",
@@ -57,7 +93,16 @@
   "bytes": 616526,
   "sha256": "5baa3c8f44238d337f7566f86a206ab6b1724ea2a96147265f7dd7708c7279c8",
   "url": "https://data.cityofnewyork.us/d/ue2e-9jm2",
-  "fetched_utc": "2026-12-01T22:38:27Z"
+  "fetched_utc": "2026-12-01T22:38:27Z",
+  "source_updated_utc": "2024-04-24T20:43:26Z",
+  "fingerprint": "ad9b7d87765a42a1",
+  "kind": "base",
+  "age_days": 951,
+  "age_label": "source updated 2024-04-24 (951 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "pluto": {
   "id": "64uk-42ks",
@@ -69,7 +114,16 @@
   "bytes": 130452064,
   "sha256": "e72efd223a81edd9545c8721b9f91246c033f7ebad8af7ac9572e04d09ed2819",
   "url": "https://data.cityofnewyork.us/d/64uk-42ks",
-  "fetched_utc": "2026-12-01T22:39:13Z"
+  "fetched_utc": "2026-12-01T22:39:13Z",
+  "source_updated_utc": "2026-11-23T23:27:26Z",
+  "fingerprint": "92e1176311b53f13",
+  "kind": "static",
+  "age_days": 8,
+  "age_label": "source updated 2026-11-23 (8 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "bes": {
   "id": "bsin-59hv",
@@ -81,19 +135,16 @@
   "bytes": 67174080,
   "sha256": "43ff01a2050ecea8d433256ef81c0a100d04754e3b965afd8fa2fbae7ade1130",
   "url": "https://data.cityofnewyork.us/d/bsin-59hv",
-  "fetched_utc": "2026-12-01T22:42:18Z"
- },
- "trees2015": {
-  "id": "uvpi-gqnh",
-  "role": "street trees: species, DBH, health",
-  "licence_note": "NYC Open Data TOU (Parks)",
-  "where": "borocode='2'",
-  "rows_expected": 85203,
-  "rows": 85203,
-  "bytes": 77793342,
-  "sha256": "7e29dda9d788302d7bbc5c61cfdad6091249c67faab61eb133d81d2ca42b7f58",
-  "url": "https://data.cityofnewyork.us/d/uvpi-gqnh",
-  "fetched_utc": "2026-12-01T22:42:47Z"
+  "fetched_utc": "2026-12-01T22:42:18Z",
+  "source_updated_utc": "2023-09-19T16:07:13Z",
+  "fingerprint": "29288514d3d0f6c2",
+  "kind": "base",
+  "age_days": 1169,
+  "age_label": "source updated 2023-09-19 (1169 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "trees_now": {
   "id": "hn5i-inap",
@@ -105,7 +156,17 @@
   "bytes": 97559997,
   "sha256": "8bea5ca6ad87346cf4c543977be0f341ed52873a3427ad7ba7da23bfe8956c4a",
   "url": "https://data.cityofnewyork.us/d/hn5i-inap",
-  "fetched_utc": "2026-12-01T22:47:22Z"
+  "fetched_utc": "2026-12-01T22:47:22Z",
+  "source_updated_utc": "2026-11-26T14:26:03Z",
+  "fingerprint": "4b1a166de0cebf85",
+  "kind": "static",
+  "age_days": 5,
+  "age_label": "source updated 2026-11-26 (5 days old at fetch)",
+  "note": "supersedes trees2015 (uvpi-gqnh)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "ramps": {
   "id": "ufzp-rrqu",
@@ -117,7 +178,16 @@
   "bytes": 18661653,
   "sha256": "a873470c92509fc2c1c3a29993d3c88f71bb42f925b3ddb02e0383c5c58abfda",
   "url": "https://data.cityofnewyork.us/d/ufzp-rrqu",
-  "fetched_utc": "2026-12-01T22:47:42Z"
+  "fetched_utc": "2026-12-01T22:47:42Z",
+  "source_updated_utc": "2021-10-27T15:26:30Z",
+  "fingerprint": "18ab0c27f25e57fd",
+  "kind": "base",
+  "age_days": 1861,
+  "age_label": "source updated 2021-10-27 (1861 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "hydrants": {
   "id": "5bgh-vtsn",
@@ -129,7 +199,16 @@
   "bytes": 3404258,
   "sha256": "26e909e79beef421c0e1846a4d9d50fae6bde859f7b07df3031740fb7e884587",
   "url": "https://data.cityofnewyork.us/d/5bgh-vtsn",
-  "fetched_utc": "2026-12-01T22:47:44Z"
+  "fetched_utc": "2026-12-01T22:47:44Z",
+  "source_updated_utc": "2025-12-18T15:30:28Z",
+  "fingerprint": "dd6f93c502a89d5e",
+  "kind": "static",
+  "age_days": 348,
+  "age_label": "source updated 2025-12-18 (348 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "benches": {
   "id": "esmy-s8q5",
@@ -141,7 +220,16 @@
   "bytes": 958410,
   "sha256": "1265434dbdcaf3f924ccf0bc54c8f6301813d6b38d3c4b579c9f73e7f12cc5a1",
   "url": "https://data.cityofnewyork.us/d/esmy-s8q5",
-  "fetched_utc": "2026-12-01T22:47:54Z"
+  "fetched_utc": "2026-12-01T22:47:54Z",
+  "source_updated_utc": "2026-11-04T20:28:14Z",
+  "fingerprint": "66de89995415aea5",
+  "kind": "static",
+  "age_days": 27,
+  "age_label": "source updated 2026-11-04 (27 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "linknyc": {
   "id": "s4kf-3yrf",
@@ -153,7 +241,16 @@
   "bytes": 190332,
   "sha256": "a3f3e45fd73ee5a70715c54c86c65317753cc1834d802ec53361cee605be0b66",
   "url": "https://data.cityofnewyork.us/d/s4kf-3yrf",
-  "fetched_utc": "2026-12-01T22:47:56Z"
+  "fetched_utc": "2026-12-01T22:47:56Z",
+  "source_updated_utc": "2026-04-02T20:27:34Z",
+  "fingerprint": "f0b9466a5ebf2860",
+  "kind": "static",
+  "age_days": 243,
+  "age_label": "source updated 2026-04-02 (243 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "speedhumps": {
   "id": "jknp-skuy",
@@ -165,7 +262,16 @@
   "bytes": 382382,
   "sha256": "bd433eba0658c51e605e54a282cf3679ea1774c27deafd55499c29129d097136",
   "url": "https://data.cityofnewyork.us/d/jknp-skuy",
-  "fetched_utc": "2026-12-01T22:48:05Z"
+  "fetched_utc": "2026-12-01T22:48:05Z",
+  "source_updated_utc": "2026-12-01T11:47:15Z",
+  "fingerprint": "9de10551ddc84f4d",
+  "kind": "static",
+  "age_days": 0,
+  "age_label": "source updated 2026-12-01 (0 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "centerline": {
   "id": "inkn-q76z",
@@ -177,7 +283,16 @@
   "bytes": 18409651,
   "sha256": "d22dd689ea372d344958592e7a458e70d2fbd6faa492879bd9ccded854408488",
   "url": "https://data.cityofnewyork.us/d/inkn-q76z",
-  "fetched_utc": "2026-12-01T22:48:26Z"
+  "fetched_utc": "2026-12-01T22:48:26Z",
+  "source_updated_utc": "2026-11-28T20:21:08Z",
+  "fingerprint": "30d92f90f417ae1d",
+  "kind": "static",
+  "age_days": 3,
+  "age_label": "source updated 2026-11-28 (3 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "signs": {
   "id": "nfid-uabd",
@@ -189,19 +304,826 @@
   "bytes": 36541874,
   "sha256": "ffac7189bf2fa3e06a894038deec9f618de539d6001e89f8e6a9241d46f7c0a0",
   "url": "https://data.cityofnewyork.us/d/nfid-uabd",
-  "fetched_utc": "2026-12-01T22:48:51Z"
+  "fetched_utc": "2026-12-01T22:48:51Z",
+  "source_updated_utc": "2026-12-01T11:02:44Z",
+  "fingerprint": "2a46841cb245d6b4",
+  "kind": "static",
+  "age_days": 0,
+  "age_label": "source updated 2026-12-01 (0 days old at fetch)",
+  "count_matches": true,
+  "backfilled_fields": [
+   "count_matches"
+  ]
  },
  "bikeroutes": {
   "id": "mzxg-pwib",
+  "kind": "static",
   "role": "bike lanes and routes",
   "licence_note": "NYC Open Data TOU (DOT)",
-  "where": "within_box(the_geom,40.9176,-73.9339,40.7856,-73.7655)",
-  "rows_expected": 6341,
-  "rows": 6350,
-  "count_matches": false,
-  "bytes": 3656383,
-  "sha256": "e897400ce4336142f417fd63471b12d33be9603a0de4124ba69e3aabbf956c18",
+  "where": "intersects(the_geom,'POLYGON((-73.9339 40.7856,-73.7655 40.7856,-73.7655 40.9176,-73.9339 40.9176,-73.9339 40.7856))')",
+  "fingerprint": "1c0dd7499dc0f55d",
+  "rows_expected": 6375,
+  "rows": 6375,
+  "count_matches": true,
+  "count_samples": [
+   6375,
+   6375
+  ],
+  "rows_raw_paged": 6375,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 3856403,
+  "sha256": "af07569e72d5e8a576ee4c0e98f915e51691fed4fa289664175e497f783fe715",
   "url": "https://data.cityofnewyork.us/d/mzxg-pwib",
-  "fetched_utc": "2026-12-01T22:50:43Z"
+  "source_updated_utc": "2026-07-24T17:01:06Z",
+  "fetched_utc": "2026-12-02T00:28:09Z",
+  "age_days": 130,
+  "age_label": "source updated 2026-07-24 (130 days old at fetch)",
+  "note": "intersects() not within_box(): within_box count(*) flaps 6337/6341 and omits 9 empty-geometry rows that paging returns"
+ },
+ "median": {
+  "id": "ees7-4ufv",
+  "kind": "base",
+  "role": "planimetric medians",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "within_box(the_geom,40.9176,-73.9339,40.7856,-73.7655)",
+  "fingerprint": "0a640a6d2278ddb4",
+  "rows_expected": 3402,
+  "rows": 3402,
+  "count_matches": true,
+  "count_samples": [
+   3402,
+   3402
+  ],
+  "rows_raw_paged": 3402,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 10657826,
+  "sha256": "6511cc7ae21de5e7439b81a6b27735b8d12a1be74438687d00d3baf09a5fcaa0",
+  "url": "https://data.cityofnewyork.us/d/ees7-4ufv",
+  "source_updated_utc": "2024-04-24T20:28:44Z",
+  "fetched_utc": "2026-12-02T00:25:13Z",
+  "age_days": 951,
+  "age_label": "source updated 2024-04-24 (951 days old at fetch)"
+ },
+ "pavement_edge": {
+  "id": "vs44-rznx",
+  "kind": "base",
+  "role": "planimetric pavement edge",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "within_box(the_geom,40.9176,-73.9339,40.7856,-73.7655)",
+  "fingerprint": "050f4e44730bbb67",
+  "rows_expected": 26755,
+  "rows": 26755,
+  "count_matches": true,
+  "count_samples": [
+   26755,
+   26755
+  ],
+  "rows_raw_paged": 26755,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 79241415,
+  "sha256": "7cd70a761df774d48ed01771b741088cd6a4922cac060a6c36e29d348d5f7f50",
+  "url": "https://data.cityofnewyork.us/d/vs44-rznx",
+  "source_updated_utc": "2024-04-26T20:48:18Z",
+  "fetched_utc": "2026-12-02T00:27:40Z",
+  "age_days": 949,
+  "age_label": "source updated 2024-04-26 (949 days old at fetch)"
+ },
+ "parknyc_faces": {
+  "id": "e7yp-wx55",
+  "kind": "static",
+  "role": "ParkNYC metered block faces",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "upper(borough)='BRONX'",
+  "fingerprint": "db9c8be29c577a42",
+  "rows_expected": 1229,
+  "rows": 1229,
+  "count_matches": true,
+  "count_samples": [
+   1229,
+   1229
+  ],
+  "rows_raw_paged": 1229,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 3761071,
+  "sha256": "204feef2c87f5e0422ff3ae609e8484d7075f3db2e0e4dff0ee8013f7fdd4e02",
+  "url": "https://data.cityofnewyork.us/d/e7yp-wx55",
+  "source_updated_utc": "2026-12-01T11:31:04Z",
+  "fetched_utc": "2026-12-02T00:28:19Z",
+  "age_days": 0,
+  "age_label": "source updated 2026-12-01 (0 days old at fetch)"
+ },
+ "meters": {
+  "id": "693u-uax6",
+  "kind": "static",
+  "role": "parking meter locations and status",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='Bronx'",
+  "fingerprint": "aa0d09064242e131",
+  "rows_expected": 1681,
+  "rows": 1681,
+  "count_matches": true,
+  "count_samples": [
+   1681,
+   1681
+  ],
+  "rows_raw_paged": 1681,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 1125187,
+  "sha256": "603c8584c8e9e7c7fa62dc30901774c967ceee124b11f715a91c0fd810fe76be",
+  "url": "https://data.cityofnewyork.us/d/693u-uax6",
+  "source_updated_utc": "2026-11-30T13:16:18Z",
+  "fetched_utc": "2026-12-02T00:28:22Z",
+  "age_days": 1,
+  "age_label": "source updated 2026-11-30 (1 days old at fetch)"
+ },
+ "bus_stops": {
+  "id": "gkb8-hn5i",
+  "kind": "static",
+  "role": "bus stop assets (shelter/bench flags)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boro='B'",
+  "fingerprint": "65fc21b781a0604f",
+  "rows_expected": 1905,
+  "rows": 1905,
+  "count_matches": true,
+  "count_samples": [
+   1905,
+   1905
+  ],
+  "rows_raw_paged": 1905,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 629816,
+  "sha256": "32d250a93f293057d6553fda000aaf2e923cfa1731ecfcc65789a175a05b3bba",
+  "url": "https://data.cityofnewyork.us/d/gkb8-hn5i",
+  "source_updated_utc": "2026-11-30T19:58:46Z",
+  "fetched_utc": "2026-12-02T00:28:26Z",
+  "age_days": 1,
+  "age_label": "source updated 2026-11-30 (1 days old at fetch)"
+ },
+ "bus_shelters": {
+  "id": "t4f2-8md7",
+  "kind": "static",
+  "role": "bus stop shelters",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boro_code='2'",
+  "fingerprint": "e0c2d4f60d5acd0a",
+  "rows_expected": 595,
+  "rows": 595,
+  "count_matches": true,
+  "count_samples": [
+   595,
+   595
+  ],
+  "rows_raw_paged": 595,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 367139,
+  "sha256": "5c7a5cd7425e4c14ce05a8ce23201f267c880b1a823e16fa4bf0b73ad5a5a9ba",
+  "url": "https://data.cityofnewyork.us/d/t4f2-8md7",
+  "source_updated_utc": "2026-10-01T14:32:38Z",
+  "fetched_utc": "2026-12-02T00:28:30Z",
+  "age_days": 61,
+  "age_label": "source updated 2026-10-01 (61 days old at fetch)"
+ },
+ "planting_spaces": {
+  "id": "82zj-84is",
+  "kind": "static",
+  "role": "forestry planting spaces (tree pits)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boroughcode='Bronx' OR (boroughcode IS NULL AND within_box(location,40.9176,-73.9339,40.7856,-73.7655))",
+  "fingerprint": "79c187a0cac35931",
+  "rows_expected": 111620,
+  "rows": 111620,
+  "count_matches": true,
+  "count_samples": [
+   111620,
+   111620
+  ],
+  "rows_raw_paged": 111620,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 95110069,
+  "sha256": "85a3693870da67e7b1fb71b4956613687961ca45b3f64891da123eb6a7c38bfb",
+  "url": "https://data.cityofnewyork.us/d/82zj-84is",
+  "source_updated_utc": "2026-10-22T18:44:25Z",
+  "fetched_utc": "2026-12-02T00:33:12Z",
+  "age_days": 40,
+  "age_label": "source updated 2026-10-22 (40 days old at fetch)",
+  "note": "small pages + retries (count query timed out earlier); ~423k rows citywide have null boroughcode so the Bronx box catches them"
+ },
+ "floodnet": {
+  "id": "kb2e-tjy3",
+  "kind": "static",
+  "role": "FloodNet sensor deployment metadata",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='Bronx'",
+  "fingerprint": "9e8cd8542c442522",
+  "rows_expected": 74,
+  "rows": 74,
+  "count_matches": true,
+  "count_samples": [
+   74,
+   74
+  ],
+  "rows_raw_paged": 74,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 48367,
+  "sha256": "fc1bcce1fe6c1464ebd01f71517f9a052e3ece02fa3373b1ef8b32e511ed997a",
+  "url": "https://data.cityofnewyork.us/d/kb2e-tjy3",
+  "source_updated_utc": "2026-12-01T14:17:45Z",
+  "fetched_utc": "2026-12-02T00:33:16Z",
+  "age_days": 0,
+  "age_label": "source updated 2026-12-01 (0 days old at fetch)"
+ },
+ "address_points": {
+  "id": "uf93-f8nk",
+  "kind": "static",
+  "role": "address points",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boroughcode='2'",
+  "fingerprint": "3793dc05f8f49d4b",
+  "rows_expected": 105594,
+  "rows": 105594,
+  "count_matches": true,
+  "count_samples": [
+   105594,
+   105594
+  ],
+  "rows_raw_paged": 105594,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 66521064,
+  "sha256": "de7562d3100bc4a931e964b0af74487d8733b557021755d0808a216d8701baf6",
+  "url": "https://data.cityofnewyork.us/d/uf93-f8nk",
+  "source_updated_utc": "2026-07-07T08:10:05Z",
+  "fetched_utc": "2026-12-02T00:35:22Z",
+  "age_days": 147,
+  "age_label": "source updated 2026-07-07 (147 days old at fetch)"
+ },
+ "ramps_status": {
+  "id": "e7gc-ub6z",
+  "kind": "status",
+  "role": "pedestrian ramp program progress (status layer; join to ramps geometry)",
+  "licence_note": "NYC Open Data TOU (DOT)",
+  "where": "borough='BRONX'",
+  "fingerprint": "af57fa0a30501222",
+  "rows_expected": 25280,
+  "rows": 25280,
+  "count_matches": true,
+  "count_samples": [
+   25280,
+   25280
+  ],
+  "rows_raw_paged": 25280,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 10681977,
+  "sha256": "2ecabb6218af88c0a8368b2d4df3400c095d2f79e58bc92f24699a5e0b1a007d",
+  "url": "https://data.cityofnewyork.us/d/e7gc-ub6z",
+  "source_updated_utc": "2026-12-01T11:57:38Z",
+  "fetched_utc": "2026-12-02T00:35:51Z",
+  "age_days": 0,
+  "age_label": "source updated 2026-12-01 (0 days old at fetch)",
+  "note": "borough='BRONX' = 25,280 rows; the 28,428 seen elsewhere is the Bronx bounding box, which also catches 1,183 Manhattan and 1,965 Queens ramps"
+ },
+ "bus_lanes": {
+  "id": "ycrg-ses3",
+  "kind": "base",
+  "role": "bus lanes, local streets",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boro in ('BX','BX, MN')",
+  "fingerprint": "fabcf076cfbc1e62",
+  "rows_expected": 828,
+  "rows": 828,
+  "count_matches": true,
+  "count_samples": [
+   828,
+   828
+  ],
+  "rows_raw_paged": 828,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 633139,
+  "sha256": "a04ec52e86fed5344f1cb05283ca9caefa0c4895cab1ce2df066bf44c39726aa",
+  "url": "https://data.cityofnewyork.us/d/ycrg-ses3",
+  "source_updated_utc": "2026-04-06T15:44:03Z",
+  "fetched_utc": "2026-12-02T00:36:05Z",
+  "age_days": 239,
+  "age_label": "source updated 2026-04-06 (239 days old at fetch)"
+ },
+ "dob_permits": {
+  "id": "rbx6-tga4",
+  "kind": "event",
+  "role": "DOB NOW approved permits",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='Bronx' AND issued_date>='2025-01-01T00:00:00'",
+  "fingerprint": "c872631c5067a322",
+  "rows_expected": 33606,
+  "rows": 33606,
+  "count_matches": true,
+  "count_samples": [
+   33606,
+   33606
+  ],
+  "rows_raw_paged": 33606,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 30904450,
+  "sha256": "2a3659483d4bc912b8ce244eac3e7aff6d4b264759ddfd31c5377906e09ec18b",
+  "url": "https://data.cityofnewyork.us/d/rbx6-tga4",
+  "source_updated_utc": "2026-12-01T19:44:36Z",
+  "fetched_utc": "2026-12-02T00:36:55Z",
+  "date_cols": [
+   "issued_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "issued_date": [
+    "2025-01-02T00:00:00.000",
+    "2026-11-30T00:00:00.000"
+   ]
+  }
+ },
+ "dob_filings_sheds": {
+  "id": "w9ak-ipjd",
+  "kind": "event",
+  "role": "DOB NOW job filings with sidewalk sheds",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='Bronx' AND shed='YES' AND filing_date>='2025-01-01T00:00:00'",
+  "fingerprint": "d2935cca524d19d7",
+  "rows_expected": 2103,
+  "rows": 2103,
+  "count_matches": true,
+  "count_samples": [
+   2103,
+   2103
+  ],
+  "rows_raw_paged": 2103,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 3923481,
+  "sha256": "b689625b92fa3d66834f396ccce23e1c88e86a2c33d3890aac25e6558e0b497d",
+  "url": "https://data.cityofnewyork.us/d/w9ak-ipjd",
+  "source_updated_utc": "2026-12-01T21:35:50Z",
+  "fetched_utc": "2026-12-02T00:37:07Z",
+  "date_cols": [
+   "filing_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "filing_date": [
+    "2025-01-01T00:00:00.000",
+    "2026-11-30T00:00:00.000"
+   ]
+  }
+ },
+ "certificates_of_occupancy": {
+  "id": "pkdm-hqz6",
+  "kind": "event",
+  "role": "DOB NOW certificates of occupancy",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='Bronx' AND submitted_date>='2025-01-01T00:00:00'",
+  "fingerprint": "7282df52e507147f",
+  "rows_expected": 3098,
+  "rows": 3098,
+  "count_matches": true,
+  "count_samples": [
+   3098,
+   3098
+  ],
+  "rows_raw_paged": 3098,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 2074817,
+  "sha256": "a508d360827be9500c2703a1086bba5f2f17be272c3579a35538a2034d9da51a",
+  "url": "https://data.cityofnewyork.us/d/pkdm-hqz6",
+  "source_updated_utc": "2026-12-01T21:01:51Z",
+  "fetched_utc": "2026-12-02T00:37:12Z",
+  "date_cols": [
+   "submitted_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "submitted_date": [
+    "2025-01-01T00:00:00.000",
+    "2026-11-30T00:00:00.000"
+   ]
+  },
+  "note": "filtered on submitted_date: c_of_o_issuance_date is text (MM/DD/YY) and cannot be range-filtered server-side"
+ },
+ "ramp_complaints": {
+  "id": "jagj-gttd",
+  "kind": "event",
+  "role": "pedestrian ramp complaints",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='BRONX' AND complaint_date>='2025-01-01T00:00:00'",
+  "fingerprint": "2d1ebe0c698d4506",
+  "rows_expected": 156,
+  "rows": 156,
+  "count_matches": true,
+  "count_samples": [
+   156,
+   156
+  ],
+  "rows_raw_paged": 156,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 58310,
+  "sha256": "a3ff793d227c6418324d253a4adc09c1e4db976073f12f4e07c38fd0647d0a66",
+  "url": "https://data.cityofnewyork.us/d/jagj-gttd",
+  "source_updated_utc": "2026-12-01T12:01:48Z",
+  "fetched_utc": "2026-12-02T00:37:17Z",
+  "date_cols": [
+   "complaint_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "complaint_date": [
+    "2025-01-29T00:00:00.000",
+    "2026-11-14T00:00:00.000"
+   ]
+  }
+ },
+ "tree_inspections": {
+  "id": "4pt5-3vv4",
+  "kind": "event",
+  "role": "forestry inspections",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "within_box(location,40.9176,-73.9339,40.7856,-73.7655) AND inspectiondate>='2025-01-01T00:00:00'",
+  "fingerprint": "39f4c5457cbf0e82",
+  "rows_expected": 72544,
+  "rows": 72544,
+  "count_matches": true,
+  "count_samples": [
+   72544,
+   72544
+  ],
+  "rows_raw_paged": 72544,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 58604878,
+  "sha256": "8926b934ce59f6d57ef90a8b176e398aa3a35e95b8291ce4ce8009bcd7b33d2e",
+  "url": "https://data.cityofnewyork.us/d/4pt5-3vv4",
+  "source_updated_utc": "2026-11-26T15:43:06Z",
+  "fetched_utc": "2026-12-02T00:39:02Z",
+  "date_cols": [
+   "inspectiondate"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "inspectiondate": [
+    "2025-01-02T05:00:00.000",
+    "2026-11-25T20:28:41.000"
+   ]
+  }
+ },
+ "crashes": {
+  "id": "h9gi-nx95",
+  "kind": "event",
+  "role": "motor vehicle collisions (crashes)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='BRONX' AND crash_date>='2025-01-01T00:00:00'",
+  "fingerprint": "b925b58b661df882",
+  "rows_expected": 24847,
+  "rows": 24847,
+  "count_matches": true,
+  "count_samples": [
+   24847,
+   24847
+  ],
+  "rows_raw_paged": 24847,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 20941808,
+  "sha256": "ab0842abc30a3b3b19c1a5b426ac707e75c98febf50f4e075f2b3276162a431e",
+  "url": "https://data.cityofnewyork.us/d/h9gi-nx95",
+  "source_updated_utc": "2026-12-01T14:36:50Z",
+  "fetched_utc": "2026-12-02T01:06:34Z",
+  "date_cols": [
+   "crash_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "crash_date": [
+    "2025-01-01T00:00:00.000",
+    "2026-11-28T00:00:00.000"
+   ]
+  },
+  "note": "rows with null borough (unlocated crashes) are excluded by the borough filter"
+ },
+ "street_closures": {
+  "id": "i6b5-j7bu",
+  "kind": "event",
+  "role": "street closures by block (overlap with 2025+; Bronx code 'X' verified)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough_code='X' AND work_end_date>='2025-01-01T00:00:00'",
+  "fingerprint": "901dcd0251cf96a4",
+  "rows_expected": 276,
+  "rows": 276,
+  "count_matches": true,
+  "count_samples": [
+   276,
+   276
+  ],
+  "rows_raw_paged": 276,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 148604,
+  "sha256": "9daf4fcee32e2b72a0dabbb622279d8e22d37a94e78f14eba631b1209edda6a6",
+  "url": "https://data.cityofnewyork.us/d/i6b5-j7bu",
+  "source_updated_utc": "2026-11-30T13:22:27Z",
+  "fetched_utc": "2026-12-02T01:06:45Z",
+  "date_cols": [
+   "work_end_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "work_end_date": [
+    "2026-12-01T00:00:00.000",
+    "2027-03-06T00:00:00.000"
+   ]
+  }
+ },
+ "street_closure_history": {
+  "id": "ezy6-djsf",
+  "kind": "event",
+  "role": "street closures by block and intersection",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boroughname='BRONX' AND workenddate>='2025-01-01T00:00:00'",
+  "fingerprint": "f506d5e9faa4ed44",
+  "rows_expected": 4531,
+  "rows": 4531,
+  "count_matches": true,
+  "count_samples": [
+   4531,
+   4531
+  ],
+  "rows_raw_paged": 4531,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 1908828,
+  "sha256": "4492fd5bfd9a39284b68acd88051f646ca0cb216c1289761c38df538abfa0eef",
+  "url": "https://data.cityofnewyork.us/d/ezy6-djsf",
+  "source_updated_utc": "2026-11-16T12:50:37Z",
+  "fetched_utc": "2026-12-02T01:07:00Z",
+  "date_cols": [
+   "workenddate"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "workenddate": [
+    "2025-01-01T23:58:59.000",
+    "2027-01-01T23:58:59.000"
+   ]
+  }
+ },
+ "resurfacing": {
+  "id": "ffaf-8mrv",
+  "kind": "event",
+  "role": "DOT in-house resurfacing (Bronx code 'X' verified)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough_code='X' AND (location_actual_milling_start_date>='2025-01-01T00:00:00' OR location_actual_paving_start_date>='2025-01-01T00:00:00')",
+  "fingerprint": "461a8918a7fef4ee",
+  "rows_expected": 2429,
+  "rows": 2429,
+  "count_matches": true,
+  "count_samples": [
+   2429,
+   2429
+  ],
+  "rows_raw_paged": 2429,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 2306296,
+  "sha256": "83ff2e82ae9b432a6d5be37d79fa43cd9aa723051deff1e09f18697abbbeaed5",
+  "url": "https://data.cityofnewyork.us/d/ffaf-8mrv",
+  "source_updated_utc": "2026-12-01T08:07:29Z",
+  "fetched_utc": "2026-12-02T01:07:10Z",
+  "date_cols": [
+   "location_actual_milling_start_date",
+   "location_actual_paving_start_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "location_actual_milling_start_date": [
+    "2025-03-10T00:00:00.000",
+    "2026-11-13T00:00:00.000"
+   ],
+   "location_actual_paving_start_date": [
+    "2025-03-17T00:00:00.000",
+    "2026-11-30T00:00:00.000"
+   ]
+  }
+ },
+ "street_construction_permits": {
+  "id": "tqtj-sjs8",
+  "kind": "event",
+  "role": "street construction permits",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "boroughname='BRONX' AND permitissuedate>='2025-01-01T00:00:00'",
+  "fingerprint": "a3dad44923875c7c",
+  "rows_expected": 168898,
+  "rows": 168898,
+  "count_matches": true,
+  "count_samples": [
+   168898,
+   168898
+  ],
+  "rows_raw_paged": 168898,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 186806854,
+  "sha256": "65276c7b4bd92a6881588994d1da14fccae04342ecbf593a5e1ff0ba7c057a20",
+  "url": "https://data.cityofnewyork.us/d/tqtj-sjs8",
+  "source_updated_utc": "2026-12-01T20:01:57Z",
+  "fetched_utc": "2026-12-02T01:12:49Z",
+  "date_cols": [
+   "permitissuedate"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "permitissuedate": [
+    "2025-01-01T19:14:15.000",
+    "2026-12-01T14:16:12.000"
+   ]
+  }
+ },
+ "events": {
+  "id": "tvpp-9vvx",
+  "kind": "event",
+  "role": "permitted events",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "event_borough='Bronx' AND start_date_time>='2025-01-01T00:00:00'",
+  "fingerprint": "32a2d47107ada79f",
+  "rows_expected": 432,
+  "rows": 432,
+  "count_matches": true,
+  "count_samples": [
+   432,
+   432
+  ],
+  "rows_raw_paged": 432,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 189188,
+  "sha256": "d28643758ce36a176984b73a561bf2aeb478311adc2f0bbe861782d23d0d08dc",
+  "url": "https://data.cityofnewyork.us/d/tvpp-9vvx",
+  "source_updated_utc": "2026-12-01T20:24:11Z",
+  "fetched_utc": "2026-12-02T01:12:53Z",
+  "date_cols": [
+   "start_date_time"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "start_date_time": [
+    "2026-12-01T06:00:00.000",
+    "2027-10-03T09:00:00.000"
+   ]
+  }
+ },
+ "parking_violation_agg": {
+  "id": "9mwx-gamw",
+  "kind": "agg",
+  "role": "parking violations: counts by street, precinct, code, month (cells < 5 suppressed)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "violation_county in ('BX','Bronx') AND issue_date between '2025-01-01T00:00:00' and '2026-12-02T23:59:59'",
+  "fingerprint": "44e7839ea541f0d9",
+  "rows_expected": null,
+  "rows": 54428,
+  "count_matches": null,
+  "count_samples": [],
+  "rows_raw_paged": 54428,
+  "duplicates_dropped": 0,
+  "pages_resumed": 0,
+  "empty_geometry_rows": 0,
+  "bytes": 6519273,
+  "sha256": "3bba5fff544fd8b8d57044cbb99c760f8193cda934a9e188e7d51d309dcb93d3",
+  "url": "https://data.cityofnewyork.us/d/9mwx-gamw",
+  "source_updated_utc": "2026-08-18T22:28:35Z",
+  "fetched_utc": "2026-12-02T01:40:09Z",
+  "date_cols": [
+   "issue_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {},
+  "suppressed_below": 5,
+  "fields": [
+   "street_name",
+   "violation_precinct",
+   "violation_code",
+   "month",
+   "n"
+  ],
+  "total_violations": 1661748,
+  "note": "county values 'BX' and 'Bronx' both used (BX 1,765,548 + Bronx 131,523 rows in FY2026); dataset is FY2026 only; junk dates clamped to 2025-01-01..today"
+ },
+ "311": {
+  "id": "erm2-nwe9",
+  "kind": "event",
+  "role": "311 service requests (needed columns only, no personal fields)",
+  "licence_note": "NYC Open Data terms, not re-verified",
+  "where": "borough='BRONX' AND created_date>='2025-01-01T00:00:00'",
+  "fingerprint": "e2a6d36256b2b4ee",
+  "rows_expected": 1567134,
+  "rows": 1567134,
+  "count_matches": true,
+  "count_samples": [
+   1567134,
+   1567134
+  ],
+  "rows_raw_paged": 1567134,
+  "duplicates_dropped": 0,
+  "pages_resumed": 70,
+  "empty_geometry_rows": 0,
+  "bytes": 859639270,
+  "sha256": "9e598a970e95237c977e9ce507cc17edaf2425bfdccd80f46be985923a0fd214",
+  "url": "https://data.cityofnewyork.us/d/erm2-nwe9",
+  "source_updated_utc": "2026-12-01T03:05:11Z",
+  "fetched_utc": "2026-12-02T02:05:59Z",
+  "date_cols": [
+   "created_date"
+  ],
+  "since": "2025-01-01",
+  "date_range_observed": {
+   "created_date": [
+    "2025-01-01T00:00:12.000",
+    "2026-11-30T02:04:13.000"
+   ]
+  }
+ },
+ "asp_calendar": {
+  "id": "nyc-dot-asp-ics",
+  "kind": "calendar",
+  "role": "alternate side parking holiday suspensions (holiday .ics only; no weather/emergency suspensions)",
+  "licence_note": "NYC DOT public calendar download, terms not re-verified",
+  "where": "year in [2025, 2026, 2027] AND start>=2025-01-01",
+  "sources": [
+   {
+    "year": 2025,
+    "url": "https://www.nyc.gov/html/dot/downloads/misc/2025-alternate-side.ics",
+    "status": "ok",
+    "bytes": 22828,
+    "raw_sha256": "0f7635ddae9650f764e739379b96ac1e418357cad503b0e624615c0357606b91",
+    "events": 39
+   },
+   {
+    "year": 2026,
+    "url": "https://www.nyc.gov/html/dot/downloads/misc/2026-alternate-side.ics",
+    "status": "ok",
+    "bytes": 23219,
+    "raw_sha256": "697d14b95c7061797a09d2f7237b317b5e885fe4dcc9c0e76a6b0d7235292f26",
+    "events": 39
+   },
+   {
+    "year": 2027,
+    "url": "https://www.nyc.gov/html/dot/downloads/misc/2027-alternate-side.ics",
+    "status": "ok",
+    "bytes": 23545,
+    "raw_sha256": "4e35295e42f40b87bb4fb8af978b3a1fafc05bb017aa9e1bfbcf5ae532a051a8",
+    "events": 40
+   }
+  ],
+  "rows": 118,
+  "date_range_observed": {
+   "start": [
+    "2025-01-01",
+    "2027-12-31"
+   ]
+  },
+  "since": "2025-01-01",
+  "bytes": 31742,
+  "sha256": "513f750e64861b8f4c28cb2a18fc90e7e907ace4d141e65e08c3842833df64f8",
+  "url": "https://www.nyc.gov/html/dot/motorist/atworkparking.page",
+  "fetched_utc": "2026-12-02T03:14:13Z"
  }
 }

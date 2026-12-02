@@ -1,0 +1,70 @@
+# DRAFT - not active. To enable, copy to .github/workflows/data-freshness.yml after review.
+# Weekly freshness check of the open-data lake against tools/data/MANIFEST.json (metadata only: it never downloads dataset rows).
+# secure_data.py --check exit codes: 0 all current, 2 something changed upstream (or definition drift), 1 upstream unreadable.
+# Note: live event feeds (311, crashes, permits...) change daily, so exit 2 is expected most weeks; the issue is a reminder to run --refresh.
+# Security notes: no secrets are used (the default GITHUB_TOKEN only); permissions are least-privilege and set per job;
+# actions are pinned to commit SHAs (the tag each SHA was resolved from is in the comment; re-resolve when bumping);
+# the only hosts contacted are data.cityofnewyork.us and www.nyc.gov (the .ics); the banned datasets cannot be requested (see step "Banned-dataset guard").
+name: data-freshness
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"        # Mondays 09:17 UTC
+  workflow_dispatch: {}
+
+permissions: {}                 # deny everything by default; each job grants only what it needs
+
+concurrency:
+  group: data-freshness
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write             # only used to open/refresh the "data-stale" issue
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262       # v4 (resolved 2026-12-02)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5 (resolved 2026-12-02)
+        with:
+          python-version: "3.12"
+      - name: Unit tests (offline)
+        run: python3 -m pip install "pytest==8.3.4" && python3 -m pytest -q tools/data/test_secure_data.py
+      - name: Banned-dataset guard
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          s = importlib.util.spec_from_file_location("sd", "tools/data/secure_data.py"); sd = importlib.util.module_from_spec(s); s.loader.exec_module(sd)
+          assert sd.BANNED_IDS == {"nc67-uf89", "qmh3-uvgq"}, sd.BANNED_IDS
+          assert not (sd.BANNED_IDS & {d["id"] for d in sd.DATASETS}), "banned dataset present in DATASETS"
+          import json; assert not (sd.BANNED_IDS & {m.get("id") for m in json.load(open("tools/data/MANIFEST.json")).values()}), "banned dataset in manifest"
+          PY
+      - name: Freshness check
+        id: check
+        run: |
+          set +e
+          python3 tools/data/secure_data.py --check --manifest tools/data/MANIFEST.json | tee check.txt
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Open or update issue when data changed
+        if: steps.check.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          body="$(printf 'Upstream open data changed. Re-run:\n\n    python3 tools/data/secure_data.py --out <lake> --refresh\n\n```\n%s\n```\n' "$(grep -v '^current' check.txt)")"
+          gh label create data-stale --color BFD4F2 --description "open data changed upstream" 2>/dev/null || true
+          n="$(gh issue list --label data-stale --state open --json number --jq '.[0].number')"
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "Open data changed upstream" --label data-stale --body "$body"; fi
+      - name: Fail on unreadable upstream
+        if: steps.check.outputs.code == '1'
+        run: echo "upstream unreadable" && exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4 (resolved 2026-12-02)
+        if: always()
+        with:
+          name: freshness-report
+          path: check.txt

@@ -7,9 +7,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../core/diagnostics/crash_log.dart';
+import '../../core/l10n/curb_l10n.dart';
+import '../../core/nav/foreground_location.dart';
 import '../../core/nav/geocoder.dart';
 import '../../core/nav/keep_awake.dart';
 import '../../core/nav/maneuvers.dart';
+import '../../core/nav/nav_strings.dart';
 import '../../core/nav/tolls.dart';
 import '../../core/nav/nav_geo.dart';
 import '../../core/theme/app_theme.dart';
@@ -43,9 +46,7 @@ class GeolocatorNavPositions implements NavPositionSource {
   }
 
   @override
-  Stream<NavFix> stream() => Geolocator.getPositionStream(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 3))
-      .map(_fix);
+  Stream<NavFix> stream() => Geolocator.getPositionStream(locationSettings: ForegroundLocation.instance.guidanceSettings(strings: NavStrings.current())).map(_fix);
 }
 
 /// "Drive to ...": search, route preview, live turn-by-turn, arrival. Pops with `'park'` when the driver taps "Park here".
@@ -68,6 +69,12 @@ class NavScreen extends StatefulWidget {
 class _NavScreenState extends State<NavScreen> {
   late final NavController c;
   late final VoiceReadout _voice;
+
+  /// Words for this screen, taken once when it opens (the language picker lives in Settings, not here).
+  final NavStrings _s = NavStrings.current();
+
+  /// True once the phone has said it has no voice for the active language; guidance then stays silent and says so.
+  bool _voiceMissing = false;
   MapLibreMapController? _map;
   bool _styleReady = false;
   final _query = TextEditingController();
@@ -78,13 +85,19 @@ class _NavScreenState extends State<NavScreen> {
   void initState() {
     super.initState();
     _voice = widget.voice ?? VoiceReadout();
-    c = NavController(positions: widget.positions ?? GeolocatorNavPositions(), speak: (t) => unawaited(_voice.speak(t)), walking: widget.walking);
+    c = NavController(positions: widget.positions ?? GeolocatorNavPositions(), speak: _say, walking: widget.walking, strings: _s, resumeStore: SharedResumeStore());
     c.addListener(_onChange);
     unawaited(c.init().then((_) {
       final la = widget.initialLat, ln = widget.initialLng;
-      if (la != null && ln != null && mounted) return c.chooseAt(widget.initialLabel ?? 'Destination', la, ln);
+      if (la != null && ln != null && mounted) return c.chooseAt(widget.initialLabel ?? _s.defaultDestination, la, ln);
     }));
   }
+
+  /// Speaks in the language of the text. If the phone has no voice for it, nothing is read (an English voice must never read
+  /// Spanish or Korean text) and the guidance card says so.
+  void _say(String text) => unawaited(_voice.speak(text, languages: CurbL10n.current.ttsTags).then((ok) {
+        if (!ok && !_voiceMissing && mounted) setState(() => _voiceMissing = true);
+      }));
 
   @override
   void dispose() {
@@ -215,9 +228,15 @@ class _NavScreenState extends State<NavScreen> {
   Widget _overlay(CurbPalette p) {
     switch (c.phase) {
       case NavPhase.loading:
-        return _card(p, const Row(children: [SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)), SizedBox(width: 14), Expanded(child: Text('Loading street data…'))]), top: true);
+        return _card(p, Row(children: [const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)), const SizedBox(width: 14), Expanded(child: Text(_s.loading))]), top: true);
       case NavPhase.error:
-        return _card(p, Text(c.error ?? 'Something went wrong.'), top: true);
+        return _card(
+            p,
+            Row(children: [
+              Expanded(child: Text(c.error ?? _s.somethingWrong)),
+              TextButton(onPressed: c.retry, child: Text(_s.tryAgain)),
+            ]),
+            top: true);
       case NavPhase.search:
         return _searchPanel(p);
       case NavPhase.preview:
@@ -239,15 +258,41 @@ class _NavScreenState extends State<NavScreen> {
         ),
       );
 
+  Widget _resumeCard(CurbPalette p) {
+    final t = c.pendingTrip!;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Expanded(child: Text(_s.resumeTrip(t.label), style: TextStyle(color: p.onSurface, fontSize: 16))),
+        IconButton(tooltip: _s.resumeTrip(t.label), onPressed: c.resumePending, icon: Icon(Icons.play_arrow, color: p.onSurface)),
+        IconButton(tooltip: _s.back, onPressed: c.dismissPending, icon: Icon(Icons.close, color: p.onSurface)),
+      ]),
+    );
+  }
+
+  Widget _batteryCard(CurbPalette p) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 6),
+        decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          Expanded(child: Text(_s.batteryTip, style: TextStyle(color: p.onSurface, fontSize: 15))),
+          TextButton(onPressed: c.openBatterySettings, child: Text(_s.batteryOpen)),
+          IconButton(tooltip: _s.back, onPressed: c.dismissBatteryTip, icon: Icon(Icons.close, color: p.onSurface)),
+        ]),
+      );
+
   Widget _searchPanel(CurbPalette p) {
     return Column(children: [
+      if (c.pendingTrip != null) _resumeCard(p),
       Container(
         margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
         decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.surfaceHi)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
-            IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.arrow_back, color: p.onSurface)),
+            IconButton(tooltip: _s.back, onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.arrow_back, color: p.onSurface)),
             Expanded(
               child: TextField(
                 controller: _query,
@@ -255,7 +300,7 @@ class _NavScreenState extends State<NavScreen> {
                 style: TextStyle(color: p.onSurface, fontSize: 18),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                    hintText: 'Where to? Address, intersection or street',
+                    hintText: _s.searchHint,
                     hintStyle: TextStyle(color: p.onSurface.withValues(alpha: 0.7)),
                     border: InputBorder.none),
                 onChanged: (v) {
@@ -271,8 +316,8 @@ class _NavScreenState extends State<NavScreen> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: Row(children: [
                 Expanded(child: Text(c.error!, style: TextStyle(color: p.restrictedText, fontSize: 15))),
-                if (c.error!.contains('location'))
-                  TextButton(onPressed: () => Geolocator.openLocationSettings(), child: const Text('Open settings')),
+                if (c.error == _s.errTurnOnLocation)
+                  TextButton(onPressed: () => Geolocator.openLocationSettings(), child: Text(_s.openSettings)),
               ]),
             ),
           if (c.results.isNotEmpty)
@@ -325,29 +370,27 @@ class _NavScreenState extends State<NavScreen> {
         Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(c.destination?.label ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          Text('${routeSummary(plan)} · arrive $hh:$mm $ap'),
+          Text(_s.summaryArrive(routeSummary(plan, strings: _s), '$hh:$mm $ap')),
           const SizedBox(height: 6),
           if (c.conditionsNote.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text('Accounts for: ${c.conditionsNote}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 15)),
+              child: Text(_s.accountsFor(c.conditionsNote), style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 15)),
             ),
           ..._tollLines(p),
           if (!c.walking) ...[
-            Text('Speed cameras run around the clock in school zones, and their locations are not published.',
+            Text(_s.speedCameras,
                 style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
             const SizedBox(height: 4),
           ],
           Text(
-              c.walking
-                  ? 'Walking route along city street and path lines. Stairs, curb cuts, closed sidewalks and crossing signals are not known, so use your own judgement.'
-                  : 'Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
+              c.walking ? _s.walkingDisclaimer : _s.drivingDisclaimer,
               style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
           const SizedBox(height: 14),
           Row(children: [
-            Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: c.backToSearch, child: const Text('Back')))),
+            Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: c.backToSearch, child: Text(_s.back)))),
             const SizedBox(width: 12),
-            Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton(onPressed: c.start, child: const Text('Start', style: TextStyle(fontSize: 19))))),
+            Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton(onPressed: c.start, child: Text(_s.start, style: const TextStyle(fontSize: 19))))),
           ]),
         ]));
   }
@@ -363,13 +406,13 @@ class _NavScreenState extends State<NavScreen> {
     return [
       Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child: Text(q.hasTolls ? 'Tolls ${q.totalText} (${prefs.payment == TollPayment.ezpass ? 'E-ZPass' : 'by mail'})' : 'No tolls on this route',
+        child: Text(q.hasTolls ? _s.tollsTotal(q.totalText, prefs.payment == TollPayment.ezpass ? _s.payEzpass : _s.payByMail) : _s.noTolls,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
       ),
       for (final i in q.items)
         Padding(
           padding: const EdgeInsets.only(left: 8, bottom: 2),
-          child: Text('${i.label}  ${i.dollars < 0 ? '-' : ''}\$${i.dollars.abs().toStringAsFixed(2)}', style: muted),
+          child: Text('${_s.tollItemLabel(i.label)}  ${i.dollars < 0 ? '-' : ''}\$${i.dollars.abs().toStringAsFixed(2)}', style: muted),
         ),
       if (alt != null && aq != null)
         Padding(
@@ -377,10 +420,10 @@ class _NavScreenState extends State<NavScreen> {
           child: Row(children: [
             Expanded(
               child: Text(
-                  'Cheaper way: ${aq.hasTolls ? aq.totalText : 'no tolls'}, ${c.cheaperExtraS >= 45 ? '+${NavText.duration(c.cheaperExtraS)}' : 'about the same time'}',
+                  _s.cheaperWay(aq.hasTolls ? aq.totalText : _s.noTollsShort, c.cheaperExtraS >= 45 ? _s.extraTime(NavText.duration(c.cheaperExtraS, strings: _s)) : _s.sameTime),
                   style: const TextStyle(fontSize: 16)),
             ),
-            FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size(72, 48)), onPressed: c.useCheaperRoute, child: const Text('Use it')),
+            FilledButton.tonal(style: FilledButton.styleFrom(minimumSize: const Size(72, 48)), onPressed: c.useCheaperRoute, child: Text(_s.useIt)),
           ]),
         ),
       Padding(
@@ -388,13 +431,13 @@ class _NavScreenState extends State<NavScreen> {
         child: Wrap(spacing: 8, runSpacing: 6, children: [
           for (final m in TollMode.values)
             ChoiceChip(
-              label: Text(switch (m) { TollMode.ignore => 'Fastest', TollMode.balanced => 'Balanced', TollMode.avoid => 'Avoid tolls' }),
+              label: Text(switch (m) { TollMode.ignore => _s.tollFastest, TollMode.balanced => _s.tollBalanced, TollMode.avoid => _s.tollAvoid }),
               selected: prefs.mode == m,
               onSelected: (_) => unawaited(c.setTolls(mode: m)),
             ),
           for (final t in TollPayment.values)
             ChoiceChip(
-              label: Text(t == TollPayment.ezpass ? 'E-ZPass' : 'No E-ZPass'),
+              label: Text(t == TollPayment.ezpass ? _s.payEzpass : _s.noEzpass),
               selected: prefs.payment == t,
               onSelected: (_) => unawaited(c.setTolls(payment: t)),
             ),
@@ -402,15 +445,14 @@ class _NavScreenState extends State<NavScreen> {
       ),
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text('Toll rates are for cars, in effect since ${table.ratesEffective}, last checked ${table.verifiedOn}. They change, and the congestion toll is charged once a day, so you may already have paid.',
-            style: muted),
+        child: Text(_s.tollRatesNote(table.ratesEffective, table.verifiedOn), style: muted),
       ),
     ];
   }
 
   /// Speed-limit sign: warm off-white disc with a dark ring (no pure white, no flashing).
   Widget _limitSign(CurbPalette p, int mph) => Semantics(
-        label: 'Speed limit $mph miles per hour',
+        label: _s.speedLimitSemantics(mph),
         child: Container(
           width: 58,
           height: 58,
@@ -455,10 +497,10 @@ class _NavScreenState extends State<NavScreen> {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(NavText.distance(s.distToNextM), style: TextStyle(color: p.onSurface, fontSize: 30, fontWeight: FontWeight.w700)),
-                Text(next == null ? 'Arriving' : NavText.instruction(next, walking: c.walking), style: TextStyle(color: p.onSurface, fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(NavText.distance(s.distToNextM, strings: _s), style: TextStyle(color: p.onSurface, fontSize: 30, fontWeight: FontWeight.w700)),
+                Text(next == null ? _s.arriving : NavText.instruction(next, walking: c.walking, strings: _s), style: TextStyle(color: p.onSurface, fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (then != null && next != null && next.legM < 400)
-                  Text('Then ${NavText.instruction(then, walking: c.walking).toLowerCase()}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(NavText.thenLine(then, walking: c.walking, strings: _s), style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
             if (!c.walking && s.speedLimitMph != null) _limitSign(p, s.speedLimitMph!),
@@ -472,6 +514,14 @@ class _NavScreenState extends State<NavScreen> {
           decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
           child: Text(s.notice!, style: TextStyle(color: p.onSurface, fontSize: 16)),
         ),
+      if (c.batteryTip) _batteryCard(p),
+      if (_voiceMissing)
+        Container(
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
+          child: Text(_s.voiceUnavailable, style: TextStyle(color: p.onSurface, fontSize: 15)),
+        ),
       const Spacer(),
       Container(
         margin: const EdgeInsets.all(12),
@@ -480,13 +530,16 @@ class _NavScreenState extends State<NavScreen> {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${NavText.duration(s.remainingS)} · ${NavText.distance(s.remainingM)}', style: TextStyle(color: p.onSurface, fontSize: 20, fontWeight: FontWeight.w600)),
-              Text('Arrive $hh:$mm ${eta.hour >= 12 ? 'PM' : 'AM'}${s.currentStreet.isEmpty ? '' : ' · ${s.currentStreet}'}',
+              Text('${NavText.duration(s.remainingS, strings: _s)} · ${NavText.distance(s.remainingM, strings: _s)}', style: TextStyle(color: p.onSurface, fontSize: 20, fontWeight: FontWeight.w600)),
+              Text(
+                  s.currentStreet.isEmpty
+                      ? _s.arriveEta('$hh:$mm ${eta.hour >= 12 ? 'PM' : 'AM'}')
+                      : _s.arriveEtaStreet('$hh:$mm ${eta.hour >= 12 ? 'PM' : 'AM'}', NavText.street(s.currentStreet, strings: _s)),
                   style: TextStyle(color: p.onSurface.withValues(alpha: 0.85), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
           IconButton(
-              tooltip: c.muted ? 'Unmute voice' : 'Mute voice',
+              tooltip: c.muted ? _s.unmuteVoice : _s.muteVoice,
               iconSize: 28,
               constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
               onPressed: c.toggleMute,
@@ -496,7 +549,7 @@ class _NavScreenState extends State<NavScreen> {
               onPressed: () {
                 c.end();
               },
-              child: const Text('End')),
+              child: Text(_s.end)),
         ]),
       ),
     ]);
@@ -505,15 +558,15 @@ class _NavScreenState extends State<NavScreen> {
   Widget _arrivedPanel(CurbPalette p) => _card(
       p,
       Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('You have arrived', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        Text(_s.youHaveArrived, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
         Text(c.destination?.label ?? ''),
         const SizedBox(height: 14),
         Row(children: [
-          Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')))),
+          Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: Text(_s.done)))),
           if (!c.walking) ...[
             const SizedBox(width: 12),
-            Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton.icon(onPressed: () => Navigator.of(context).pop('park'), icon: const Icon(Icons.local_parking), label: const Text('Park here')))),
+            Expanded(flex: 2, child: SizedBox(height: 56, child: FilledButton.icon(onPressed: () => Navigator.of(context).pop('park'), icon: const Icon(Icons.local_parking), label: Text(_s.parkHere)))),
           ],
         ]),
       ]),

@@ -11,7 +11,10 @@ import '../../core/nav/geocoder.dart';
 import '../../core/nav/live_feeds.dart';
 import '../../core/nav/maneuvers.dart';
 import '../../core/nav/nav_geo.dart';
+import '../../core/nav/nav_strings.dart';
 import '../../core/nav/nav_session.dart';
+import '../../core/nav/battery_guard.dart';
+import '../../core/nav/nav_resume.dart';
 import '../../core/nav/road_graph.dart';
 import '../../core/nav/router.dart';
 import '../../core/nav/tolls.dart';
@@ -38,6 +41,29 @@ abstract class NavPositionSource {
 abstract class TollPrefsStore {
   Future<void> load(TollPrefs into);
   Future<void> save(TollPrefs from);
+}
+
+/// Removes every navigation setting and the unfinished trip kept on the phone ("Delete all my data").
+Future<void> clearNavPrefs() async {
+  final prefs = await SharedPreferences.getInstance();
+  for (final k in prefs.getKeys().where((k) => k.startsWith('nav.')).toList()) {
+    await prefs.remove(k);
+  }
+}
+
+/// Keeps the unfinished trip and small marks in shared preferences (on the phone only).
+class SharedResumeStore implements ResumeStore {
+  static const _trip = 'nav.resume.trip';
+  @override
+  Future<String?> read() async => (await SharedPreferences.getInstance()).getString(_trip);
+  @override
+  Future<void> write(String v) async => (await SharedPreferences.getInstance()).setString(_trip, v);
+  @override
+  Future<void> clear() async => (await SharedPreferences.getInstance()).remove(_trip);
+  @override
+  Future<bool> flag(String key) async => (await SharedPreferences.getInstance()).getBool(key) ?? false;
+  @override
+  Future<void> setFlag(String key) async => (await SharedPreferences.getInstance()).setBool(key, true);
 }
 
 class SharedTollPrefsStore implements TollPrefsStore {
@@ -111,6 +137,12 @@ class NavData {
   late final Router router;
 
   static Future<NavData>? _loading;
+
+  /// Forget a failed load so the next try starts again.
+  static void resetCache() {
+    _loading = null;
+    _loadingWalk = null;
+  }
   static Future<NavData> load() => _loading ??= () async {
         final g = await RoadGraph.loadAsset();
         TrafficModel? traffic;
@@ -149,19 +181,36 @@ class NavData {
 
 /// Screen logic for "drive to ...": search, preview, live guidance, arrival. No map code here, so it is testable.
 class NavController extends ChangeNotifier {
-  NavController({required this.positions, this.speak, this.walking = false, Future<NavData> Function()? loader, DateTime Function()? clock, TollPrefsStore? tollStore})
-      : _loader = loader ?? (walking ? NavData.loadWalking : NavData.load),
+  NavController({required this.positions, this.speak, this.walking = false, Future<NavData> Function()? loader, DateTime Function()? clock, TollPrefsStore? tollStore, NavStrings? strings, ResumeStore? resumeStore, BatteryGuard? battery})
+      : strings = strings ?? NavStrings.english,
+        _resume = NavResume(resumeStore ?? MemoryResumeStore(), clock: clock),
+        _battery = battery ?? BatteryGuard.instance,
+        _loader = loader ?? (walking ? NavData.loadWalking : NavData.load),
         _tollStore = tollStore ?? SharedTollPrefsStore(),
         _clock = clock ?? DateTime.now;
 
   final NavPositionSource positions;
   final void Function(String text)? speak;
 
+  /// Words for errors and spoken prompts (English unless the screen injects the active language).
+  final NavStrings strings;
+
   /// True for the on-foot screen: walking graph, walking speed, no tolls or driving wording.
   final bool walking;
   final Future<NavData> Function() _loader;
   final DateTime Function() _clock;
   final TollPrefsStore _tollStore;
+  final NavResume _resume;
+  final BatteryGuard _battery;
+
+  /// An unfinished trip from before the app was closed, offered once on the search screen (same mode only).
+  ResumeTrip? pendingTrip;
+
+  /// True when the one-time 'allow in battery settings' tip should show during guidance.
+  bool batteryTip = false;
+
+  /// Bumped by every choose/start/end so a slow route calculation cannot overwrite a newer screen state.
+  int _gen = 0;
 
   NavPhase phase = NavPhase.loading;
   String? error;
@@ -194,12 +243,67 @@ class NavController extends ChangeNotifier {
         CrashLog.recordError('nav toll prefs load', e, st);
       }
       phase = NavPhase.search;
+      try {
+        final t = await _resume.pending();
+        if (t != null && t.walking == walking) pendingTrip = t;
+      } catch (e, st) {
+        CrashLog.recordError('nav resume read', e, st);
+      }
     } catch (e, st) {
       CrashLog.recordError('nav data load', e, st);
-      error = 'Could not load the street data.';
+      NavData.resetCache(); // a failed load must not be remembered forever
+      error = strings.errLoadStreetData;
       phase = NavPhase.error;
     }
     notifyListeners();
+  }
+
+  /// Try loading the street data again after a failure.
+  Future<void> retry() async {
+    phase = NavPhase.loading;
+    error = null;
+    notifyListeners();
+    await init();
+  }
+
+  /// Continue the trip that was in progress when the app closed.
+  Future<void> resumePending() async {
+    final t = pendingTrip;
+    pendingTrip = null;
+    if (t == null) return;
+    await chooseAt(t.label, t.lat, t.lng);
+  }
+
+  void dismissPending() {
+    pendingTrip = null;
+    unawaited(_resume.finished().catchError((Object e, StackTrace st) => CrashLog.recordError('nav resume clear', e, st)));
+    notifyListeners();
+  }
+
+  Future<void> openBatterySettings() async {
+    batteryTip = false;
+    await _resume.markBatteryTipShown();
+    await _battery.openSettings();
+    notifyListeners();
+  }
+
+  Future<void> dismissBatteryTip() async {
+    batteryTip = false;
+    await _resume.markBatteryTipShown();
+    notifyListeners();
+  }
+
+  Future<void> _checkBatteryTip() async {
+    try {
+      final u = await _battery.unrestricted();
+      final asked = await _resume.batteryTipShown();
+      if (BatteryGuard.shouldPrompt(unrestricted: u, alreadyAsked: asked) && phase == NavPhase.guiding && !_disposed) {
+        batteryTip = true;
+        notifyListeners();
+      }
+    } catch (e, st) {
+      CrashLog.recordError('nav battery check', e, st);
+    }
   }
 
   void search(String q) {
@@ -227,28 +331,29 @@ class NavController extends ChangeNotifier {
     final d = data;
     if (d == null) return;
     destination = r;
+    final gen = ++_gen;
     final fix = await positions.current();
+    if (gen != _gen || _disposed) return; // a newer tap, Start or End took over
     if (fix == null) {
-      _fail('Turn on location to get directions from where you are.');
+      _fail(strings.errTurnOnLocation);
       return;
     }
     lastFix = fix;
     final from = d.graph.snap(fix.lat, fix.lng, maxM: 250);
     if (from == null) {
-      _fail('You are not near a mapped street. Move to a road and try again.');
+      _fail(strings.errNotNearStreet);
       return;
     }
     final to = d.geocoder.snapFor(r);
     if (to == null) {
-      _fail('That place is not on a mapped street.');
+      _fail(strings.errPlaceNotOnStreet);
       return;
     }
     await d.refreshLive(d.graph.segs[from.seg].borough);
+    if (gen != _gen || _disposed) return;
     final plan = d.router.route(from, to, heading: walking ? null : fix.heading, speedMps: walking ? 0 : fix.speedMps ?? 0, when: _clock());
     if (plan == null) {
-      _fail(walking
-          ? 'No walking route to ${r.label}. A river or highway may be in the way (Staten Island, for one, has no walkable link to the rest of the city).'
-          : 'No driving route found to ${r.label}.');
+      _fail(walking ? strings.errNoWalkRoute(r.label) : strings.errNoDriveRoute(r.label));
       return;
     }
     previewPlan = plan;
@@ -330,7 +435,7 @@ class NavController extends ChangeNotifier {
     final s = d.graph.snap(lat, lng, maxM: 150);
     if (s == null) {
       destination = GeoResult(label: label, lat: lat, lng: lng, kind: GeoKind.address);
-      _fail(walking ? 'That spot is not near a mapped street or path.' : 'That spot is not near a mapped street.');
+      _fail(walking ? strings.errSpotNotNearWalk : strings.errSpotNotNearDrive);
       return;
     }
     await choose(GeoResult(label: label, lat: lat, lng: lng, kind: GeoKind.address, seg: s.seg, borough: d.graph.segs[s.seg].borough));
@@ -343,6 +448,7 @@ class NavController extends ChangeNotifier {
   }
 
   void backToSearch() {
+    _gen++;
     previewPlan = null;
     destination = null;
     phase = NavPhase.search;
@@ -353,6 +459,7 @@ class NavController extends ChangeNotifier {
   void start() {
     final d = data, plan = previewPlan;
     if (d == null || plan == null) return;
+    _gen++;
     final s = NavSession(
       graph: d.graph,
       router: d.router,
@@ -362,20 +469,31 @@ class NavController extends ChangeNotifier {
       onArrived: (_) {
         phase = NavPhase.arrived;
         _sub?.cancel();
+        unawaited(_resume.finished().catchError((Object e, StackTrace st) => CrashLog.recordError('nav resume clear', e, st)));
         notifyListeners();
       },
       profile: walking ? NavProfile.walk : NavProfile.drive,
       clock: _clock,
+      strings: strings,
     );
     s.addListener(notifyListeners);
     session = s;
     if (!s.start(plan.origin, plan.dest, heading: walking ? null : lastFix?.heading, speedMps: walking ? 0 : lastFix?.speedMps ?? 0)) {
-      _fail(walking ? 'No walking route found.' : 'No driving route found.');
+      _fail(walking ? strings.errNoWalkRouteShort : strings.errNoDriveRouteShort);
       return;
     }
     phase = NavPhase.guiding;
+    final dest = destination;
+    if (dest != null) {
+      unawaited(_resume.started(label: dest.label, lat: dest.lat, lng: dest.lng, walking: walking).catchError((Object e, StackTrace st) => CrashLog.recordError('nav resume save', e, st)));
+    }
+    unawaited(_checkBatteryTip());
     _sub?.cancel();
-    _sub = positions.stream().listen(_onFix);
+    _sub = positions.stream().listen(_onFix, onError: (Object e, StackTrace st) {
+      CrashLog.recordError('nav position stream', e, st);
+      session?.notice = strings.errTurnOnLocation; // the screen shows this line instead of freezing on the last turn
+      notifyListeners();
+    });
     notifyListeners();
   }
 
@@ -392,6 +510,8 @@ class NavController extends ChangeNotifier {
 
   /// End guidance and go back to search.
   void end() {
+    _gen++;
+    unawaited(_resume.finished().catchError((Object e, StackTrace st) => CrashLog.recordError('nav resume clear', e, st)));
     _sub?.cancel();
     session?.removeListener(notifyListeners);
     session?.stop();
@@ -414,4 +534,4 @@ class NavController extends ChangeNotifier {
 }
 
 /// Short summary line for the preview card: "12 min · 4.2 mi".
-String routeSummary(RoutePlan p) => '${NavText.duration(p.timeS)} · ${NavText.distance(p.distanceM)}';
+String routeSummary(RoutePlan p, {NavStrings? strings}) => '${NavText.duration(p.timeS, strings: strings)} · ${NavText.distance(p.distanceM, strings: strings)}';

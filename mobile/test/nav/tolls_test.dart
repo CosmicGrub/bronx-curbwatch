@@ -73,7 +73,7 @@ void main() {
     expect(cp.charge(DateTime(2026, 12, 1, 23), TollPayment.mail), 3.30);
   });
 
-  test('Verrazzano is tolled toward Staten Island only', () {
+  test('Verrazzano is tolled in each direction (split tolling since 2020-12-01)', () {
     c.tollPrefs.payment = TollPayment.ezpass;
     final toSI = go('4 Ave & 86 St, Brooklyn', 'Hylan Blvd & Seaview Ave, Staten Island', TollMode.ignore);
     final qSI = c.quote(toSI, tueNoon);
@@ -81,7 +81,8 @@ void main() {
     expect(qSI.total, closeTo(7.46, 0.01));
     final toBk = go('Hylan Blvd & Seaview Ave, Staten Island', '4 Ave & 86 St, Brooklyn', TollMode.ignore);
     final qBk = c.quote(toBk, tueNoon);
-    expect(qBk.items.where((i) => i.label.startsWith('Verrazzano')), isEmpty);
+    expect(qBk.items.where((i) => i.label.startsWith('Verrazzano')), hasLength(1));
+    expect(qBk.total, closeTo(7.46, 0.01));
   });
 
   test('a toll is never charged twice for one crossing, and mail costs more than E-ZPass', () {

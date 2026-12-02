@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'clearance.dart';
 import 'nav_geo.dart';
 import 'road_graph.dart';
 import 'router.dart';
 import 'street_names.dart';
 import 'tolls.dart';
+import 'vehicle_profile.dart';
 
 enum WeatherKind { clear, rain, heavyRain, snow, ice, fog }
 
@@ -118,6 +121,20 @@ class RouteConditions {
   WeatherKind weather = WeatherKind.clear;
   bool useTraffic = true;
 
+  /// The vehicle being routed. A car (default) leaves every cost and rule exactly as it was; a truck adds the truck-network
+  /// rules and the clearance check below, and is routed through [route] (not the bare router) so the outcome can say honestly
+  /// what could not be honoured.
+  VehicleProfile vehicle = VehicleProfile.car;
+
+  /// Posted and measured clearances; matched to street segments the first time a truck is routed. Null or empty = no height check.
+  ClearanceTable clearanceTable = ClearanceTable.empty;
+  ClearanceIndex? _clearIndex;
+  ClearanceTable? _clearIndexOf;
+  NodeSegs? _nodeSegs;
+  TruckTripRules? _trip;
+  bool _relaxNetwork = false, _relaxClearance = false;
+  Uint8List? _parkway; // 0 unknown, 1 no, 2 yes
+
   /// Segment indexes closed for construction right now.
   Set<int> closedSegs = <int>{};
 
@@ -144,6 +161,7 @@ class RouteConditions {
       // in snow and ice, streets with no plow priority are cleared last: avoid them when there is a choice
       if ((weather == WeatherKind.snow || weather == WeatherKind.ice) && seg.snowClass == 0 && seg.rwType == 1) f *= 1.25;
     }
+    if (vehicle.isTruck && seg.truckRoute == 0) f *= _relaxNetwork ? 6.0 : 3.0; // keep off non-network streets whenever there is a choice
     return f;
   }
 
@@ -161,10 +179,148 @@ class RouteConditions {
   bool _exemptFromToll(int segIndex) => _tollExempt.putIfAbsent(segIndex, () {
         // the FDR Drive and West Side Highway are not tolled for traffic that stays on them
         final k = graph.keyOf(segIndex);
-        return k.startsWith('FDR') || k.contains('HENRY HUDSON') || k.startsWith('WEST ST') || k.startsWith('W ST') || k.contains('JOE DIMAGGIO');
+        return k.startsWith('FDR') || k.contains('HENRY HUDSON') || k.startsWith('WEST ST') || k.startsWith('W ST') || k.contains('JOE DIMAGGIO') || k.contains('BATTERY PARK UNDERPASS');
       });
 
-  bool blocked(RoadSeg seg, int segIndex) => closedSegs.contains(segIndex);
+  bool blocked(RoadSeg seg, int segIndex) {
+    if (closedSegs.contains(segIndex)) return true;
+    return vehicle.isTruck && _truckBlocked(seg, segIndex);
+  }
+
+  /// The clearance index for the current table, built on first use.
+  ClearanceIndex? get clearances {
+    if (clearanceTable.records.isEmpty) return null;
+    if (_clearIndex == null || !identical(_clearIndexOf, clearanceTable)) {
+      _clearIndex = ClearanceIndex.build(graph, clearanceTable);
+      _clearIndexOf = clearanceTable;
+    }
+    return _clearIndex;
+  }
+
+  bool _isParkway(RoadSeg seg, int segIndex) {
+    final c = _parkway ??= Uint8List(graph.segCount);
+    var v = c[segIndex];
+    if (v == 0) {
+      final k = ' ${graph.keyOf(segIndex)} ';
+      v = (k.contains(' PKWY ') || k.contains(' PARKWAY ')) ? 2 : 1;
+      c[segIndex] = v;
+    }
+    return v == 2;
+  }
+
+  /// Truck rules for one segment. Height is checked always (unless the caller is only diagnosing); the network rules can be relaxed.
+  bool _truckBlocked(RoadSeg seg, int segIndex) {
+    final need = vehicle.requiredClearanceFt;
+    if (!_relaxClearance && need != null && (clearances?.blocks(segIndex, need) ?? false)) return true;
+    if (_relaxNetwork) return false;
+    final code = seg.truckRoute;
+    final trip = _trip;
+    if (code != 0) {
+      // local and limited-local routes serve trips that begin or end in that borough; passing through needs a through route
+      return code != 3 && trip != null && !trip.endBoroughs.contains(seg.borough);
+    }
+    if (_isParkway(seg, segIndex)) return true; // trucks and commercial vehicles are barred from parkways
+    return trip != null && !trip.zone.contains(segIndex);
+  }
+
+  /// Routes the current [vehicle]. For a car this is exactly `router.route(...)`. For a truck it tries, in order: (1) designated
+  /// truck routes plus the non-network streets next to the origin and destination, clearing every known low structure;
+  /// (2) the same height rule but allowed onto non-network streets, reported as [VehicleRouteStatus.offNetwork]; (3) nothing,
+  /// reported as [VehicleRouteStatus.noClearRoute] (the only ways are under a known low structure) or [VehicleRouteStatus.noRoute].
+  /// Never returns a plan that passes under a structure known to be too low.
+  VehicleRouteResult route(Router router, Snap from, Snap to, {double? heading, double speedMps = 0, DateTime? when}) {
+    if (!vehicle.isTruck) {
+      final p = router.route(from, to, heading: heading, speedMps: speedMps, when: when);
+      return VehicleRouteResult(plan: p, status: p == null ? VehicleRouteStatus.noRoute : VehicleRouteStatus.honoured);
+    }
+    final ns = _nodeSegs ??= NodeSegs(graph);
+    _trip = TruckTripRules.forTrip(graph, ns, from, to);
+    try {
+      _relaxNetwork = false;
+      _relaxClearance = false;
+      final strict = router.route(from, to, heading: heading, speedMps: speedMps, when: when);
+      if (strict != null && _legalPattern(strict)) {
+        return VehicleRouteResult(plan: strict, status: VehicleRouteStatus.honoured, offNetworkM: _offNetworkM(strict), notes: _clearanceNotes(strict));
+      }
+      _relaxNetwork = true;
+      final off = router.route(from, to, heading: heading, speedMps: speedMps, when: when);
+      if (off != null) {
+        final m = _offNetworkM(off);
+        return VehicleRouteResult(
+            plan: off,
+            status: VehicleRouteStatus.offNetwork,
+            offNetworkM: m,
+            notes: [
+              'Could not keep this route on designated NYC truck routes: about ${(m / 1609.344).toStringAsFixed(1)} mi is on streets that are not truck routes. '
+                  'Check posted signs and carry your trip paperwork.',
+              ..._clearanceNotes(off),
+            ]);
+      }
+      _relaxClearance = true;
+      final low = router.route(from, to, heading: heading, speedMps: speedMps, when: when);
+      if (low != null) {
+        final names = _lowStructures(low);
+        return VehicleRouteResult(
+            plan: null,
+            status: VehicleRouteStatus.noClearRoute,
+            blockers: names,
+            notes: [
+              'No route found that clears ${vehicle.label()} under the known low structures'
+                  '${names.isEmpty ? '' : ' (${names.take(3).join(', ')})'}. Not routing under them.',
+            ]);
+      }
+      return const VehicleRouteResult(plan: null, status: VehicleRouteStatus.noRoute, notes: ['No route found.']);
+    } finally {
+      _relaxNetwork = false;
+      _relaxClearance = false;
+      _trip = null;
+    }
+  }
+
+  /// Designated-network pattern: any non-route streets only before the first and after the last designated segment.
+  bool _legalPattern(RoutePlan plan) {
+    var state = 0; // 0 leading off-network, 1 on network, 2 trailing off-network
+    for (final e in plan.edges) {
+      final onNet = graph.segs[graph.eSeg[e]].truckRoute != 0;
+      if (onNet) {
+        if (state == 2) return false;
+        state = 1;
+      } else if (state == 1) {
+        state = 2;
+      }
+    }
+    return true;
+  }
+
+  double _offNetworkM(RoutePlan plan) {
+    var m = 0.0;
+    for (final e in plan.edges) {
+      if (graph.segs[graph.eSeg[e]].truckRoute == 0) m += graph.edgeLengthM(e);
+    }
+    return m;
+  }
+
+  List<String> _lowStructures(RoutePlan plan) {
+    final need = vehicle.requiredClearanceFt, idx = clearances;
+    final out = <String>[];
+    if (need == null || idx == null) return out;
+    for (final e in plan.edges) {
+      final s = graph.eSeg[e];
+      if (idx.blocks(s, need)) {
+        final r = idx.recordsOf(s).where((r) => r.heightFt < need).toList()..sort((a, b) => a.heightFt.compareTo(b.heightFt));
+        final label = '${StreetNames.speak(graph.nameOf(s))} ${r.first.heightFt.toStringAsFixed(1)} ft';
+        if (!out.contains(label)) out.add(label);
+      }
+    }
+    return out;
+  }
+
+  /// A reminder attached to every truck route: clearances are guidance, not a guarantee.
+  List<String> _clearanceNotes(RoutePlan plan) {
+    final idx = clearances;
+    if (idx == null) return const ['No clearance data loaded: bridge heights were NOT checked.'];
+    return const ['Clearances checked against known data only (many are missing or out of date). Watch posted signs.'];
+  }
 
   /// Dollars charged when driving from edge [a] onto edge [b]: a bridge or tunnel toll on the way in, or the congestion toll
   /// when crossing into the zone. Tunnel credits are left out here (they only matter for the price shown).
@@ -204,6 +360,7 @@ class RouteConditions {
     if (weather != WeatherKind.clear) parts.add(_weatherName(weather));
     if (closedSegs.isNotEmpty) parts.add('${closedSegs.length} closed blocks avoided');
     if (tolls != null && tollPrefs.mode == TollMode.avoid) parts.add('avoiding tolls where possible');
+    if (vehicle.isTruck) parts.add('${vehicle.label()}: truck routes, known low bridges avoided');
     return parts.join(' · ');
   }
 

@@ -45,7 +45,7 @@ DEFAULT_MIN_MATCH = 0.5     # share of Bronx tickets whose street name maps onto
 
 # Speed-camera (36) and red-light camera (7) tickets say nothing about curb rules.
 EXCLUDED_CODES = {7, 36}
-MIN_CELL = 3  # drop cells smaller than this (noise, and keeps the pack small)
+MIN_CELL = 5  # k-anonymity floor: a cell with fewer than 5 tickets is never shipped (project rule: aggregates are k>=5)
 
 
 class TicketRiskError(RuntimeError):
