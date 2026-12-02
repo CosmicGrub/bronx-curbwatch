@@ -12,6 +12,7 @@ import '../models/street_risk.dart';
 import '../models/override_state.dart';
 import 'device_profile_repository.dart';
 import 'pack_installer.dart';
+import 'pack_registry.dart';
 import 'sqlcipher_gateway.dart';
 import 'user_db_crypto.dart';
 import '../diagnostics/crash_log.dart';
@@ -32,7 +33,14 @@ class LocalCurbDb {
   Database _seed;
   Database get seed => _seed;
   final Database user;
-  final String _seedPath;
+  String _seedPath;
+  String _activePack = PackRegistry.bronx;
+
+  /// Letter of the borough pack that is open now (`B` the Bronx until another installed pack is switched to).
+  String get activePack => _activePack;
+
+  /// Pack files installed next to the user database.
+  PackRegistry get packs => PackRegistry(userDbDir);
 
   /// Folder of the user database (and of the migration's backup/temp files, which "Delete all my data" also removes).
   final String userDbDir;
@@ -98,6 +106,76 @@ class LocalCurbDb {
       await user.insert('settings', {'k': 'seed_rev', 'v': bundledSeedRevision}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     return LocalCurbDb._(seedDb, user, seedPath, dir, plan.mode, plan.resetNotice);
+  }
+
+  /// Open another borough's installed pack as the seed. Does nothing when it is already open or not installed (the app keeps
+  /// working on the current pack). Returns true only when the open pack changed.
+  Future<bool> switchPack(String letter) async {
+    if (letter == _activePack || !packs.isInstalled(letter)) return false;
+    final path = packs.pathFor(letter);
+    final next = await openDatabase(path, singleInstance: false);
+    try {
+      await next.rawQuery('SELECT 1 FROM curb_segments LIMIT 1');
+      await next.rawQuery('SELECT 1 FROM sign_rules LIMIT 1');
+    } catch (e, st) {
+      CrashLog.recordError('pack switch $letter', e, st); // unreadable pack: the current one stays open
+      await next.close();
+      return false;
+    }
+    await _seed.close();
+    _seed = next;
+    _seedPath = path;
+    _activePack = letter;
+    return true;
+  }
+
+  /// Keep the open pack matched to where the phone is. Stays put while the open pack has curb data within [radiusM];
+  /// otherwise opens the first other installed pack that does. Returns the letter switched to, or null when nothing changed.
+  Future<String?> followLocation(double lat, double lng, {double radiusM = 400}) async {
+    if (packs.installed().length < 2) return null; // only the Bronx pack is on the phone
+    final b = bboxAround(lat, lng, radiusM);
+    Future<bool> hasData(Database db) async {
+      final r = await db.rawQuery('SELECT 1 FROM curb_segments WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? LIMIT 1',
+          [b.minLat, b.maxLat, b.minLng, b.maxLng]);
+      return r.isNotEmpty;
+    }
+
+    if (await hasData(_seed)) return null;
+    for (final l in packs.installed()) {
+      if (l == _activePack) continue;
+      final db = await openDatabase(packs.pathFor(l), readOnly: true, singleInstance: false);
+      bool hit;
+      try {
+        hit = await hasData(db);
+      } catch (e, st) {
+        CrashLog.recordError('pack probe $l', e, st); // unreadable pack: skipped
+        hit = false;
+      } finally {
+        await db.close();
+      }
+      if (hit && await switchPack(l)) return l;
+    }
+    return null;
+  }
+
+  /// Validate a downloaded or side-loaded pack and place it as [letter]'s pack file. It becomes the open seed only through [switchPack].
+  /// Throws [PackInstallException] when the file is not a usable pack.
+  Future<void> importPack(String letter, File downloaded) async {
+    if (!PackRegistry.fileNames.containsKey(letter)) throw PackInstallException('unknown borough pack $letter');
+    final report = await inspectPack(downloaded.path);
+    if (!report.integrityOk || report.schemaVersion < expectedSchemaVersion || report.segmentCount < 100 ||
+        !report.tables.containsAll(const {'curb_segments', 'sign_rules'})) {
+      throw PackInstallException('pack for $letter failed validation');
+    }
+    final dest = packs.pathFor(letter);
+    final tmp = File('$dest.tmp');
+    await downloaded.copy(tmp.path);
+    await tmp.rename(dest);
+    if (letter == _activePack) {
+      final fresh = await openDatabase(dest, singleInstance: false);
+      await _seed.close();
+      _seed = fresh;
+    }
   }
 
   Future<void> close() async {

@@ -569,6 +569,7 @@ class SessionController extends ChangeNotifier {
     final gen = ++_nearbyGen;
     final now = NycClock.nowWall();
     final tempRules = await buildTempRules(now, mission.horizon);
+    await db.followLocation(viewCenter.lat, viewCenter.lng); // opens the borough pack for this spot when installed
     final near = await db.segmentsNear(viewCenter.lat, viewCenter.lng,
         radiusM: 300, limit: 40);
     final ids = near.map((n) => n.segment.segmentId).toList();

@@ -27,6 +27,9 @@ class CountingDb implements LocalCurbDb {
     return const [];
   }
 
+  @override
+  Future<String?> followLocation(double lat, double lng, {double radiusM = 400}) async => null;
+
   final Map<String, String> settings = {};
 
   @override
