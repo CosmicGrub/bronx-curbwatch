@@ -18,12 +18,13 @@ How to use this: do Parts 1 to 3 once, then work down Part 4 in order (most impo
 - **Nothing in this app has ever been run on a phone before.** `docs/MASTERFILE.md` says so plainly (limitation L1). Expect bugs. Finding them is the job.
 - It works **offline**. The curb data is inside the app. There is **no backend deployed**, so live overrides (holiday and street-cleaning suspensions from a server) and community reports are not live. Reports you make **queue on the phone** (up to 25, kept 7 days) and try again later.
 - **First launch after install migrates your database to an encrypted one (SQLCipher).** This has only been tested with fakes, never on a real phone. If this is an upgrade over an older build, the old data is the thing at risk. For a clean test, install fresh. For an upgrade test, make one parking session and one vault entry first, then upgrade and check they survived (item 1).
-- Some words in this kit (Pinpoint me, accuracy wording) come from commits after the 0.11.0 build. If your APK does not have the target button next to the map, mark that item N/A and tell us the APK file name.
+- The field-test APK is built from commit f41df9a, which includes Pinpoint me, the accuracy ring, the encrypted database and the removal of background location. If your APK file name does not contain f41df9a, you have an older build: mark any missing Pinpoint item N/A and tell us the file name.
+- IMPORTANT for the car: Google states that the Android Auto 'unknown sources' setting does not cover Car App Library apps, so a sideloaded APK probably will not appear on a real car screen. Use the Desktop Head Unit for the car checks, or a Play internal-testing install.
 - Languages other than English are machine translations with no native review (limitation L40).
 
 ## 3. Install and permissions
 
-The install notes file `/home/claude/apkbuild/out/INSTALL.md` did not exist when this kit was written (another job is producing it). If you have it, follow it first. Otherwise:
+The install notes (INSTALL.pdf, sent with the APK) now exist. Follow them first; the steps below are a backup:
 
 1. Copy the APK to the phone (download link, USB cable, or share). Use the file named `...release.apk` for normal testing. The `...debug.apk` is slower but gives better logs.
 2. Tap the APK. When Android asks, allow your file manager or browser to "Install unknown apps" for this one install. Tap Install. If Play Protect warns about an unknown developer, tap More details, then Install anyway.
