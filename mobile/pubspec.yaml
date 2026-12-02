@@ -63,3 +63,4 @@ flutter:
     - assets/db/bronx_curbs_seed.db
     - assets/db/bronx_transit.db
     - assets/web/seed.json
+    - assets/nav/nyc_roads.cwg
