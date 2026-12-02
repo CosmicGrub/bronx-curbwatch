@@ -104,6 +104,11 @@ class CurbActionPaneScreen(
             }
         }
 
+        pane.addRow(
+            Row.Builder().setTitle(CarFormat.DISCLAIMER_TITLE)
+                .addText("${CarFormat.DISCLAIMER_TEXT} Phone data: ${CarFormat.ageLabel(System.currentTimeMillis(), AutomotiveState.curbsAtMs)}.").build()
+        )
+
         val flipTitle = "[$sideName] $oppName  ⇄"
         val strip = ActionStrip.Builder().addAction(
             Action.Builder().setTitle(flipTitle).setOnClickListener {

@@ -98,11 +98,13 @@ object AutomotiveState {
     private const val K_CURBS = "curbs"
     private const val K_SESSION = "session"
     private const val K_USER = "user"
+    private const val K_AT = "curbsAtMs"
     private const val K_PENDING = "pending"
     private const val MAX_PENDING = 50
     private const val MAX_PENDING_AGE_MS = 30 * 60_000L
 
     @Volatile var curbs: List<CurbItem> = emptyList(); private set
+    @Volatile var curbsAtMs: Long = 0L; private set      // when the phone last pushed curbs (0 = never); shown as data age in the car
     @Volatile var session: ParkedSession? = null; private set
     @Volatile var userLat: Double? = null; private set
     @Volatile var userLng: Double? = null; private set
@@ -120,6 +122,7 @@ object AutomotiveState {
             val arr = JSONArray(p.getString(K_CURBS, "[]"))
             curbs = (0 until arr.length()).mapNotNull { CurbItem.fromJson(arr.getJSONObject(it)) }
         }
+        curbsAtMs = p.getLong(K_AT, 0L)
         runCatching {
             p.getString(K_SESSION, null)?.let { s ->
                 val o = JSONObject(s)
@@ -141,9 +144,11 @@ object AutomotiveState {
     fun updateCurbs(ctx: Context, items: List<CurbItem>, lat: Double?, lng: Double?) {
         init(ctx)
         curbs = items
+        curbsAtMs = System.currentTimeMillis()
         userLat = lat; userLng = lng
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         p.putString(K_CURBS, JSONArray(items.map { it.toJson() }).toString())
+        p.putLong(K_AT, curbsAtMs)
         if (lat != null && lng != null) p.putString(K_USER, JSONObject().put("lat", lat).put("lng", lng).toString())
         p.apply()
         notifyChanged()
@@ -202,7 +207,7 @@ object AutomotiveState {
      */
     @Synchronized
     fun wipe(ctx: Context): Boolean {
-        curbs = emptyList(); session = null; userLat = null; userLng = null
+        curbs = emptyList(); curbsAtMs = 0L; session = null; userLat = null; userLng = null
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val clean = p.edit().clear().commit() && p.all.isEmpty()
         runCatching { com.bronxcurbwatch.CurbWidgetProvider.refresh(ctx.applicationContext) }

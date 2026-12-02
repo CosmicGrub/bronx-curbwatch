@@ -40,7 +40,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
         val curbs = AutomotiveState.curbs.take(placeListLimit())
         val list = ItemList.Builder()
         if (curbs.isEmpty()) {
-            list.setNoItemsMessage("Open Bronx CurbWatch on your phone to load nearby curbs.")
+            list.setNoItemsMessage("Open Bronx CurbWatch on your phone to load nearby curbs. Street signs always rule.")
         }
         curbs.forEachIndexed { i, c ->
             val place = Place.Builder(CarLocation.create(c.lat, c.lng))
@@ -58,7 +58,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         val builder = PlaceListMapTemplate.Builder()
-            .setTitle("Bronx CurbWatch")
+            .setTitle(CarFormat.listTitle(System.currentTimeMillis(), AutomotiveState.curbsAtMs))
             .setHeaderAction(Action.APP_ICON)
             .setItemList(list.build())
         if (hasLocationPermission()) builder.setCurrentLocationEnabled(true)
