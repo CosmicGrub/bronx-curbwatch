@@ -120,7 +120,7 @@ jobs:
           MANIFEST_PUBKEY: ${{ vars.CURBWATCH_MANIFEST_PUBKEY }}
         run: |
           cd mobile
-          flutter build apk --release \
+          flutter build apk --release --obfuscate --split-debug-info=build/symbols \
             --dart-define=CURBWATCH_API="$API_URL" \
             --dart-define=CURBWATCH_MANIFEST_PUBKEY="$MANIFEST_PUBKEY"
       - name: Verify signing (pinned certificate)

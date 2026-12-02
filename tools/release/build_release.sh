@@ -172,9 +172,9 @@ rm -f "$MOBILE"/build/app/outputs/flutter-apk/app-*release*.apk* 2>/dev/null || 
 rm -rf "$MOBILE/build/app/outputs/mapping/release" 2>/dev/null || true
 DEFS=(--dart-define="CURBWATCH_API=${CURBWATCH_API:-}" --dart-define="CURBWATCH_MANIFEST_PUBKEY=${CURBWATCH_MANIFEST_PUBKEY:-}")
 BDISP="flutter build apk --release --split-per-abi --build-name $VERSION --build-number $BUILD --dart-define=CURBWATCH_API=<${API_SET}> --dart-define=CURBWATCH_MANIFEST_PUBKEY=<${PUB_SET}>"
-step build_apk hard "$BDISP" flutter build apk --release --split-per-abi --build-name "$VERSION" --build-number "$BUILD" "${DEFS[@]}" || finish_fail
+step build_apk hard "$BDISP" flutter build apk --release --obfuscate --split-debug-info=build/symbols --split-per-abi --build-name "$VERSION" --build-number "$BUILD" "${DEFS[@]}" || finish_fail
 if [ "$UNIVERSAL" = 1 ]; then
-  step build_universal hard "flutter build apk --release (universal) --build-name $VERSION --build-number $BUILD" flutter build apk --release --build-name "$VERSION" --build-number "$BUILD" "${DEFS[@]}" || finish_fail
+  step build_universal hard "flutter build apk --release (universal) --build-name $VERSION --build-number $BUILD" flutter build apk --release --obfuscate --split-debug-info=build/symbols --build-name "$VERSION" --build-number "$BUILD" "${DEFS[@]}" || finish_fail
 fi
 
 # ------------------------------------------------------------------ collect artifacts

@@ -8,7 +8,7 @@ Version in `mobile/pubspec.yaml` is 0.6.0+6 (git tag `v0.6.0`, local only: the p
 
 | Area | State |
 |---|---|
-| Backend (FastAPI, ETL, pack manifest) | <!--count:pytest-->187<!--/count--> pytest tests pass in the working tree on 2026-12-01 (70 at tag v0.6.0; the count grew with the 0.7.0 work; generated: `tools/audit/counts.sh`; `tools/verify_all.sh` fails if this drifts). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
+| Backend (FastAPI, ETL, pack manifest) | <!--count:pytest-->209<!--/count--> pytest tests pass in the working tree on 2026-12-01 (70 at tag v0.6.0; the count grew with the 0.7.0 work; generated: `tools/audit/counts.sh`; `tools/verify_all.sh` fails if this drifts). The bundled pack was built from live NYC Open Data. **The backend has never been deployed**, so overrides, reports, pulse and pack updates are inactive in the app until you host it. |
 | Flutter app (`mobile/lib`) | `flutter analyze` is clean and <!--count:dart-->780<!--/count--> Dart tests pass at tag v0.6.0 (the working tree has 613, of which 2 localisation tests were red mid-edit on 2026-12-01; update this number from `tools/audit/counts.sh` when the tree is green) (rule engine, parsers, auditor, discovery, automation, widget layout tests). **Nothing has been run on a device or emulator.** |
 | Android native (Kotlin, Android Auto, activity receivers) | A signed 0.6.0+6 release APK built locally (pre-flight, 458 s); the same build has never gone green on GitHub CI. Nothing has run on a device. |
 | iOS and CarPlay (Swift) | Never compiled. CarPlay needs Apple's parking entitlement (`com.apple.developer.carplay-parking`). |
