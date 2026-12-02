@@ -71,6 +71,23 @@ void main() {
       expect(s.reason, contains('could not be read'));
     });
 
+    test('an unconfirmed curb side: "Not sure", outranking every other reason, never softening a restriction', () {
+      final n = wed(12);
+      EvalInput inp(List rules, {bool side = true}) => EvalInput(
+            segment: seg(), rules: List.of(rules.cast()), profile: VehicleProfile.civilianDefault, mission: Mission.parkUnattended,
+            now: n, overrides: quiet(n), overlays: const [], permits: const [], unreadableSigns: 2, sideUnconfirmed: side,
+            packBuiltAt: n.subtract(const Duration(days: 60)));
+      final v = RuleEvaluator.evaluate(inp(_neverActive));
+      expect(v.uncertainty, Uncertainty.sideUnconfirmed);
+      final s = VerdictSummary.from(v, nowWall: n);
+      expect(s.answer, 'Not sure');
+      expect(s.reason, contains('which side of the street'));
+      expect(RuleEvaluator.evaluate(inp(_neverActive, side: false)).uncertainty, Uncertainty.unreadableSigns);
+      final r = RuleEvaluator.evaluate(inp([rule(RuleCategory.noStanding)]));
+      expect(r.uncertainty, isNull);
+      expect(r.verdict, isNot(Verdict.allowed));
+    });
+
     test('unreadable signs never soften a real restriction', () {
       final n = wed(12);
       final v = RuleEvaluator.evaluate(EvalInput(

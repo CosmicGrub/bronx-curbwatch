@@ -31,7 +31,7 @@ class VerdictSummary {
       return VerdictSummary(
         verdict: Verdict.restricted,
         answer: CurbL10n.t.verdictAnswerUnsure,
-        reason: switch (v.uncertainty) { Uncertainty.unreadableSigns => CurbL10n.t.verdictUnsureUnreadable, Uncertainty.noSignData => CurbL10n.t.verdictUnsureNoSigns, _ => null } ?? CurbL10n.t.verdictUnsureOldPack((v.packAgeDays ?? 0).toString()),
+        reason: switch (v.uncertainty) { Uncertainty.sideUnconfirmed => CurbL10n.t.verdictUnsureSide, Uncertainty.unreadableSigns => CurbL10n.t.verdictUnsureUnreadable, Uncertainty.noSignData => CurbL10n.t.verdictUnsureNoSigns, _ => null } ?? CurbL10n.t.verdictUnsureOldPack((v.packAgeDays ?? 0).toString()),
       );
     }
     final answer = switch (v.verdict) {

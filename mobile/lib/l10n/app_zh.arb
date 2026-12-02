@@ -443,6 +443,7 @@
   "navBatteryTip": "要在屏幕关闭时继续导航，请在电池设置中允许 CurbWatch。",
   "navBatteryOpen": "打开电池设置",
   "verdictAnswerUnsure": "不确定",
+  "verdictUnsureSide": "我们无法判断您在街道的哪一侧。请查看路缘，或点按“翻转”。",
   "verdictUnsureUnreadable": "此处部分标志无法被我们的数据读取。停车前请查看现场标志。",
   "verdictUnsureNoSigns": "此路段没有标志数据。停车前请查看现场标志。",
   "verdictUnsureOldPack": "此街道数据已有 {days} 天。停车前请查看现场标志。"

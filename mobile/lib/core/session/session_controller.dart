@@ -540,6 +540,7 @@ class SessionController extends ChangeNotifier {
       double? pinLng,
       DateTime? parkedSinceWall,
       DateTime? nowWall,
+      bool sideUnconfirmed = false,
       Map<String, List<SignRule>>? tempRules}) async {
     final now = nowWall ?? NycClock.nowWall();
     // Local, never shared: a shared map was overwritten by concurrent evaluations at a different time (a later arrival),
@@ -569,6 +570,7 @@ class SessionController extends ChangeNotifier {
       parkedSince: parkedSinceWall,
       packBuiltAt: _packBuiltAt(),
       unreadableSigns: unreadable,
+      sideUnconfirmed: sideUnconfirmed,
     ));
   }
 
@@ -672,10 +674,29 @@ class SessionController extends ChangeNotifier {
     final seg = await db.segment(s.segmentId);
     if (seg == null) return;
     sessionSegment = seg;
+    if (_sideChecked != s.id) await _loadSideUnconfirmed(s);
     sessionVerdict = await evaluateSegment(seg,
         pinLat: s.lat,
         pinLng: s.lng,
-        parkedSinceWall: NycClock.toWall(s.startedAt));
+        parkedSinceWall: NycClock.toWall(s.startedAt),
+        sideUnconfirmed: _sideUnconfirmedFor == s.id);
+  }
+
+  /// Id of the session whose curb side was a coin flip nobody has confirmed (in memory; rebuilt from the park record on restore).
+  String? _sideUnconfirmedFor;
+  String? _sideChecked;
+
+  /// After an app restart the flag comes back from the saved park record: ambiguous and never flipped.
+  Future<void> _loadSideUnconfirmed(ParkingSession s) async {
+    _sideChecked = s.id;
+    try {
+      if (!settings.value.parkRecord) return;
+      final rec = ParkRecord.latestFor(await db.listVault(kinds: {VaultKind.parkRecord}), s.id);
+      final d = rec?.data;
+      if (d != null && d['ambiguous'] == true && d['flippedAt'] == null) _sideUnconfirmedFor = s.id;
+    } catch (e, st) {
+      CrashLog.recordError('side unconfirmed restore', e, st);
+    }
   }
 
   /// Resolve the current position without starting a session (map recentre).
@@ -756,7 +777,7 @@ class SessionController extends ChangeNotifier {
         }
       }
     }
-    await parkHere(chosen.segmentId,
+    final parked = await parkHere(chosen.segmentId,
         lat: fix.lat,
         lng: fix.lng,
         source: source,
@@ -765,6 +786,9 @@ class SessionController extends ChangeNotifier {
             method: fix.method.name,
             ambiguous: fix.ambiguous,
             sideNote: sideNote));
+    _sideChecked = parked.id;
+    _sideUnconfirmedFor = fix.ambiguous ? parked.id : null;
+    if (fix.ambiguous) await _exclusive(_afterSessionChange);
     if (sideNote != null) {
       statusMessage =
           'Two curbs were equally likely, so I picked the ${chosen.sideName} curb: the $sideNote. Tap Flip if that is wrong.';
@@ -923,6 +947,8 @@ class SessionController extends ChangeNotifier {
     }
     s.segmentId = opp;
     s.sideFlipped = !s.sideFlipped;
+    if (_sideUnconfirmedFor == s.id) _sideUnconfirmedFor = null; // the person looked at the side and chose
+    _sideChecked = s.id;
     await db.saveSession(s);
     await _afterSessionChange();
     if (settings.value.parkRecord) {

@@ -2116,6 +2116,7 @@
   "navBatteryTip": "To keep guiding with the screen off, allow CurbWatch in your battery settings.",
   "navBatteryOpen": "Open battery settings",
   "verdictAnswerUnsure": "Not sure",
+  "verdictUnsureSide": "We could not tell which side of the street you are on. Check the curb, or tap Flip.",
   "verdictUnsureUnreadable": "Some signs here could not be read by our data. Read the posted signs before you park.",
   "verdictUnsureNoSigns": "No sign data for this block. Read the posted signs before you park.",
   "verdictUnsureOldPack": "This street data is {days} days old. Read the posted signs before you park.",

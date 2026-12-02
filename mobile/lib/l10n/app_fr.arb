@@ -443,6 +443,7 @@
   "navBatteryTip": "Pour continuer le guidage écran éteint, autorisez CurbWatch dans les réglages de la batterie.",
   "navBatteryOpen": "Ouvrir les réglages de la batterie",
   "verdictAnswerUnsure": "Pas sûr",
+  "verdictUnsureSide": "Nous n'avons pas pu savoir de quel côté de la rue vous êtes. Vérifiez le trottoir ou touchez Inverser.",
   "verdictUnsureUnreadable": "Nos données n'ont pas pu lire certains panneaux ici. Lisez les panneaux affichés avant de vous garer.",
   "verdictUnsureNoSigns": "Aucune donnée de panneau pour ce tronçon. Lisez les panneaux avant de vous garer.",
   "verdictUnsureOldPack": "Ces données de rue datent de {days} jours. Lisez les panneaux avant de vous garer."
