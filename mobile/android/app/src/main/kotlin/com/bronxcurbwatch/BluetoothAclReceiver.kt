@@ -79,10 +79,14 @@ class BluetoothAclReceiver : BroadcastReceiver() {
             }.apply()
         }
 
-        /** "Delete all my data": forget the chosen car stereo and any queued events (they carry locations). */
+        /**
+         * "Delete all my data": forget the chosen car stereo and any queued events (they carry locations).
+         * True only when the write reached disk (commit) and nothing is left.
+         */
         @Synchronized
-        fun wipe(ctx: Context) {
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        fun wipe(ctx: Context): Boolean {
+            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return p.edit().clear().commit() && p.all.isEmpty()
         }
 
         @Synchronized

@@ -142,6 +142,18 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
             runCatching { ActivityRecognition.getClient(ctx).removeActivityTransitionUpdates(pendingIntent(ctx)) }
         }
 
+        /**
+         * "Delete all my data": stop the transition updates and erase everything this receiver stored (the enabled flag and
+         * the queued events, which carry locations). True only when the write reached disk (commit) and nothing is left.
+         */
+        @SuppressLint("MissingPermission")
+        @Synchronized
+        fun wipe(ctx: Context): Boolean {
+            runCatching { ActivityRecognition.getClient(ctx).removeActivityTransitionUpdates(pendingIntent(ctx)) }
+            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return p.edit().clear().commit() && p.all.isEmpty()
+        }
+
         @Synchronized
         fun enqueue(ctx: Context, event: Map<String, Any?>) {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

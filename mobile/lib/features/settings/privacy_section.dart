@@ -44,8 +44,22 @@ class PrivacySection extends StatefulWidget {
           await c.alarms.cancelAll();
         },
         endSession: () => c.endSession(pulse: false),
-        clearSecrets: () => c.profileRepo.unlock(),
+        clearSecrets: () async {
+          Object? first;
+          try {
+            await c.profileRepo.unlock();
+          } catch (e) {
+            first = e; // still try the token: one failing secret must not leave the other behind
+          }
+          try {
+            await c.clearInstallToken(); // the report token lives in the keystore, not in the database
+          } catch (e) {
+            first ??= e;
+          }
+          if (first != null) throw first;
+        },
         clearCrashLog: CrashLog.clear,
+        wipeNativeData: c.bridge.wipeNativeData,
         resetInMemory: () async {
           c.profile = VehicleProfile.civilianDefault;
           c.profileLocked = false;

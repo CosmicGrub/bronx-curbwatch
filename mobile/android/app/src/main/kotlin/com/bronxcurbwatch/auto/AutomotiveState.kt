@@ -196,12 +196,17 @@ object AutomotiveState {
             }
     }
 
-    /** "Delete all my data": forget the last map position, nearby curbs, parked session and queued car actions. */
+    /**
+     * "Delete all my data": forget the last map position, nearby curbs, parked session and queued car actions.
+     * Returns true only when the write reached disk (commit, not the asynchronous apply) and nothing is left in the file.
+     */
     @Synchronized
-    fun wipe(ctx: Context) {
+    fun wipe(ctx: Context): Boolean {
         curbs = emptyList(); session = null; userLat = null; userLng = null
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val clean = p.edit().clear().commit() && p.all.isEmpty()
         runCatching { com.bronxcurbwatch.CurbWidgetProvider.refresh(ctx.applicationContext) }
         notifyChanged()
+        return clean
     }
 }

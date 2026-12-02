@@ -109,6 +109,8 @@ final class AutomotiveStore {
                 if self.session == nil { self.defaults.removeObject(forKey: self.kSession) }
                 else { self.defaults.set(Self.plistSafe(args), forKey: self.kSession) }
                 self.notify(); result(nil)
+            case "wipeLocalData":
+                result(self.wipe())
             case "drainPendingActions":
                 let pending = self.defaults.array(forKey: self.kPending) ?? []
                 self.defaults.removeObject(forKey: self.kPending)
@@ -117,6 +119,20 @@ final class AutomotiveStore {
                 result(FlutterMethodNotImplemented)
             }
         }
+    }
+
+    /// "Delete all my data": forget the cached curbs, the last map position, the parked session and the queued car actions
+    /// (all of them carry locations). Returns true only when none of the four `cw.*` keys is left, so Dart can refuse to
+    /// report success while data remains. (Before this existed the iOS handler answered "not implemented" and Dart read that
+    /// as "nothing stored".)
+    func wipe() -> Bool {
+        curbs = []; session = nil; userLat = nil; userLng = nil
+        let keys = [kCurbs, kSession, kUser, kPending]
+        for k in keys { defaults.removeObject(forKey: k) }
+        defaults.synchronize()
+        let clean = keys.allSatisfy { defaults.object(forKey: $0) == nil }
+        notify()
+        return clean
     }
 
     /// Car -> Flutter, with a durable queue when Dart is not listening yet.

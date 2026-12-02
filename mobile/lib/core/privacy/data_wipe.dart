@@ -15,6 +15,7 @@ class WipeHooks {
     required this.clearSecrets,
     required this.clearCrashLog,
     required this.resetInMemory,
+    required this.wipeNativeData,
   });
 
   /// Turn off motion detection and cancel the WorkManager plate-watch task.
@@ -32,6 +33,19 @@ class WipeHooks {
 
   /// Reset in-memory state (profile, settings flags, session) and redraw.
   final Future<void> Function() resetInMemory;
+
+  /// Erase what the native side keeps by itself (Android: car, Bluetooth and motion queues; iOS: the four `cw.*` CarPlay keys).
+  /// Must return true ONLY when the native side confirmed that nothing is left; false (or a throw) fails the step.
+  /// Runs after [resetInMemory] because redrawing the map pushes nearby curbs to the car UI again.
+  final Future<bool> Function() wipeNativeData;
+}
+
+/// The wipe finished its steps but data is still there (rows left in the database, or the native side could not confirm).
+class WipeResidueException implements Exception {
+  WipeResidueException(this.what);
+  final String what;
+  @override
+  String toString() => 'WipeResidueException: $what';
 }
 
 class WipeReport {
@@ -78,11 +92,18 @@ class DataWiper {
     await step('background work', hooks.stopBackgroundWork);
     await step('alarms and notifications', hooks.cancelAlarms);
     await step('parking session', hooks.endSession);
-    await step('vault, history, profile and settings', source.wipeUserData);
+    await step('vault, history, profile and settings', () async {
+      await source.wipeUserData();
+      final left = await source.remainingUserRows(); // verify, do not assume
+      if (left != 0) throw WipeResidueException('$left database rows remain');
+    });
     await step('photos and photo key', () async => photoCount = await photos.deleteAll());
     await step('stored secrets', hooks.clearSecrets);
     await step('temporary exports', _deleteTempFiles);
     await step('app state', hooks.resetInMemory);
+    await step('native location queues', () async {
+      if (!await hooks.wipeNativeData()) throw WipeResidueException('native data could not be confirmed empty');
+    });
     await step('diagnostic log', hooks.clearCrashLog);
     return WipeReport(done: done, failed: failed, photosDeleted: photoCount);
   }

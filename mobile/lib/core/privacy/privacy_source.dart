@@ -15,6 +15,10 @@ abstract class PrivacySource {
   /// Delete the vault, parking history, the saved profile row and every setting (the pack revision marker is kept
   /// so the bundled curb pack is not re-copied on the next start).
   Future<void> wipeUserData();
+
+  /// How many user rows are still in the database (vault, sessions, saved profile, settings other than [DbPrivacySource.keepOnWipe]).
+  /// "Delete all my data" re-checks this after [wipeUserData] and refuses to report success unless it is zero.
+  Future<int> remainingUserRows();
 }
 
 class DbPrivacySource implements PrivacySource {
@@ -37,11 +41,17 @@ class DbPrivacySource implements PrivacySource {
   @override
   Future<Map<String, Object?>?> vehicleProfile() async => await profiles.isLocked() ? (await profiles.load()).toJson() : null;
 
+  /// Tables holding user data, and where the rows live.
+  static const userTables = ['vault', 'sessions', 'user_profile'];
+
   @override
   Future<void> wipeUserData() async {
+    // Residue: with secure_delete a DELETE overwrites the freed pages with zeros (a plain DELETE leaves plates and
+    // coordinates readable in the file), and VACUUM then rebuilds the file without free pages. The pragma is a query, not a statement.
+    await db.user.rawQuery('PRAGMA secure_delete = ON');
     await db.user.transaction((txn) async {
       final existing = {for (final r in await txn.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String};
-      for (final t in const ['vault', 'sessions', 'user_profile']) {
+      for (final t in userTables) {
         if (existing.contains(t)) await txn.delete(t); // tolerate a table an old install never created
       }
       if (existing.contains('settings')) {
@@ -49,5 +59,22 @@ class DbPrivacySource implements PrivacySource {
         await txn.delete('settings', where: 'k NOT IN ($marks)', whereArgs: keepOnWipe.toList());
       }
     });
+    await db.user.execute('VACUUM');
+    await db.user.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)'); // fold any write-ahead log back in and empty it
+  }
+
+  @override
+  Future<int> remainingUserRows() async {
+    final existing = {for (final r in await db.user.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String};
+    var n = 0;
+    Future<int> count(String sql, [List<Object?>? args]) async => ((await db.user.rawQuery(sql, args)).first['n'] as num).toInt();
+    for (final t in userTables) {
+      if (existing.contains(t)) n += await count('SELECT COUNT(*) AS n FROM $t');
+    }
+    if (existing.contains('settings')) {
+      final marks = List.filled(keepOnWipe.length, '?').join(',');
+      n += await count('SELECT COUNT(*) AS n FROM settings WHERE k NOT IN ($marks)', keepOnWipe.toList());
+    }
+    return n;
   }
 }

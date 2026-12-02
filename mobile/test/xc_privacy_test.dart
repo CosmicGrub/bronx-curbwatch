@@ -40,6 +40,8 @@ class _Source implements PrivacySource {
   Future<Map<String, Object?>?> vehicleProfile() async => null;
   @override
   Future<void> wipeUserData() async {}
+  @override
+  Future<int> remainingUserRows() async => 0;
 }
 
 final _jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...utf8.encode('PLATE-ABC1234-PIXELS'), ...List<int>.generate(400, (i) => i & 0xFF)]);
@@ -156,4 +158,5 @@ WipeHooks _hooks() => WipeHooks(
       clearSecrets: () async {},
       clearCrashLog: () async {},
       resetInMemory: () async {},
+      wipeNativeData: () async => true,
     );

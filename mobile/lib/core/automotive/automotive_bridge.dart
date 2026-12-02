@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Payload keys are the contract shared with Kotlin (`AutomotiveState.kt`) and Swift (`CarPlaySceneDelegate.swift`).
@@ -82,11 +83,17 @@ typedef FlipAction = Future<void> Function(String segmentId, String? oppositeSeg
 
 /// Dart side of channel `com.bronxcurbwatch/automotive` (Android Auto + CarPlay).
 class AutomotiveBridge {
-  AutomotiveBridge({MethodChannel? channel}) : _c = channel ?? const MethodChannel('com.bronxcurbwatch/automotive');
+  AutomotiveBridge({MethodChannel? channel, bool Function()? hasNativeSide})
+      : _c = channel ?? const MethodChannel('com.bronxcurbwatch/automotive'),
+        _hasNativeSide = hasNativeSide ?? _platformHasNativeSide;
+
+  /// Android and iOS both ship the native half of this channel; web, desktop and tests do not.
+  static bool _platformHasNativeSide() => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   static const channelName = 'com.bronxcurbwatch/automotive';
 
   final MethodChannel _c;
+  final bool Function() _hasNativeSide;
 
   SegmentAction? _onParkHere;
   SegmentAction? _onRouteToCurb;
@@ -168,13 +175,17 @@ class AutomotiveBridge {
   }
 
   /// "Delete all my data": clears what the native side keeps on its own (last map position, nearby curbs, parked session,
-  /// queued car/Bluetooth/motion events, the chosen car stereo). Best effort; never throws.
+  /// queued car/Bluetooth/motion events, the chosen car stereo). Never throws.
+  ///
+  /// Returns true ONLY when the native side confirmed that every store is empty (Android: synchronous commit plus a re-read
+  /// of each preferences file; iOS: all four `cw.*` keys gone). An error, a native "false", or a missing handler on a platform
+  /// that has native data (Android or iOS) is false, so the wipe cannot claim success while location queues remain. A
+  /// missing handler on web, desktop and in tests is true: there is no native storage there.
   Future<bool> wipeNativeData() async {
     try {
-      await _c.invokeMethod<void>('wipeLocalData');
-      return true;
+      return await _c.invokeMethod<bool>('wipeLocalData') == true;
     } on MissingPluginException {
-      return true; // platform without the native side: nothing stored
+      return !_hasNativeSide();
     } on PlatformException {
       return false;
     }

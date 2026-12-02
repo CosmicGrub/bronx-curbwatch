@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import androidx.car.app.connection.CarConnection
 import androidx.core.content.ContextCompat
 import com.bronxcurbwatch.auto.AutomotiveState
@@ -18,10 +19,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Hosts the Flutter UI and registers the three native channels:
+ * Hosts the Flutter UI and registers the native channels:
  *   com.bronxcurbwatch/automotive  Dart <-> Android Auto car UI
  *   com.bronxcurbwatch/bluetooth   car-stereo auto-pin
  *   com.bronxcurbwatch/rtt         Wi-Fi scan + IEEE 802.11mc ranging
+ *   com.bronxcurbwatch/screen      FLAG_SECURE on screens that show plates, tickets, photos or saved places
  */
 class MainActivity : FlutterActivity() {
 
@@ -53,10 +55,14 @@ class MainActivity : FlutterActivity() {
                     }
                     "drainPendingActions" -> result.success(AutomotiveState.drainPending(this))
                     "wipeLocalData" -> {
-                        AutomotiveState.wipe(this)
-                        BluetoothAclReceiver.wipe(this)
-                        ActivityTransitionReceiver.unregister(this) // also clears queued events (they carry locations)
-                        result.success(null)
+                        // Every store is wiped even if an earlier one fails; the answer is true only when ALL are verified empty,
+                        // so Dart never reports "deleted" while queued locations remain.
+                        val results = listOf(
+                            runCatching { AutomotiveState.wipe(this) }.getOrDefault(false),
+                            runCatching { BluetoothAclReceiver.wipe(this) }.getOrDefault(false),
+                            runCatching { ActivityTransitionReceiver.wipe(this) }.getOrDefault(false), // also stops updates, clears queued events
+                        )
+                        result.success(results.all { it })
                     }
                     else -> result.notImplemented()
                 }
@@ -92,6 +98,21 @@ class MainActivity : FlutterActivity() {
                 "start" -> ActivityTransitionReceiver.register(this) { ok -> runOnUiThread { result.success(ok) } }
                 "stop" -> { ActivityTransitionReceiver.unregister(this); result.success(null) }
                 "drainEvents" -> result.success(ActivityTransitionReceiver.drain(this))
+                else -> result.notImplemented()
+            }
+        }
+
+        // FLAG_SECURE while a screen with plates, tickets, photos or saved places is shown (see ScreenSecurity in Dart).
+        MethodChannel(messenger, "com.bronxcurbwatch/screen").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setSecure" -> {
+                    val secure = call.argument<Boolean>("secure") == true
+                    runOnUiThread {
+                        if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        result.success(null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

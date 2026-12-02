@@ -59,6 +59,9 @@ class FakeSource implements PrivacySource {
     sess = [];
     set.clear();
   }
+
+  @override
+  Future<int> remainingUserRows() async => entries.length + sess.length + set.length;
 }
 
 final _jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...utf8.encode('PLATE-ABC1234-SECRET-PIXELS'), ...List<int>.generate(300, (i) => i & 0xFF)]);
@@ -229,6 +232,7 @@ void main() {
           clearSecrets: () async {},
           clearCrashLog: () async {},
           resetInMemory: () async {},
+          wipeNativeData: () async => true,
         ),
       ).wipeAll();
       expect(r.failed.values.single, 'StateError');
@@ -324,6 +328,10 @@ void main() {
         clearSecrets: () => h('secrets'),
         clearCrashLog: () => h('log'),
         resetInMemory: () => h('memory'),
+        wipeNativeData: () async {
+          await h('native');
+          return true;
+        },
       );
     }
 
@@ -342,7 +350,7 @@ void main() {
       expect(File(p).existsSync(), isFalse);
       expect(keys.destroyed, isTrue);
       expect(r.photosDeleted, 1);
-      expect(log, ['bg', 'alarms', 'session', 'secrets', 'memory', 'log']);
+      expect(log, ['bg', 'alarms', 'session', 'secrets', 'memory', 'native', 'log']);
       expect(cache.listSync().map((e) => e.uri.pathSegments.last), ['unrelated.txt']);
     });
 
@@ -378,6 +386,10 @@ void main() {
                 clearSecrets: () async => log.add('secrets'),
                 clearCrashLog: () async => log.add('log'),
                 resetInMemory: () async => log.add('memory'),
+                wipeNativeData: () async {
+                  log.add('native');
+                  return true;
+                },
               ),
             ),
           ),
@@ -445,7 +457,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump();
       expect(source.wiped, isTrue);
-      expect(log, containsAll(['bg', 'alarms', 'session', 'secrets', 'memory', 'log']));
+      expect(log, containsAll(['bg', 'alarms', 'session', 'secrets', 'memory', 'native', 'log']));
       expect(find.textContaining('All your data was deleted'), findsOneWidget);
     });
   });
