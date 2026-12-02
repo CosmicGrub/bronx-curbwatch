@@ -1,9 +1,9 @@
+// ignore_for_file: deprecated_member_use
 // Offline / data-age indicator: "no alert" must never be confused with "could not check".
 import 'package:bronx_curbwatch/core/l10n/curb_l10n.dart';
 import 'package:bronx_curbwatch/core/l10n/curb_locales.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
 import 'package:bronx_curbwatch/core/models/data_freshness.dart';
-import 'package:bronx_curbwatch/core/session/session_controller.dart';
 import 'package:bronx_curbwatch/core/sync/curbwatch_api.dart';
 import 'package:bronx_curbwatch/core/theme/app_theme.dart';
 import 'package:bronx_curbwatch/features/map/bronx_map_screen.dart';
@@ -184,6 +184,24 @@ void main() {
       expect(dataAgeNotes(c, nowUtc: _now), hasLength(1));
       c.packInfo = {'source': 'nyc-open-data'};
       expect(dataAgeNotes(c, nowUtc: _now), hasLength(1));
+    });
+  });
+
+  group('location blocked: Open settings', () {
+    testWidgets('strip shows a 48 dp Open settings button that calls back; absent when not blocked', (t) async {
+      var opened = 0;
+      await t.pumpWidget(_host(StatusStripForTest(text: 'Location permission is blocked.', onOpenSettings: () => opened++)));
+      expect(find.text('Open settings'), findsOneWidget);
+      expect(t.getSize(find.byType(TextButton)).height, greaterThanOrEqualTo(48));
+      await t.tap(find.text('Open settings'));
+      expect(opened, 1);
+      await t.pumpWidget(_host(const StatusStripForTest(text: 'Location permission is blocked.')));
+      expect(find.text('Open settings'), findsNothing);
+    });
+    test('the label exists in all 7 languages', () {
+      for (final tag in ['en', 'es', 'fr', 'ko', 'ru', 'zh', 'zh-Hant']) {
+        expect(CurbL10n.forTag(tag).pinpointOpenSettings, isNotEmpty);
+      }
     });
   });
 

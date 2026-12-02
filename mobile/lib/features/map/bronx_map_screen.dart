@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart' show Geolocator;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/appearance.dart';
@@ -740,9 +741,11 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   Future<void> _locate() async {
     final o = await c.pinpoint();
     final r = o.result;
+    final blocked = o.failure == PinpointFailure.deniedForever || o.failure == PinpointFailure.serviceOff ? o.failure : null;
+    if (mounted && blocked != _locBlocked) setState(() => _locBlocked = blocked);
     // While a parked card is showing there is no status strip, so say the result (or why it failed) as a snack bar,
     // which TalkBack also reads out. Without this a failed or weak Pinpoint was silent.
-    if (mounted && c.session != null) _snack(c.statusMessage);
+    if (mounted && c.session != null) _snack(c.statusMessage, action: blocked == null ? null : _settingsAction(blocked));
     if (r == null || !mounted) return;
     AppHaptics.confirm();
     // The accuracy ring marks this one fix. A stale cached position gets no ring (it is not where the user is now), and
@@ -792,9 +795,28 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     }
   }
 
-  void _snack(String s) {
+  /// Set when the last Pinpoint failed because location is blocked for this app or switched off; drives the Open settings button.
+  PinpointFailure? _locBlocked;
+
+  /// Opens the app's permission page (blocked for good) or the phone's location switch (service off). The phone's own
+  /// Settings is the only place either can be fixed, so the message alone is a dead end.
+  Future<void> _openLocationSettings(PinpointFailure f) async {
+    try {
+      if (f == PinpointFailure.serviceOff) {
+        await Geolocator.openLocationSettings();
+      } else {
+        await Geolocator.openAppSettings();
+      }
+    } catch (e, st) {
+      CrashLog.recordError('open settings', e, st);
+    }
+  }
+
+  SnackBarAction _settingsAction(PinpointFailure f) => SnackBarAction(label: CurbL10n.t.pinpointOpenSettings, onPressed: () => unawaited(_openLocationSettings(f)));
+
+  void _snack(String s, {SnackBarAction? action}) {
     if (s.isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s), action: action, duration: Duration(seconds: action == null ? 4 : 8)));
   }
 
   @override
@@ -887,7 +909,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                   }),
             _ShuffleAssistant(controller: c),
             if (c.statusMessage.isNotEmpty && c.session == null)
-              _StatusStrip(text: c.statusMessage),
+              _StatusStrip(
+                  text: c.statusMessage,
+                  onOpenSettings: _locBlocked == null ? null : () => unawaited(_openLocationSettings(_locBlocked!))),
           ]),
           panel: DiscoveryPanel(
               controller: c, discovery: _disc, onRecentre: _recentre),
@@ -1571,8 +1595,11 @@ class _ShuffleAssistant extends StatelessWidget {
 }
 
 class _StatusStrip extends StatelessWidget {
-  const _StatusStrip({required this.text});
+  const _StatusStrip({required this.text, this.onOpenSettings});
   final String text;
+
+  /// Shown next to the text when location is blocked or off (see `_locate`).
+  final VoidCallback? onOpenSettings;
   @override
   Widget build(BuildContext context) => Align(
         alignment: Alignment.centerLeft,
@@ -1585,7 +1612,16 @@ class _StatusStrip extends StatelessWidget {
             decoration: BoxDecoration(
                 color: CurbColors.surface.withValues(alpha: 0.9),
                 borderRadius: BorderRadius.circular(14)),
-            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+            child: onOpenSettings == null
+                ? Text(text, style: Theme.of(context).textTheme.bodySmall)
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
+                    TextButton(
+                      onPressed: onOpenSettings,
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: CurbColors.palette.accent),
+                      child: Text(CurbL10n.t.pinpointOpenSettings),
+                    ),
+                  ]),
           ),
         ),
       );
