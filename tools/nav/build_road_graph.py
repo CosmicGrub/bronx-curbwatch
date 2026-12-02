@@ -151,6 +151,7 @@ def main():
                          truck=int(num(r.get("truck_route_type"), 0) or 0) if str(r.get("truck_route_type") or "").isdigit() else 0,
                          width=int(min(255, num(r.get("streetwidth"), 0) or 0)),
                          boro=int(num(r.get("boroughcode"), 0) or 0),
+                         snow={"C": 1, "S": 2, "H": 3, "V": 4}.get(str(r.get("snow_priority") or "").strip().upper(), 0),
                          lvl=(r.get("from_level_code"), r.get("to_level_code"))))
 
     # directed edges (from, to, seg index, reversed?)
@@ -192,7 +193,7 @@ def write_cwg(path, names, nodes, segs, edges, lonlat):
     magic 'CWG1' | u32 counts: names, nodes, segs, edges, verts
     names: (u16 len, utf8)*  | nodes: i32 lon1e6, i32 lat1e6 each
     per segment columns: u32 nameIdx, f32 lengthM, u8 mph, u8 flags(bit0 speed guessed), u8 rwType, u8 lanes, u8 truckRoute,
-      u8 widthFt, u8 borough(1 Manhattan..5 Staten Island), u32 zip, i32 x4 house ranges (-1 none), u32 vertStart[n+1], then i32 lon[], i32 lat[] (vertices)
+      u8 widthFt, u8 borough(1 Manhattan..5 Staten Island), u8 snowClass(0 none, 1 C, 2 S, 3 H, 4 V; meanings of the letters unverified), u32 zip, i32 x4 house ranges (-1 none), u32 vertStart[n+1], then i32 lon[], i32 lat[] (vertices)
     edges: u32 from, u32 to, u32 seg, u8 reversed
     """
     out = bytearray(b"CWG1")
@@ -214,6 +215,7 @@ def write_cwg(path, names, nodes, segs, edges, lonlat):
     out += bytes(min(255, s["truck"]) for s in segs)
     out += bytes(s["width"] for s in segs)
     out += bytes(s["boro"] for s in segs)
+    out += bytes(s["snow"] for s in segs)
     out += struct.pack(f"<{n}I", *[int(s["zip"]) if str(s["zip"]).isdigit() else 0 for s in segs])
     hn = []
     for s in segs:

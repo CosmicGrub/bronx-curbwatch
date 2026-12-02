@@ -3,6 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:bronx_curbwatch/core/nav/live_feeds.dart';
 import 'package:bronx_curbwatch/core/nav/nav_geo.dart';
 import 'package:bronx_curbwatch/core/nav/road_graph.dart';
 import 'package:bronx_curbwatch/features/nav/nav_controller.dart';
@@ -19,7 +23,8 @@ class FakePositions implements NavPositionSource {
 
 void main() {
   late NavData data;
-  setUpAll(() => data = NavData(RoadGraph.fromBytes(File('assets/nav/nyc_roads.cwg').readAsBytesSync())));
+  setUpAll(() => data = NavData(RoadGraph.fromBytes(File('assets/nav/nyc_roads.cwg').readAsBytesSync()),
+      feeds: LiveFeeds(client: MockClient((_) async => http.Response('[]', 200)))));
 
   Future<NavController> ready(FakePositions p, List<String> said) async {
     final c = NavController(positions: p, speak: said.add, loader: () async => data);

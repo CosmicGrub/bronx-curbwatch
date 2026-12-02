@@ -306,6 +306,11 @@ class _NavScreenState extends State<NavScreen> {
           const SizedBox(height: 6),
           Text('${routeSummary(plan)} · arrive $hh:$mm $ap'),
           const SizedBox(height: 6),
+          if (c.conditionsNote.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text('Accounts for: ${c.conditionsNote}', style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 15)),
+            ),
           Text('Built from city street data. Turn restrictions and signals are not included, so obey signs and signals.',
               style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 14)),
           const SizedBox(height: 14),

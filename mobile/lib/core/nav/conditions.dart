@@ -1,0 +1,238 @@
+import 'dart:convert';
+import 'nav_geo.dart';
+import 'road_graph.dart';
+import 'router.dart';
+import 'street_names.dart';
+
+enum WeatherKind { clear, rain, heavyRain, snow, ice, fog }
+
+/// Hour-of-week congestion from the live DOT speed feed (built by tools/nav/build_speed_profile.py).
+///
+/// Honest limits: the feed has only arterial and highway sensor links, so a borough-wide factor is applied to every street,
+/// damped on small ones; Bronx coverage is about two dozen links.
+class TrafficModel {
+  TrafficModel(this._table);
+
+  /// borough(1..5) -> day-of-week (0 Sunday..6 Saturday) -> 24 hourly factors (null = no data).
+  final Map<int, Map<int, List<double?>>> _table;
+
+  static TrafficModel empty() => TrafficModel(const {});
+
+  static TrafficModel fromJsonString(String s) {
+    final j = jsonDecode(s) as Map<String, Object?>;
+    final out = <int, Map<int, List<double?>>>{};
+    (j['boroughs'] as Map).forEach((b, days) {
+      final m = <int, List<double?>>{};
+      (days as Map).forEach((d, hrs) {
+        m[int.parse(d as String)] = [for (final v in (hrs as List)) v == null ? null : (v as num).toDouble()];
+      });
+      out[int.parse(b as String)] = m;
+    });
+    return TrafficModel(out);
+  }
+
+  bool get isEmpty => _table.isEmpty;
+
+  /// Congestion factor (>= 1) for a borough at a moment, interpolated between hours.
+  double factor(int borough, DateTime when) {
+    final days = _table[borough];
+    if (days == null) return 1.0;
+    final dow = when.weekday % 7; // Dart: Mon=1..Sun=7 -> 0=Sunday
+    final hrs = days[dow];
+    if (hrs == null) return 1.0;
+    final h = when.hour;
+    final a = hrs[h] ?? 1.0;
+    final b = hrs[(h + 1) % 24] ?? a;
+    final t = when.minute / 60.0;
+    return a + (b - a) * t;
+  }
+
+  /// How much of the borough factor a segment feels: highways fully, big avenues mostly, side streets about half.
+  static double sensitivity(RoadSeg seg) {
+    final rw = seg.rwType;
+    if (rw == 2 || rw == 3 || rw == 4 || rw == 9) return 1.0;
+    if (seg.lanes >= 3) return 0.9;
+    if (seg.lanes == 2) return 0.65;
+    return 0.45;
+  }
+}
+
+/// Manhattan Central Business District toll zone: south of and including 60th Street (toll $9 peak for cars per the MTA page
+/// read 2026-12-02). The line is fitted from the city's own 60th Street segments, so it follows the street grid.
+class CongestionZone {
+  CongestionZone._(this._ax, this._ay, this._bx, this._by);
+
+  final double _ax, _ay, _bx, _by;
+
+  /// Null when 60th Street cannot be found in the data.
+  static CongestionZone? fromGraph(RoadGraph g) {
+    final pts = <LatLngPoint>[];
+    for (var s = 0; s < g.segCount; s++) {
+      final seg = g.segs[s];
+      if (seg.borough != 1) continue;
+      final k = g.keyOf(s);
+      if (k == 'E 60 ST' || k == 'W 60 ST') {
+        final la = seg.lat, lo = seg.lng;
+        for (var i = 0; i < la.length; i++) {
+          pts.add(LatLngPoint(la[i], lo[i]));
+        }
+      }
+    }
+    if (pts.length < 4) return null;
+    // least-squares line lat = m*lng + c through the 60th Street points
+    final n = pts.length;
+    final mx = pts.fold<double>(0, (a, p) => a + p.lng) / n, my = pts.fold<double>(0, (a, p) => a + p.lat) / n;
+    var sxx = 0.0, sxy = 0.0;
+    for (final p in pts) {
+      sxx += (p.lng - mx) * (p.lng - mx);
+      sxy += (p.lng - mx) * (p.lat - my);
+    }
+    if (sxx == 0) return null;
+    final m = sxy / sxx;
+    return CongestionZone._(mx, my, mx + 0.01, my + m * 0.01);
+  }
+
+  /// true when the point is on or south of the 60th Street line (Manhattan only; callers check the borough).
+  bool contains(double lat, double lng) {
+    final cross = (_bx - _ax) * (lat - _ay) - (_by - _ay) * (lng - _ax);
+    return cross <= 0.0000015; // south of the line (cross < 0), plus about 15 m so 60th itself counts
+  }
+}
+
+/// Everything that changes what a route costs: time of day, weather, closures, and the driver's own choices. One instance is
+/// shared with the [Router] through [timeFactor] and [blocked], so changing a field changes the next route.
+class RouteConditions {
+  RouteConditions({required this.graph, TrafficModel? traffic, this.zone}) : traffic = traffic ?? TrafficModel.empty();
+
+  final RoadGraph graph;
+  TrafficModel traffic;
+  final CongestionZone? zone;
+
+  WeatherKind weather = WeatherKind.clear;
+  bool avoidTollZone = false;
+  bool useTraffic = true;
+
+  /// Segment indexes closed for construction right now.
+  Set<int> closedSegs = <int>{};
+
+  /// Weather multipliers on drive time. These are ASSUMPTIONS, not measurements: the 4 wet days in the DOT data were within
+  /// noise. They only nudge route choice and the ETA; field data should replace them.
+  static const Map<WeatherKind, double> weatherFactor = {
+    WeatherKind.clear: 1.0,
+    WeatherKind.rain: 1.05,
+    WeatherKind.heavyRain: 1.15,
+    WeatherKind.snow: 1.25,
+    WeatherKind.ice: 1.5,
+    WeatherKind.fog: 1.05,
+  };
+
+  double timeFactor(RoadSeg seg, int segIndex, DateTime? when) {
+    var f = 1.0;
+    if (useTraffic && when != null && !traffic.isEmpty) {
+      final tf = traffic.factor(seg.borough, when);
+      f *= 1.0 + (tf - 1.0) * TrafficModel.sensitivity(seg);
+    }
+    final w = weatherFactor[weather] ?? 1.0;
+    if (w != 1.0) {
+      f *= w;
+      // in snow and ice, streets with no plow priority are cleared last: avoid them when there is a choice
+      if ((weather == WeatherKind.snow || weather == WeatherKind.ice) && seg.snowClass == 0 && seg.rwType == 1) f *= 1.25;
+    }
+    if (avoidTollZone && tolled(segIndex)) f *= 1.8;
+    return f;
+  }
+
+  final Map<int, bool> _tolledCache = {};
+
+  /// True when driving this segment enters the tolled part of the congestion zone (inside the zone and not an exempt road).
+  bool tolled(int segIndex) => _tolledCache.putIfAbsent(segIndex, () {
+        final z = zone;
+        if (z == null || graph.segs[segIndex].borough != 1 || _exemptFromToll(segIndex)) return false;
+        final mid = graph.pointOnSeg(segIndex, graph.polyLengthM(segIndex) / 2);
+        return z.contains(mid.lat, mid.lng);
+      });
+
+  final Map<int, bool> _tollExempt = {};
+  bool _exemptFromToll(int segIndex) => _tollExempt.putIfAbsent(segIndex, () {
+        // the FDR Drive and West Side Highway are not tolled for traffic that stays on them
+        final k = graph.keyOf(segIndex);
+        return k.startsWith('FDR') || k.contains('HENRY HUDSON') || k.startsWith('WEST ST') || k.startsWith('W ST') || k.contains('JOE DIMAGGIO');
+      });
+
+  bool blocked(RoadSeg seg, int segIndex) => closedSegs.contains(segIndex);
+
+  /// A router that reads these conditions on every route.
+  Router makeRouter() => Router(graph, timeFactor: timeFactor, blocked: blocked);
+
+  /// Short human line describing what is being factored in, for the preview card.
+  String describe(DateTime when) {
+    final parts = <String>[];
+    if (useTraffic && !traffic.isEmpty) parts.add('typical traffic for this hour');
+    if (weather != WeatherKind.clear) parts.add(_weatherName(weather));
+    if (closedSegs.isNotEmpty) parts.add('${closedSegs.length} closed blocks avoided');
+    if (avoidTollZone) parts.add('avoiding the congestion zone');
+    return parts.join(' · ');
+  }
+
+  static String _weatherName(WeatherKind k) => switch (k) {
+        WeatherKind.clear => '',
+        WeatherKind.rain => 'rain',
+        WeatherKind.heavyRain => 'heavy rain',
+        WeatherKind.snow => 'snow',
+        WeatherKind.ice => 'icy conditions',
+        WeatherKind.fog => 'fog',
+      };
+
+  /// Matches closure lines to segments: a segment closes when a closure vertex lies within [tolM] metres of it AND the street
+  /// names agree (so a closure on a cross street does not close the avenue it touches).
+  static Set<int> matchClosures(RoadGraph g, Iterable<ClosureLine> closures, {double tolM = 20}) {
+    final out = <int>{};
+    for (final c in closures) {
+      final key = StreetNames.key(c.street);
+      final pts = <LatLngPoint>[];
+      for (var i = 0; i < c.points.length; i++) {
+        pts.add(c.points[i]);
+        if (i + 1 < c.points.length) {
+          pts.add(LatLngPoint((c.points[i].lat + c.points[i + 1].lat) / 2, (c.points[i].lng + c.points[i + 1].lng) / 2));
+        }
+      }
+      for (final p in pts) {
+        final s = g.snap(p.lat, p.lng, maxM: tolM);
+        if (s != null && g.keyOf(s.seg) == key) out.add(s.seg);
+      }
+    }
+    return out;
+  }
+}
+
+/// One closed stretch of street from the city's construction-closure feed.
+class ClosureLine {
+  const ClosureLine({required this.street, required this.points, this.purpose = '', this.endsOn});
+  final String street;
+  final List<LatLngPoint> points;
+  final String purpose;
+  final DateTime? endsOn;
+
+  static ClosureLine? fromJson(Map<String, Object?> j) {
+    final name = j['onstreetname'];
+    final geom = j['the_geom'];
+    if (name is! String || geom is! Map) return null;
+    final coords = geom['coordinates'];
+    if (coords is! List) return null;
+    final pts = <LatLngPoint>[];
+    for (final part in coords) {
+      if (part is! List) continue;
+      for (final c in part) {
+        if (c is List && c.length >= 2 && c[0] is num && c[1] is num) {
+          pts.add(LatLngPoint((c[1] as num).toDouble(), (c[0] as num).toDouble()));
+        }
+      }
+    }
+    if (pts.isEmpty) return null;
+    return ClosureLine(
+        street: name,
+        points: pts,
+        purpose: (j['purpose'] as String?) ?? '',
+        endsOn: DateTime.tryParse((j['work_end_date'] as String?) ?? ''));
+  }
+}

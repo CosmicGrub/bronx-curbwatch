@@ -31,6 +31,9 @@ class RoadSeg {
 
   /// 1 Manhattan, 2 Bronx, 3 Brooklyn, 4 Queens, 5 Staten Island.
   int get borough => _g._segBoro[index];
+
+  /// Snow-plow priority class code (0 none, 1 C, 2 S, 3 H, 4 V). The letters' meanings are not confirmed.
+  int get snowClass => _g._segSnow[index];
   String get zip => _g._segZip[index] == 0 ? '' : _g._segZip[index].toString();
 
   /// left low, left high, right low, right high (null when the city has none).
@@ -77,7 +80,7 @@ class RoadGraph {
 
   late Uint32List _segName;
   late Float32List _segLen;
-  late Uint8List _segMph, _segFlags, _segRw, _segLanes, _segTruck, _segWidth, _segBoro;
+  late Uint8List _segMph, _segFlags, _segRw, _segLanes, _segTruck, _segWidth, _segBoro, _segSnow;
   late Uint32List _segZip;
   late Int32List _segHn;
   late Uint32List _vStart;
@@ -172,6 +175,7 @@ class RoadGraph {
     g._segTruck = readU8(nSegs);
     g._segWidth = readU8(nSegs);
     g._segBoro = readU8(nSegs);
+    g._segSnow = readU8(nSegs);
     g._segZip = readU32(nSegs);
     g._segHn = readI32(nSegs * 4);
     g._vStart = readU32(nSegs + 1);

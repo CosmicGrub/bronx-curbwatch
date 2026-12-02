@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../core/diagnostics/crash_log.dart';
+import 'package:flutter/services.dart' show rootBundle;
+
+import '../../core/nav/conditions.dart';
 import '../../core/nav/geocoder.dart';
+import '../../core/nav/live_feeds.dart';
 import '../../core/nav/maneuvers.dart';
 import '../../core/nav/nav_geo.dart';
 import '../../core/nav/nav_session.dart';
@@ -30,18 +34,38 @@ abstract class NavPositionSource {
 
 /// Loads the citywide road data once and keeps it for the app's life.
 class NavData {
-  NavData(this.graph) : geocoder = Geocoder(graph), router = Router(graph);
+  NavData(this.graph, {TrafficModel? traffic, LiveFeeds? feeds})
+      : geocoder = Geocoder(graph),
+        feeds = feeds ?? LiveFeeds() {
+    conditions = RouteConditions(graph: graph, traffic: traffic, zone: CongestionZone.fromGraph(graph));
+    router = conditions.makeRouter();
+  }
   final RoadGraph graph;
   final Geocoder geocoder;
-  final Router router;
+  final LiveFeeds feeds;
+  late final RouteConditions conditions;
+  late final Router router;
 
   static Future<NavData>? _loading;
   static Future<NavData> load() => _loading ??= () async {
         final g = await RoadGraph.loadAsset();
-        final d = NavData(g);
+        TrafficModel? traffic;
+        try {
+          traffic = TrafficModel.fromJsonString(await rootBundle.loadString('assets/nav/speed_profile.json'));
+        } catch (e, st) {
+          CrashLog.recordError('nav speed profile', e, st);
+        }
+        final d = NavData(g, traffic: traffic);
         g.warmUp();
         return d;
       }();
+
+  /// Pull today's closures and weather into the route costs. Safe to call offline: it keeps whatever it had.
+  Future<void> refreshLive(int borough) async {
+    final closures = await feeds.closures();
+    if (closures != null) conditions.closedSegs = RouteConditions.matchClosures(graph, closures);
+    conditions.weather = await feeds.weather(borough);
+  }
 }
 
 /// Screen logic for "drive to ...": search, preview, live guidance, arrival. No map code here, so it is testable.
@@ -62,6 +86,7 @@ class NavController extends ChangeNotifier {
   GeoResult? destination;
   NavSession? session;
   RoutePlan? previewPlan;
+  String conditionsNote = '';
   NavFix? lastFix;
   bool muted = false;
   bool _disposed = false;
@@ -121,12 +146,14 @@ class NavController extends ChangeNotifier {
       _fail('That place is not on a mapped street.');
       return;
     }
+    await d.refreshLive(d.graph.segs[from.seg].borough);
     final plan = d.router.route(from, to, heading: fix.heading, speedMps: fix.speedMps ?? 0, when: _clock());
     if (plan == null) {
       _fail('No driving route found to ${r.label}.');
       return;
     }
     previewPlan = plan;
+    conditionsNote = d.conditions.describe(_clock());
     phase = NavPhase.preview;
     error = null;
     notifyListeners();
