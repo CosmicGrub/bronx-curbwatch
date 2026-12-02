@@ -96,9 +96,14 @@ class CurbActionPaneScreen(
                     Action.Builder().setTitle(if (session == null) "Route to Curb" else "Route to Car").setOnClickListener {
                         AutomotiveState.dispatch(carContext, "onRouteToCurb", mapOf("segmentId" to (session?.segmentId ?: segmentId)))
                         val label = Uri.encode(title)
-                        carContext.startCarApp(
-                            Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)"))
-                        )
+                        // No navigation app installed on the phone/car makes startCarApp throw; do not crash the car app.
+                        try {
+                            carContext.startCarApp(
+                                Intent(CarContext.ACTION_NAVIGATE, Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)"))
+                            )
+                        } catch (e: RuntimeException) {
+                            CarToast.makeText(carContext, "No navigation app available", CarToast.LENGTH_LONG).show()
+                        }
                     }.build()
                 )
             }
