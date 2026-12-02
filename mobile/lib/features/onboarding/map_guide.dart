@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/curb_l10n.dart';
 import '../../core/theme/app_theme.dart';
 
 /// One thing on the map screen: what it looks like, where it is, what it does, and what you will (and will not) see.
@@ -341,6 +342,8 @@ class _Welcome extends StatelessWidget {
         const SizedBox(height: 12),
         const Text(
             'You can open it again any time: Settings, then "How the buttons work".'),
+        const SizedBox(height: 12),
+        Text(CurbL10n.t.welcomeLocationWhy),
         const SizedBox(height: 16),
         const _MapMock(highlight: null),
         const SizedBox(height: 12),

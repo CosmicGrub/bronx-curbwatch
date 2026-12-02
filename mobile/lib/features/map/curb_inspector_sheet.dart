@@ -220,6 +220,11 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
               CurbL10n.t.inspectorGraceUntil(_fmt(v.graceUntil!)),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(CurbL10n.t.inspectorSignsRule,
+              style: theme.textTheme.bodySmall),
+        ),
         TransitNotesView(
             controller: widget.controller, lat: seg.lat, lng: seg.lng),
         const SizedBox(height: 10),
