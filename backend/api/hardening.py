@@ -44,6 +44,12 @@ Environment (all optional)
     CURBWATCH_TRUSTED_PROXY_HOPS      proxies in front of us     default 1
     CURBWATCH_METRICS_TOKEN           if set, /metrics needs "Authorization: Bearer <token>"
     CURBWATCH_REQUIRED_PACKS          boro codes /readyz needs   default "B"
+    CURBWATCH_ENV                     development | production   default production (fail safe). In production /docs,
+                                      /redoc and /openapi.json do not exist, /metrics answers 404 unless
+                                      CURBWATCH_METRICS_TOKEN is set, and startup refuses to run without a manifest signing
+                                      key (override only with CURBWATCH_ALLOW_UNSIGNED=1, which is logged).
+    CURBWATCH_RATE_REGISTER_PER_MIN   POST /v1/installs         default 5
+    CURBWATCH_RATE_REGISTER_BURST                               default 5
 """
 from __future__ import annotations
 
@@ -88,6 +94,11 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def is_production() -> bool:
+    """Fail safe: anything other than an explicit CURBWATCH_ENV=development|dev|test|local is production."""
+    return os.environ.get("CURBWATCH_ENV", "production").strip().lower() not in ("development", "dev", "test", "local")
+
+
 def _env_flag(name: str, default: bool) -> bool:
     raw = os.environ.get(name)
     if raw is None or raw.strip() == "":
@@ -104,16 +115,17 @@ class Settings:
     rate_limit_enabled: bool = True
     # bucket name -> (refill per minute, burst).  per_min == 0 means unlimited.
     limits: dict = field(default_factory=lambda: {
-        "get": (120, 120), "pulse": (6, 6), "reports": (6, 8), "post": (20, 20), "download": (10, 10),
-        "ready": (60, 60)})
+        "get": (120, 120), "pulse": (6, 6), "reports": (6, 8), "post": (20, 20), "download": (6, 4),
+        "ready": (60, 60), "register": (5, 5)})
     readyz_cache_seconds: float = 5.0   # /readyz answers from a cache this long (0 = always recompute)
-    reports_per_ip_daily: int = 100   # 0 = off
+    reports_per_ip_daily: int = 100   # 0 = off. Enforced durably in SQLite by api/report_guard.py (kept here for reference).
     max_body_bytes: int = 8192
     cors_origins: tuple = ()          # empty -> localhost regex only
     trust_proxy: bool = False
     proxy_hops: int = 1
     metrics_token: str = ""
     required_packs: tuple = ("B",)
+    production: bool = False          # Settings() stays permissive for unit tests; from_env() defaults to production
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -126,7 +138,8 @@ class Settings:
             rate_limit_enabled=_env_flag("CURBWATCH_RATE_LIMIT_ENABLED", True),
             limits={"get": pair("GET", 120, 120), "pulse": pair("PULSE", 6, 6),
                     "reports": pair("REPORTS", 6, 8), "post": pair("POST", 20, 20),
-                    "download": pair("DOWNLOAD", 10, 10), "ready": pair("READY", 60, 60)},
+                    "download": pair("DOWNLOAD", 6, 4), "ready": pair("READY", 60, 60),
+                    "register": pair("REGISTER", 5, 5)},
             readyz_cache_seconds=float(_env_int("CURBWATCH_READYZ_CACHE_SECONDS", 5)),
             reports_per_ip_daily=_env_int("CURBWATCH_REPORTS_PER_IP_DAILY", 100),
             max_body_bytes=_env_int("CURBWATCH_MAX_BODY_BYTES", 8192),
@@ -135,6 +148,7 @@ class Settings:
             proxy_hops=max(1, _env_int("CURBWATCH_TRUSTED_PROXY_HOPS", 1)),
             metrics_token=os.environ.get("CURBWATCH_METRICS_TOKEN", ""),
             required_packs=packs,
+            production=is_production(),
         )
 
 
@@ -186,7 +200,9 @@ class RateLimiter:
 
 
 class DailyCounter:
-    """Per-client count per UTC day, in memory only (never written to disk, like the bucket table).
+    """Legacy in-memory counter, no longer used for reports (it reset on every restart; see api/report_guard.py for the durable
+    SQLite counters). Kept because it is a tested utility.
+    Per-client count per UTC day, in memory only (never written to disk, like the bucket table).
     Bounded: stale-day entries are dropped first, then the table is cleared if it is still over the cap."""
 
     def __init__(self, limit: int, clock: Optional[Callable[[], float]] = None, max_clients: int = MAX_TRACKED_CLIENTS) -> None:
@@ -220,6 +236,8 @@ def classify(method: str, path: str) -> str:
         return "pulse"
     if method == "POST" and path.rstrip("/") == "/v1/reports":
         return "reports"
+    if method == "POST" and path.rstrip("/") == "/v1/installs":
+        return "register"
     return "post"
 
 
@@ -253,7 +271,7 @@ class Metrics:
             out.append(f'curbwatch_http_request_duration_seconds_count{{route="{esc(r)}"}} {self.duration_count[r]}')
         out += ["# HELP curbwatch_rate_limited_total Requests rejected with 429 by the rate limiter.",
                 "# TYPE curbwatch_rate_limited_total counter"]
-        for b in ("get", "download", "pulse", "reports", "post", "ready"):
+        for b in ("get", "download", "pulse", "reports", "post", "ready", "register"):
             out.append(f'curbwatch_rate_limited_total{{bucket="{b}"}} {self.rate_limited.get(b, 0)}')
         out += ["# HELP curbwatch_body_too_large_total Requests rejected with 413.",
                 "# TYPE curbwatch_body_too_large_total counter",
@@ -494,6 +512,8 @@ def build_router(settings: Settings, metrics: Metrics, packs_dir: Callable[[], P
 
     @router.get("/metrics", include_in_schema=False)
     async def prometheus(request: Request) -> PlainTextResponse:
+        if settings.production and not settings.metrics_token:
+            return PlainTextResponse("not found\n", status_code=404)      # not exposed in production without a token
         if settings.metrics_token:
             got = request.headers.get("authorization", "")
             want = f"Bearer {settings.metrics_token}"
@@ -518,12 +538,19 @@ def install(app: FastAPI, *, packs_dir: Callable[[], Path], db_path: Callable[[]
     """
     s = settings or Settings.from_env()
     if os.environ.get("CURBWATCH_MANIFEST_SIGNING_KEY", "").strip():
-        from api.manifest_signing import configured_key
-        configured_key()      # fail at startup, not on the first manifest request, if the signing key is unusable
+        from api.manifest_signing import configured_key, self_check
+        self_check(configured_key())   # fail at startup (unusable key, or sign/verify round trip broken), not on the first request
+    elif s.production:
+        # Fail closed: an unsigned manifest/overrides document is unauthenticated, and clients that pin a key reject it anyway.
+        if _env_flag("CURBWATCH_ALLOW_UNSIGNED", False):
+            print("[hardening] WARNING: production without CURBWATCH_MANIFEST_SIGNING_KEY (CURBWATCH_ALLOW_UNSIGNED=1): "
+                  "manifest and overrides are served UNSIGNED.")
+        else:
+            raise RuntimeError("production start refused: CURBWATCH_MANIFEST_SIGNING_KEY is not set. Generate one with "
+                               "`python -m api.manifest_signing keygen`, or set CURBWATCH_ALLOW_UNSIGNED=1 to accept unsigned documents.")
     metrics = Metrics()
     limiter = RateLimiter(s.limits, clock)
-    daily_reports = DailyCounter(s.reports_per_ip_daily)
-    app.state.hardening = {"settings": s, "metrics": metrics, "limiter": limiter, "daily_reports": daily_reports}
+    app.state.hardening = {"settings": s, "metrics": metrics, "limiter": limiter}
 
     app.include_router(build_router(s, metrics, packs_dir, db_path, clock))
     app.add_middleware(LimitsMiddleware, settings=s, limiter=limiter, metrics=metrics)

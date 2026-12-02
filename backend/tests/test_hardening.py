@@ -329,15 +329,17 @@ def test_flagged_feed_bounds_and_expiry(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "PACKS_DIR", tmp_path)
     monkeypatch.setattr(m, "PULSE_DB", tmp_path / "flagged.db")
     with TestClient(m.app) as c:
-        assert c.get("/v1/reports/flagged", params={"limit": 0}).status_code == 422
-        assert c.get("/v1/reports/flagged", params={"limit": 1001}).status_code == 422
+        H = {"Authorization": "Bearer test-admin-token"}
+        assert c.get("/v1/reports/flagged", params={"limit": 0}, headers=H).status_code == 422
+        assert c.get("/v1/reports/flagged", params={"limit": 101}, headers=H).status_code == 422
+        assert c.get("/v1/reports/flagged", params={"offset": 1001}, headers=H).status_code == 422
         old = int(time.time()) - m.REPORT_TTL_S - 60
         con = sqlite3.connect(tmp_path / "flagged.db")
-        for i in range(3):
+        for i in range(6):
             con.execute("INSERT INTO reports VALUES(?,?,?,?)", ("segOLD001", "rule_wrong", f"h{i}", old))
         con.commit()
         con.close()
-        assert c.get("/v1/reports/flagged").json()["segments"] == []      # expired rows are ignored
+        assert c.get("/v1/reports/flagged", headers=H).json()["segments"] == []      # expired rows are ignored
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -429,22 +431,24 @@ def _main_client(tmp_path, monkeypatch, name="x.db"):
 def test_report_per_ip_daily_cap_defeats_reporter_id_rotation(tmp_path, monkeypatch):
     m, client = _main_client(tmp_path, monkeypatch, "ipcap.db")
     with client as c:
-        c.app.state.hardening["daily_reports"] = hardening.DailyCounter(4)
+        m.GUARD.reports_per_ip_daily = 4
         codes = [c.post("/v1/reports", json={"segment_id": "segAAA001", "kind": "rule_wrong",
                                              "reporter": f"fakeinstall{i:04d}"}).status_code for i in range(7)]
         assert codes == [202, 202, 202, 202, 429, 429, 429]
         r = c.post("/v1/reports", json={"segment_id": "segAAA001", "kind": "rule_wrong", "reporter": "fakeinstall9999"})
         assert "daily" in r.json()["detail"]             # app maps 'daily' in the detail to its "daily limit" message
-        # the cap is per network: a different client IP is unaffected
-        c.app.state.hardening["daily_reports"].hit  # (same counter object) simulate other IP via key
-        assert c.app.state.hardening["daily_reports"].hit("198.51.100.99")
+        # the cap is durable (SQLite), not per process: it holds after a "restart" (fresh guard object, same secret + database)
+        from api import report_guard
+        m.GUARD = report_guard.ReportGuard(secrets_list=["test-only-secret"], token_required=False, reports_per_ip_daily=4)
+        r = c.post("/v1/reports", json={"segment_id": "segAAA001", "kind": "rule_wrong", "reporter": "fakeinstall8888"})
+        assert r.status_code == 429
 
 
 def test_reports_total_row_cap(tmp_path, monkeypatch):
     m, client = _main_client(tmp_path, monkeypatch, "cap.db")
     monkeypatch.setattr(m, "REPORTS_MAX_ROWS", 5)
     with client as c:
-        c.app.state.hardening["daily_reports"] = hardening.DailyCounter(0)
+        m.GUARD.reports_per_ip_daily = 0
         for i in range(5):
             assert c.post("/v1/reports", json={"segment_id": f"seg{i:05d}", "kind": "sign_missing",
                                                "reporter": "reporterAAAA1"}).status_code == 202

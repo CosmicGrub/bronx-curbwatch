@@ -9,6 +9,12 @@ services:
     container_name: curbwatch-api
     restart: unless-stopped
     environment:
+      # Production by default (fail safe). For local development set CURBWATCH_ENV=development (enables /docs, open /metrics).
+      CURBWATCH_ENV: "${CURBWATCH_ENV:-production}"
+      CURBWATCH_ALLOW_UNSIGNED: "${CURBWATCH_ALLOW_UNSIGNED:-0}"
+      CURBWATCH_REPORT_SECRET: "${CURBWATCH_REPORT_SECRET:-}"
+      CURBWATCH_ADMIN_TOKEN: "${CURBWATCH_ADMIN_TOKEN:-}"
+      CURBWATCH_PUBLIC_BASE_URL: "${CURBWATCH_PUBLIC_BASE_URL:-}"
       CURBWATCH_PACKS_DIR: /data/packs
       CURBWATCH_PULSE_DB: /data/pulse/pulse.db
       CURBWATCH_ASP_CALENDAR_JSON: /data/asp_calendar.json

@@ -12,6 +12,7 @@ primary_region = "iad"             # US East, closest to the Bronx
 
 [env]
   PORT = "8000"
+  CURBWATCH_ENV = "production"         # no /docs, /redoc, /openapi.json; /metrics 404 without a token; refuses to start without a signing key
   UVICORN_WORKERS = "1"
   CURBWATCH_PACKS_DIR = "/data/packs"
   CURBWATCH_PULSE_DB = "/data/pulse/pulse.db"
@@ -20,7 +21,10 @@ primary_region = "iad"             # US East, closest to the Bronx
   CURBWATCH_REQUIRED_PACKS = "B"
   OVERRIDES_TTL_SECONDS = "300"
   NWS_USER_AGENT = "BronxCurbWatch/1.0 (contact: ops@example.com)"   # NWS asks for a real contact: edit before deploying
-  # Optional, set as secrets instead of here: CURBWATCH_METRICS_TOKEN, CURBWATCH_MANIFEST_SIGNING_KEY
+  # REQUIRED secrets (fly secrets set ...): CURBWATCH_MANIFEST_SIGNING_KEY (startup is refused without it) and
+  # CURBWATCH_REPORT_SECRET (reports and installs answer 503 without it; comma separated to rotate, first is active).
+  # Optional secrets: CURBWATCH_METRICS_TOKEN (without it /metrics is 404), CURBWATCH_ADMIN_TOKEN (without it /v1/reports/flagged is 404).
+  # Strongly recommended: CURBWATCH_PUBLIC_BASE_URL = "https://<app>.fly.dev" (manifest download links; otherwise the Host header is trusted)
   # Optional, only if a browser app (e.g. the Flutter web preview) must call the API:
   # CURBWATCH_CORS_ORIGINS = "https://<github-user>.github.io"
 

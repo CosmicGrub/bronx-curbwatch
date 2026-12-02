@@ -1,7 +1,10 @@
 # Production image for the CurbWatch API. Build context is backend/.
 #   docker build -t bronx-curbwatch-api backend
 # Runtime dependencies only (requirements.txt); tests use requirements-dev.txt and are not shipped.
-FROM python:3.12.8-slim-bookworm
+# Pinned by digest (multi-arch index digest of python:3.12.8-slim-bookworm, read from Docker Hub on 2026-12-02). The tag is kept for
+# humans; the digest is what is pulled. To update: pull the new tag, copy its index digest, re-run the tests
+# (tests/test_dockerfile_pin.py and `python scripts/check_dockerfile_pin.py` fail on an unpinned or placeholder base image).
+FROM python:3.12.8-slim-bookworm@sha256:2199a62885a12290dc9c5be3ca0681d367576ab7bf037da120e564723292a2f0
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

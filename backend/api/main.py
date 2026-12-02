@@ -23,7 +23,7 @@ Data sources
 from __future__ import annotations
 
 import asyncio
-import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -35,11 +35,11 @@ from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from api import hardening
+from api import hardening, report_guard
 from api.manifest_signing import sign_if_configured, stamp_freshness
 from api.pack_manifest_sync import BORO_NAMES, PACK_FILENAMES, build_manifest
 
@@ -55,6 +55,13 @@ MANIFEST_VALID_SECONDS = int(os.environ.get("MANIFEST_VALID_SECONDS", "900"))  #
 OVERRIDES_VALID_SECONDS = int(os.environ.get("OVERRIDES_VALID_SECONDS", str(max(2 * OVERRIDES_TTL, 60))))
 ASP_CALENDAR_MIN_DAYS = 90
 BRONX_POINT = "40.8448,-73.8648"
+# Pack serving caps. A pack is ~34 MB; refuse to serve anything past the cap (a corrupt or runaway build must not become a bandwidth bomb).
+MAX_PACK_BYTES = int(os.environ.get("CURBWATCH_MAX_PACK_BYTES", str(200 * 1024 * 1024)))
+PUBLIC_BASE_URL = os.environ.get("CURBWATCH_PUBLIC_BASE_URL", "").strip().rstrip("/")   # manifest download_path base; else the Host header
+FLAGGED_MIN_REPORTERS = max(5, int(os.environ.get("CURBWATCH_FLAGGED_MIN_REPORTERS", "5")))   # k-anonymity floor; env can only raise it
+FLAGGED_MAX_LIMIT = 100
+FLAGGED_MAX_OFFSET = 1000
+ADMIN_TOKEN = os.environ.get("CURBWATCH_ADMIN_TOKEN", "")
 
 SNOW_EVENTS = ("winter storm", "blizzard", "snow", "ice storm", "winter weather")
 FLOOD_EVENTS = ("flood", "flash flood", "coastal flood")
@@ -81,6 +88,7 @@ def cleanup_expired(now: Optional[int] = None) -> tuple[int, int]:
     with closing(_connect()) as con:
         r = con.execute("DELETE FROM reports WHERE created < ?", (now - REPORT_TTL_S,)).rowcount
         d = con.execute("DELETE FROM departures WHERE bucket < ?", (now // DEPARTURE_BUCKET_S - DEPARTURE_KEEP_BUCKETS,)).rowcount
+        report_guard.purge_counters(con, now)      # finished-day limit counters: nothing linkable survives the day
         con.commit()
     return r, d
 
@@ -335,7 +343,10 @@ async def lifespan(_: FastAPI):
         con.execute("CREATE INDEX IF NOT EXISTS reports_created ON reports(created)")
         con.execute("CREATE INDEX IF NOT EXISTS reports_reporter_created ON reports(reporter, created)")
         con.execute("CREATE INDEX IF NOT EXISTS departures_bucket ON departures(bucket)")
+        report_guard.ensure_schema(con)
         con.commit()
+    if not GUARD.configured:
+        print("[api] WARNING: CURBWATCH_REPORT_SECRET is not set; POST /v1/installs and POST /v1/reports answer 503 until it is.")
     warn_if_calendar_short(datetime.now(NYC).date())
     cleaner = asyncio.create_task(_cleanup_loop())
     try:
@@ -345,7 +356,14 @@ async def lifespan(_: FastAPI):
         await http.aclose()
 
 
-app = FastAPI(title="Bronx CurbWatch API", version="1.0.0", lifespan=lifespan)
+_PROD = hardening.is_production()
+GUARD = report_guard.ReportGuard.from_env(_PROD)
+SEGMENTS = report_guard.SegmentCatalog(lambda: PACKS_DIR)
+
+# Interactive docs and the schema are development-only: in production they do not exist (404), not merely hidden.
+app = FastAPI(title="Bronx CurbWatch API", version="1.0.0", lifespan=lifespan,
+              docs_url=None if _PROD else "/docs", redoc_url=None if _PROD else "/redoc",
+              openapi_url=None if _PROD else "/openapi.json")
 # Rate limits, body cap, CORS allowlist, security headers, /readyz, /metrics: see api/hardening.py (env-configured).
 hardening.install(app, packs_dir=lambda: PACKS_DIR, db_path=lambda: PULSE_DB)
 
@@ -403,7 +421,8 @@ async def overrides() -> JSONResponse:
 
 @app.get("/v1/packs/manifest")
 async def manifest(request: Request) -> dict[str, Any]:
-    base = str(request.base_url).rstrip("/")
+    # Prefer a configured public base URL: request.base_url comes from the Host header, which a client controls.
+    base = PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
     data = await asyncio.to_thread(build_manifest, PACKS_DIR, base)
     # serial + valid_until are part of the signed body: the phone rejects a manifest without them once a key is pinned
     # (replay protection), so they are stamped on every response. Unsigned unless CURBWATCH_MANIFEST_SIGNING_KEY is set.
@@ -421,8 +440,26 @@ def _pack_path(boro: str) -> Path:
 
 
 @app.get("/v1/packs/download/{boro}")
-async def download(boro: str) -> FileResponse:
+async def download(boro: str, request: Request) -> FileResponse:
     p = _pack_path(boro)
+    if p.stat().st_size > MAX_PACK_BYTES:
+        print(f"[api] refusing to serve {p.name}: {p.stat().st_size} bytes exceeds CURBWATCH_MAX_PACK_BYTES")
+        raise HTTPException(503, "pack temporarily unavailable")
+    # Durable per-network daily cap (survives restarts). A resumed transfer (Range start > 0) is not counted again.
+    rng = request.headers.get("range", "").replace(" ", "")
+    resumed = rng.startswith("bytes=") and not rng.startswith("bytes=0-")
+    if GUARD.downloads_per_ip_daily > 0 and GUARD.configured and not resumed:
+        hs = request.app.state.hardening
+        ip = hardening.client_ip(request.scope, hs["settings"])
+
+        def count() -> bool:
+            with closing(_connect()) as con:
+                ok = report_guard.hit_ip(con, GUARD, "download", ip, GUARD.downloads_per_ip_daily, time.time())
+                con.commit()
+                return ok
+
+        if not await asyncio.to_thread(count):
+            raise HTTPException(429, "daily pack download limit reached for this network")
     return FileResponse(p, media_type="application/vnd.sqlite3", filename=p.name)
 
 
@@ -430,10 +467,11 @@ async def download(boro: str) -> FileResponse:
 async def delta() -> JSONResponse:
     """Delta sync is NOT supported. Every row of a pack carries the build time as updated_at and packs hold no tombstones,
     so a "delta" could only ever be the whole table. Clients must download the full pack (see /v1/packs/manifest)."""
-    return JSONResponse(
-        {"supported": False, "detail": "delta sync is not supported; download the full pack",
-         "use": "/v1/packs/manifest"},
-        status_code=501, headers={"Cache-Control": "no-store"})
+    # Signed (when a key is configured) so that a future client that starts trusting this document cannot be fed a forged one.
+    body = sign_if_configured(stamp_freshness(
+        {"supported": False, "detail": "delta sync is not supported; download the full pack", "use": "/v1/packs/manifest"},
+        datetime.now(timezone.utc), MANIFEST_VALID_SECONDS))
+    return JSONResponse(body, status_code=501, headers={"Cache-Control": "no-store"})
 
 
 class DepartureIn(BaseModel):
@@ -447,7 +485,9 @@ class DepartureIn(BaseModel):
 
 @app.post("/v1/pulse/departures", status_code=202)
 async def post_departure(body: DepartureIn) -> dict[str, str]:
-    """Anonymous: only (segment, 5-minute bucket) counters are stored. No IP, device id or plate is recorded."""
+    """Anonymous: only (segment, 5-minute bucket) counters are stored. No IP, device id or plate is recorded.
+    The segment id must exist in a built pack, so junk ids cannot fill the table."""
+    await _require_known_segment(body.segment_id)
     bucket = int(time.time() // DEPARTURE_BUCKET_S)
 
     def write() -> bool:
@@ -503,24 +543,68 @@ class ReportIn(BaseModel):
         return v
 
 
+class InstallIn(BaseModel):
+    install_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    attestation: Optional[str] = Field(default=None, max_length=4096)   # Play Integrity / App Attest token (placeholder, see report_guard)
+
+
+async def _require_known_segment(segment_id: str) -> None:
+    def check() -> tuple[bool, bool]:
+        return SEGMENTS.available(), segment_id in SEGMENTS
+
+    available, known = await asyncio.to_thread(check)
+    if not available:
+        raise HTTPException(503, "segment catalog unavailable")        # fail closed: nothing can be validated without a pack
+    if not known:
+        raise HTTPException(422, "unknown segment")                    # never echo the input
+
+
+@app.post("/v1/installs", status_code=201, include_in_schema=False)
+async def register_install(body: InstallIn, request: Request) -> dict[str, str]:
+    """Issue the install token that POST /v1/reports requires (X-Install-Token). The token is an HMAC of the install id under a
+    server secret, so a client cannot choose its own identity. It is NOT proof of a genuine app until verify_attestation() is
+    implemented; until then the control is the durable per-network daily cap on registrations."""
+    if not GUARD.configured:
+        raise HTTPException(503, "installs temporarily unavailable")
+    if GUARD.attestation_mode == "required" and not report_guard.verify_attestation(body.attestation, body.install_id):
+        raise HTTPException(403, "attestation failed")
+    ip = hardening.client_ip(request.scope, request.app.state.hardening["settings"])
+
+    def reg() -> bool:
+        with closing(_connect()) as con:
+            ok = report_guard.hit_ip(con, GUARD, "install", ip, GUARD.installs_per_ip_daily, time.time())
+            con.commit()
+            return ok
+
+    if not await asyncio.to_thread(reg):
+        raise HTTPException(429, "daily registration limit reached for this network")
+    return {"install_id": body.install_id, "token": GUARD.mint_token(body.install_id)}
+
+
 @app.post("/v1/reports", status_code=202)
-async def post_report(body: ReportIn, request: Request) -> dict[str, str]:
-    """One vote per (segment, kind, install). The install id is a random per-install token, not an identity.
-    Free text is deliberately not accepted, so there is nothing to moderate except counts."""
+async def post_report(body: ReportIn, request: Request, x_install_token: Optional[str] = Header(default=None)) -> dict[str, str]:
+    """One vote per (segment, kind, install). Requires an install token (X-Install-Token, from POST /v1/installs) bound to the
+    `reporter` id. Free text is deliberately not accepted, so there is nothing to moderate except counts.
+    Privacy: the stored reporter value is a keyed hash scoped to the segment (not linkable across segments or reversible without
+    the server secret), the daily-limit key rotates every UTC day and lives in a counter table, and the timestamp is floored to the hour."""
+    if not GUARD.configured:
+        raise HTTPException(503, "reports temporarily unavailable")
+    if GUARD.token_required and not GUARD.token_valid(x_install_token, body.reporter):
+        raise HTTPException(401, "valid install token required", headers={"WWW-Authenticate": "InstallToken"})
+    await _require_known_segment(body.segment_id)
     now = int(time.time())
-    # The reporter id is chosen by the client, so it cannot stop one device minting the 3 "distinct" reporters that confirm
-    # a report. A per-IP daily allowance (kept in memory only, never stored) bounds how many votes one network can cast.
-    hs = request.app.state.hardening
-    if not hs["daily_reports"].hit(hardening.client_ip(request.scope, hs["settings"])):
-        raise HTTPException(429, "daily report limit reached for this network")
-    # Hash so raw install tokens are never stored.
-    reporter = hashlib.sha256(body.reporter.encode()).hexdigest()[:32]
+    created = report_guard.coarse_hour(now)
+    ip = hardening.client_ip(request.scope, request.app.state.hardening["settings"])
+    reporter = GUARD.reporter_hash(body.segment_id, body.reporter)
 
     def write() -> str:
         with closing(_connect()) as con:
             con.execute("DELETE FROM reports WHERE created < ?", (now - REPORT_TTL_S,))     # takes the write lock
-            n = con.execute("SELECT COUNT(*) FROM reports WHERE reporter=? AND created>=?", (reporter, now - 86400)).fetchone()[0]
-            if n >= REPORT_DAILY_LIMIT:
+            # Durable (SQLite) per-network and per-install daily allowances. Both are counted in this transaction, so a rejected
+            # vote leaves no trace: closing without commit rolls everything back.
+            if not report_guard.hit_ip(con, GUARD, "report", ip, GUARD.reports_per_ip_daily, now):
+                return "ip_limited"
+            if not report_guard.hit_install(con, GUARD, body.reporter, now):
                 return "limited"
             if _table_full(con, "reports", REPORTS_MAX_ROWS) and con.execute(
                     "SELECT 1 FROM reports WHERE segment_id=? AND kind=? AND reporter=?",
@@ -528,11 +612,13 @@ async def post_report(body: ReportIn, request: Request) -> dict[str, str]:
                 return "full"           # total-row cap: refreshing an existing vote is still allowed
             con.execute("INSERT INTO reports(segment_id,kind,reporter,created) VALUES(?,?,?,?) "
                         "ON CONFLICT(segment_id,kind,reporter) DO UPDATE SET created=excluded.created",
-                        (body.segment_id, body.kind, reporter, now))
+                        (body.segment_id, body.kind, reporter, created))
             con.commit()
             return "accepted"
 
     status = await asyncio.to_thread(write)
+    if status == "ip_limited":
+        raise HTTPException(429, "daily report limit reached for this network")
     if status == "limited":
         raise HTTPException(429, "daily report limit reached")
     if status == "full":
@@ -560,20 +646,37 @@ async def get_reports(segment_id: str = Query(min_length=4, max_length=40, patte
 FLAGGED_KINDS = ("rule_wrong", "sign_missing", "sign_damaged")
 
 
-@app.get("/v1/reports/flagged")
-async def get_flagged_segments(limit: int = Query(default=200, ge=1, le=1000)) -> dict[str, Any]:
-    """Segments where at least REPORT_CONFIRM_AT distinct installs (within the 14-day window) reported that the rule data
-    is wrong or a sign is missing/damaged. Read-only, aggregate counts only: meant to prioritise ETL re-checks, never to
-    change a verdict automatically. Reporter ids are hashed in storage and never returned."""
+def _require_admin(request: Request) -> None:
+    """Admin bearer token. Unset token = the feed is disabled (404, so it does not advertise itself)."""
+    if not ADMIN_TOKEN:
+        raise HTTPException(404, "not found")
+    got = request.headers.get("authorization", "")
+    if not hmac.compare_digest(got.encode(), f"Bearer {ADMIN_TOKEN}".encode()):
+        raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
+
+
+def _day_floor(t: int) -> str:
+    return datetime.fromtimestamp(t - t % 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@app.get("/v1/reports/flagged", include_in_schema=False)
+async def get_flagged_segments(request: Request, limit: int = Query(default=50, ge=1, le=FLAGGED_MAX_LIMIT),
+                               offset: int = Query(default=0, ge=0, le=FLAGGED_MAX_OFFSET)) -> dict[str, Any]:
+    """ETL prioritisation feed. ADMIN ONLY (CURBWATCH_ADMIN_TOKEN bearer; 404 when unset). Paged (limit <= 100, offset <= 1000), so
+    there is no bulk export. K-ANONYMITY: a segment is returned only when at least FLAGGED_MIN_REPORTERS (>= 5) distinct reporters
+    flagged it in the 14-day window, and a per-kind count is returned only when that count is itself >= k. Times are rounded to
+    the day. Reporter ids are keyed hashes and never returned. Never used to change a verdict automatically."""
+    _require_admin(request)
     cutoff = int(time.time()) - REPORT_TTL_S
+    k = FLAGGED_MIN_REPORTERS
     marks = ",".join("?" for _ in FLAGGED_KINDS)
 
     def read() -> list[tuple[str, int, int]]:
         with closing(_connect()) as con:
             return con.execute(
                 f"SELECT segment_id, COUNT(DISTINCT reporter) AS n, MAX(created) FROM reports "
-                f"WHERE kind IN ({marks}) AND created>=? GROUP BY segment_id HAVING n>=? ORDER BY n DESC, segment_id LIMIT ?",
-                (*FLAGGED_KINDS, cutoff, REPORT_CONFIRM_AT, limit)).fetchall()
+                f"WHERE kind IN ({marks}) AND created>=? GROUP BY segment_id HAVING n>=? ORDER BY n DESC, segment_id LIMIT ? OFFSET ?",
+                (*FLAGGED_KINDS, cutoff, k, limit, offset)).fetchall()
 
     def kinds(ids: list[str]) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {i: {} for i in ids}
@@ -581,19 +684,21 @@ async def get_flagged_segments(limit: int = Query(default=200, ge=1, le=1000)) -
             return out
         with closing(_connect()) as con:
             q = ",".join("?" for _ in ids)
-            for sid, k, n in con.execute(
-                    f"SELECT segment_id, kind, COUNT(*) FROM reports WHERE kind IN ({marks}) AND created>=? AND segment_id IN ({q}) "
+            for sid, kd, n in con.execute(
+                    f"SELECT segment_id, kind, COUNT(DISTINCT reporter) FROM reports WHERE kind IN ({marks}) AND created>=? AND segment_id IN ({q}) "
                     f"GROUP BY segment_id, kind", (*FLAGGED_KINDS, cutoff, *ids)):
-                out[sid][k] = n
+                if n >= k:                 # sub-aggregates obey the same floor
+                    out[sid][kd] = n
         return out
 
     rows = await asyncio.to_thread(read)
     by_kind = await asyncio.to_thread(kinds, [r[0] for r in rows])
     return {
         "window_days": REPORT_TTL_S // 86400,
-        "confirm_threshold": REPORT_CONFIRM_AT,
+        "confirm_threshold": k,
+        "k_anonymity_min": k,
         "kinds": list(FLAGGED_KINDS),
-        "segments": [{"segment_id": sid, "reporters": n, "by_kind": by_kind[sid],
-                      "last_reported": datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} for sid, n, t in rows],
+        "limit": limit, "offset": offset,
+        "segments": [{"segment_id": sid, "reporters": n, "by_kind": by_kind[sid], "last_reported": _day_floor(t)} for sid, n, t in rows],
     }
 # --- END team C -------------------------------------------------------------------------

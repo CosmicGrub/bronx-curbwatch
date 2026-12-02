@@ -17,6 +17,14 @@ services:
       mountPath: /data
       sizeGB: 1
     envVars:
+      - key: CURBWATCH_ENV
+        value: production        # no /docs; /metrics needs the token; startup refuses without a signing key
+      - key: CURBWATCH_REPORT_SECRET
+        generateValue: true      # install tokens + keyed hashes; rotate by listing "new,old"
+      - key: CURBWATCH_ADMIN_TOKEN
+        generateValue: true      # /v1/reports/flagged (ETL feed); remove to disable the endpoint
+      - key: CURBWATCH_PUBLIC_BASE_URL
+        sync: false              # https://<service>.onrender.com ; used for manifest download links
       - key: UVICORN_WORKERS
         value: "1"
       - key: CURBWATCH_PACKS_DIR
@@ -34,4 +42,4 @@ services:
       - key: CURBWATCH_METRICS_TOKEN
         generateValue: true
       - key: CURBWATCH_MANIFEST_SIGNING_KEY
-        sync: false              # paste the private key in the dashboard; leave empty to serve an unsigned manifest
+        sync: false              # paste the private key in the dashboard. REQUIRED: production startup is refused without it

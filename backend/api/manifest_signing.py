@@ -116,6 +116,16 @@ def sign_if_configured(manifest: dict[str, Any], env: Optional[dict] = None) -> 
     return manifest if key is None else sign_manifest(manifest, key)
 
 
+def self_check(key: Optional[Ed25519PrivateKey]) -> None:
+    """Startup probe: sign a throwaway document and verify it with the matching public key. Raises SigningConfigError."""
+    if key is None:
+        return
+    probe = sign_manifest({"probe": 1}, key)
+    pub = base64.b64encode(_public_raw(key.public_key())).decode()
+    if not verify_manifest(probe, pub):
+        raise SigningConfigError("signing self-check failed")
+
+
 def verify_manifest(manifest: dict[str, Any], public_key_b64: str) -> bool:
     """True only for a well-formed ed25519 signature that matches `public_key_b64` (base64 raw 32 bytes)."""
     try:

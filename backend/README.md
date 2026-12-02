@@ -14,13 +14,15 @@ uvicorn api.main:app --reload                       # local dev, packs from ./ou
 |---|---|
 | `GET /healthz` | liveness, always 200, exempt from rate limits (Fly/Render/Docker health checks use it) |
 | `GET /readyz` | readiness, 200 or 503. Checks that the pulse DB opens **read-only** and its file + directory are writable by permission bits, and that the packs named in `CURBWATCH_REQUIRED_PACKS` exist and are non-empty. It takes **no SQLite write lock**, so it cannot contend with `post_departure` / `post_report`. It does not prove a write would succeed (a full disk still passes). The result is cached for 5 s per process and the endpoint is rate limited (60/min per client, bucket `ready`) |
-| `GET /metrics` | Prometheus text, aggregate counters only. Open unless `CURBWATCH_METRICS_TOKEN` is set |
+| `GET /metrics` | Prometheus text, aggregate counters only. In production (`CURBWATCH_ENV` unset or `production`) it is **404 unless `CURBWATCH_METRICS_TOKEN` is set**, then bearer-protected; in `development` it is open unless a token is set. `/docs`, `/redoc`, `/openapi.json` exist only in development |
 | `GET /v1/status/overrides` | ASP/holiday + meter suspensions, school-day flag, NWS snow/flood alerts, Yankee Stadium lockout. Carries `serial`, `valid_until` and `calendar_days_remaining`, and an Ed25519 `signature` when a signing key is configured (see below). Cached `OVERRIDES_TTL_SECONDS` |
 | `GET /v1/packs/manifest` | packs present with size, SHA-256, `schema_version`, `built_at`; signed when a key is configured |
-| `GET /v1/packs/download/{boro}` | the pack file (`B` Bronx ... `R` Staten Island), 404 if absent; own rate bucket (10/min) |
+| `GET /v1/packs/download/{boro}` | the pack file (`B` Bronx ... `R` Staten Island), 404 if absent; own rate bucket (6/min, burst 4), a durable per-network daily cap (`CURBWATCH_DOWNLOADS_PER_IP_DAILY`, 20; resumed `Range` requests are not recounted) and a size cap (`CURBWATCH_MAX_PACK_BYTES`, 200 MB, else 503) |
 | `GET /v1/curbs/delta` | **not supported: always `501`** with `{"supported": false, "detail": "delta sync is not supported; download the full pack", "use": "/v1/packs/manifest"}`. Packs stamp every row with the build time and hold no tombstones, so a delta could only be "everything"; the full pack is the only update path |
-| `POST` / `GET /v1/pulse/departures` | anonymous (segment, 5-minute bucket) counters |
-| `POST` / `GET /v1/reports`, `GET /v1/reports/flagged` | crowd reports (kinds in `REPORT_KINDS`); a report is shown to others after 3 distinct reporters; `flagged` lists segments where `rule_wrong`, `sign_missing` or `sign_damaged` reached that threshold |
+| `POST` / `GET /v1/pulse/departures` | anonymous (segment, 5-minute bucket) counters; the segment id must exist in a built pack (422 otherwise, 503 while no pack is built) |
+| `POST /v1/installs` | issues the install token (`X-Install-Token`) that `POST /v1/reports` requires. Body `{install_id, attestation?}`. Per-network daily cap; attestation is a fail-closed placeholder (`CURBWATCH_ATTESTATION_MODE=required` rejects everything until a Play Integrity / App Attest verifier is written in `api/report_guard.py`) |
+| `POST` / `GET /v1/reports` | crowd reports (kinds in `REPORT_KINDS`). POST needs `X-Install-Token` bound to `reporter`, a known segment id, and passes durable per-network and per-install daily caps. Stored: keyed segment-scoped reporter hash, hour-rounded time. Shown to others after 3 distinct reporters |
+| `GET /v1/reports/flagged` | **admin only** (`CURBWATCH_ADMIN_TOKEN` bearer; 404 when unset). Paged (`limit` <= 100, `offset` <= 1000), segments only with >= 5 distinct reporters (k-anonymity), per-kind counts only when >= 5, day-rounded times |
 
 ## Environment variables
 
@@ -43,7 +45,12 @@ uvicorn api.main:app --reload                       # local dev, packs from ./ou
 | `CURBWATCH_RATE_DOWNLOAD_PER_MIN` / `_BURST` | `10` / `10` | `GET /v1/packs/download/*` |
 | `CURBWATCH_RATE_READY_PER_MIN` / `_BURST` | `60` / `60` | `GET /readyz` |
 | `CURBWATCH_READYZ_CACHE_SECONDS` | `5` | `/readyz` result cache (`0` = recompute every call) |
-| `CURBWATCH_REPORTS_PER_IP_DAILY` | `100` | `POST /v1/reports` per client IP per UTC day, in memory (`0` = off) |
+| `CURBWATCH_ENV` | `production` | `development` enables `/docs` and an open `/metrics`. Anything else is production: production start is **refused without `CURBWATCH_MANIFEST_SIGNING_KEY`** (unless `CURBWATCH_ALLOW_UNSIGNED=1`, logged) |
+| `CURBWATCH_REPORT_SECRET` | unset | server secret for install tokens and keyed hashes; comma separated to rotate (first mints). Required in production, else installs/reports answer 503 |
+| `CURBWATCH_REPORT_TOKEN_REQUIRED` | `1` | `0` accepts reports without a token (development only) |
+| `CURBWATCH_ADMIN_TOKEN` | unset | bearer for `/v1/reports/flagged`; unset disables it |
+| `CURBWATCH_PUBLIC_BASE_URL` | unset | base of manifest `download_path` links; unset = trust the Host header |
+| `CURBWATCH_REPORTS_PER_IP_DAILY` / `CURBWATCH_INSTALLS_PER_IP_DAILY` | `100` / `10` | per client network per UTC day, durable in SQLite as keyed per-day hashes (no address stored) (`0` = off) |
 | `CURBWATCH_REPORTS_MAX_ROWS` / `CURBWATCH_DEPARTURES_MAX_ROWS` | `200000` / `500000` | hard row ceilings on the two anonymous-input tables (reports expire after 14 days) |
 | `CURBWATCH_CLEANUP_INTERVAL_SECONDS` | `3600` | TTL cleanup loop |
 | `CURBWATCH_MAX_BODY_BYTES` | `8192` | request body cap, 413 above it (`0` disables) |
@@ -56,10 +63,9 @@ uvicorn api.main:app --reload                       # local dev, packs from ./ou
 | `SOCRATA_APP_TOKEN` | unset | ETL only; raises NYC Open Data rate limits |
 
 Privacy: client IPs exist only in the in-memory limiter, the access log is disabled in Docker (`--no-access-log`), request
-bodies and install tokens are never logged, and report tokens are SHA-256 hashed before storage.
-Known gap: the limiter slows a single IP but cannot stop one person with many IPs/install ids from faking the 3-reporter
-confirmation threshold on `/v1/reports` (reporter ids are chosen by the client); that needs a trust model (follow-up). Nothing
-in the app reads `/v1/reports/flagged` yet.
+bodies and install tokens are never logged, and report ids are stored only as keyed, segment-scoped hashes.
+Known gap: the install token is not yet backed by device attestation, so one person with many networks can still mint several
+installs (bounded by the per-network caps). See `SECURITY_FOLLOWUPS.md`.
 
 ## Signing, freshness and what the app actually verifies
 
