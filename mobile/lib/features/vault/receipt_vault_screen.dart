@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/privacy/secure_screen.dart';
 import '../../core/models/curb_models.dart';
 import '../../core/models/dispute.dart';
 import '../../core/models/override_state.dart';
@@ -150,7 +151,9 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _buildSecured(context));
+
+  Widget _buildSecured(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(CurbL10n.t.vaultTitle),

@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../core/privacy/secure_screen.dart';
 import '../../core/models/sr311.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/storage/sr311_store.dart';
@@ -72,7 +73,9 @@ class _Sr311TrackerScreenState extends State<Sr311TrackerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _buildSecured(context));
+
+  Widget _buildSecured(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('311 requests')),
       floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Save number')),

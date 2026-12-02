@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/vehicle_profile.dart';
+import '../../core/privacy/secure_screen.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -100,7 +101,9 @@ class _ProfileLockSheetState extends State<ProfileLockSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _buildSecured(context)); // the plate is typed and shown here
+
+  Widget _buildSecured(BuildContext context) {
     final inset = MediaQuery.of(context).viewInsets.bottom;
     if (_receipt != null) return _receiptView(context, _receipt!);
     return Padding(
