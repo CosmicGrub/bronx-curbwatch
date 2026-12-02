@@ -24,9 +24,12 @@ import java.util.Date
  */
 class CurbActionPaneScreen(
     carContext: CarContext,
-    private val segmentId: String,
+    initialSegmentId: String,
     private val isSession: Boolean,
 ) : Screen(carContext) {
+
+    /** Shown curb. Flipping sides swaps this and refreshes in place; pushing a new Screen per flip would exhaust the host's 5-template task limit. */
+    private var segmentId: String = initialSegmentId
 
     private val onChanged: () -> Unit = { invalidate() }
 
@@ -112,7 +115,8 @@ class CurbActionPaneScreen(
                     mapOf("segmentId" to target, "oppositeSegmentId" to opposite, "mode" to if (session != null) "session" else "preview")
                 )
                 if (session == null && oppositeVisible) {
-                    screenManager.push(CurbActionPaneScreen(carContext, opposite!!, false))
+                    segmentId = opposite!!
+                    invalidate()
                 } else {
                     CarToast.makeText(carContext, "Switched to $oppName curb", CarToast.LENGTH_SHORT).show()
                 }
