@@ -43,6 +43,9 @@ Future<SessionController> bootSessionController() async {
   );
   controller.transitPack = await TransitPack.open();
   await controller.init();
+  // Saved data that could not be unlocked (lost key) or is locked (keystore down) is announced once, in plain words.
+  final dbNotice = db.userDbNotice;
+  if (dbNotice != null) controller.statusMessage = dbNotice;
   // The exact-alarm request opens a system settings page, so do it once per install; Settings > Alerts can ask again.
   unawaited(_askPermissionsOnce(db, alarms));
   return controller;

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart' as sc;
 
 import '../location/geo_utils.dart';
 import '../models/curb_models.dart';
@@ -11,13 +12,15 @@ import '../models/street_risk.dart';
 import '../models/override_state.dart';
 import 'device_profile_repository.dart';
 import 'pack_installer.dart';
+import 'sqlcipher_gateway.dart';
+import 'user_db_crypto.dart';
 import '../diagnostics/crash_log.dart';
 
 /// Offline curb store.
 ///   * `seed`  : read-mostly borough pack (`bronx_curbs_seed.db`), replaced by pack downloads, patched by deltas.
 ///   * `user`  : parking sessions, the receipt/ticket vault, the hardware-locked profile row, settings.
 class LocalCurbDb {
-  LocalCurbDb._(this._seed, this.user, this._seedPath);
+  LocalCurbDb._(this._seed, this.user, this._seedPath, this.userDbDir, this.userDbMode, this.userDbNotice);
 
   static const seedAsset = 'assets/db/bronx_curbs_seed.db';
   static const seedFileName = 'bronx_curbs_seed.db';
@@ -31,7 +34,16 @@ class LocalCurbDb {
   final Database user;
   final String _seedPath;
 
-  static Future<LocalCurbDb> open({String? directory}) async {
+  /// Folder of the user database (and of the migration's backup/temp files, which "Delete all my data" also removes).
+  final String userDbDir;
+
+  /// How the user database was opened this launch (see [UserDbMode]). Anything but `encrypted` is retried at the next launch.
+  final UserDbMode userDbMode;
+
+  /// Plain-language notice when saved data was reset or is locked, else null. Shown once by the controller.
+  final String? userDbNotice;
+
+  static Future<LocalCurbDb> open({String? directory, UserDbMigrator? migrator}) async {
     final dir = directory ?? await getDatabasesPath();
     await Directory(dir).create(recursive: true);
     final seedPath = p.join(dir, seedFileName);
@@ -54,23 +66,28 @@ class LocalCurbDb {
       await File(seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
     }
     final seed = await openDatabase(seedPath, singleInstance: false);
-    final user = await openDatabase(
-      p.join(dir, 'curbwatch_user.db'),
-      version: 1,
-      onCreate: (db, _) async {
-        await db.execute('''CREATE TABLE sessions(
+    // Encrypt-at-rest (finding 2): the migrator decides, with row-count verification and rollback, whether the user database is
+    // opened with the Keystore/Keychain key, stays plaintext for this launch, or (keystore down) lives in memory only.
+    final plan = await (migrator ?? UserDbMigrator(store: KeystoreSecretStore(), gateway: const SqlCipherGateway())).prepare(dir);
+    Future<void> onCreate(Database db, int _) async {
+      await db.execute('''CREATE TABLE sessions(
           id TEXT PRIMARY KEY, segment_id TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL,
           started_at INTEGER NOT NULL, source TEXT NOT NULL, paid_until INTEGER, paid_zone_lat REAL, paid_zone_lng REAL,
           plate TEXT, ended_at INTEGER, side_flipped INTEGER NOT NULL DEFAULT 0)''');
-        await db.execute('CREATE INDEX idx_sessions_active ON sessions(ended_at)');
-        await db.execute('''CREATE TABLE vault(
+      await db.execute('CREATE INDEX idx_sessions_active ON sessions(ended_at)');
+      await db.execute('''CREATE TABLE vault(
           id TEXT PRIMARY KEY, kind TEXT NOT NULL, captured_at INTEGER NOT NULL, raw_text TEXT NOT NULL,
           data_json TEXT NOT NULL, image_path TEXT, resolved INTEGER NOT NULL DEFAULT 0)''');
-        await db.execute('CREATE INDEX idx_vault_kind ON vault(kind, captured_at)');
-        await db.execute('CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)');
-        await db.execute(SqfliteProfileRowStore.createSql);
-      },
-    );
+      await db.execute('CREATE INDEX idx_vault_kind ON vault(kind, captured_at)');
+      await db.execute('CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+      await db.execute(SqfliteProfileRowStore.createSql);
+    }
+
+    final user = switch (plan.mode) {
+      UserDbMode.encrypted => await sc.openDatabase(plan.path, version: 1, onCreate: onCreate, password: plan.key),
+      UserDbMode.plaintextFallback => await sc.openDatabase(plan.path, version: 1, onCreate: onCreate),
+      UserDbMode.memoryOnly => await sc.openDatabase(sc.inMemoryDatabasePath, version: 1, onCreate: onCreate, singleInstance: false),
+    };
     var seedDb = seed;
     final rev = await user.query('settings', where: 'k = ?', whereArgs: ['seed_rev']);
     if (rev.isEmpty || rev.first['v'] != bundledSeedRevision) {
@@ -80,7 +97,7 @@ class LocalCurbDb {
       seedDb = await openDatabase(seedPath, singleInstance: false);
       await user.insert('settings', {'k': 'seed_rev', 'v': bundledSeedRevision}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
-    return LocalCurbDb._(seedDb, user, seedPath);
+    return LocalCurbDb._(seedDb, user, seedPath, dir, plan.mode, plan.resetNotice);
   }
 
   Future<void> close() async {

@@ -3,6 +3,8 @@
 // Manifest/override fail-closed tests live in manifest_signature_test.dart and freshness_guard_test.dart.
 import 'dart:convert';
 
+import 'dart:io';
+
 import 'package:bronx_curbwatch/core/automotive/automotive_bridge.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
 import 'package:bronx_curbwatch/core/privacy/data_wipe.dart';
@@ -431,6 +433,20 @@ void main() {
     test('remainingUserRows counts every user table and ignores the pack-revision marker', () async {
       final sql = _SqlLog(rows: {'vault': 2, 'sessions': 1, 'user_profile': 0, 'settings': 3});
       expect(await DbPrivacySource(_LocalDb(sql), _NoProfiles()).remainingUserRows(), 2 + 1 + 0 + 3);
+    });
+
+    test('the wipe also erases the plaintext migration backup / temp / unreadable files, and a leftover counts as data remaining', () async {
+      final dir = Directory.systemTemp.createTempSync('wipe');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      for (final n in ['curbwatch_user.db.bak', 'curbwatch_user.db.enc.tmp', 'curbwatch_user.db.unreadable', 'curbwatch_user.db.bak-wal']) {
+        File('${dir.path}/$n').writeAsStringSync('plaintext vault rows');
+      }
+      final sql = _SqlLog(rows: {'vault': 0, 'sessions': 0, 'user_profile': 0, 'settings': 0});
+      final src = DbPrivacySource(_LocalDb(sql), _NoProfiles(), userDbDir: dir.path);
+      expect(await src.remainingUserRows(), 4, reason: 'four leftover files');
+      await src.wipeUserData();
+      expect(await src.remainingUserRows(), 0);
+      expect(dir.listSync(), isEmpty);
     });
 
     test('a failing VACUUM surfaces as an error, so the wipe step fails instead of claiming success', () async {

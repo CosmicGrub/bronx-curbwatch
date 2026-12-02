@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import '../models/curb_models.dart';
 import '../storage/device_profile_repository.dart';
 import '../storage/local_curb_db.dart';
+import '../storage/user_db_crypto.dart';
 
 /// The user-owned data CurbWatch keeps on the phone, behind a small interface so export and wipe are testable
 /// without SQLite. The curb pack (public NYC data) is deliberately not part of it.
@@ -22,9 +25,14 @@ abstract class PrivacySource {
 }
 
 class DbPrivacySource implements PrivacySource {
-  DbPrivacySource(this.db, this.profiles);
+  DbPrivacySource(this.db, this.profiles, {this.userDbDir});
   final LocalCurbDb db;
   final DeviceProfileRepository profiles;
+
+  /// Folder of the user database. When set, the plaintext backup, temp and unreadable files that the encryption
+  /// migration can leave next to it are erased by the wipe and counted by [remainingUserRows] (a plaintext copy of the
+  /// vault must not survive "Delete all my data").
+  final String? userDbDir;
 
   /// Settings that are bookkeeping for the curb pack, not user data.
   static const keepOnWipe = {'seed_rev'};
@@ -61,6 +69,8 @@ class DbPrivacySource implements PrivacySource {
     });
     await db.user.execute('VACUUM');
     await db.user.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)'); // fold any write-ahead log back in and empty it
+    final dir = userDbDir;
+    if (dir != null) await UserDbCrypto.deleteResidue(dir); // migration backup (plaintext), temp and moved-aside files
   }
 
   @override
@@ -75,6 +85,8 @@ class DbPrivacySource implements PrivacySource {
       final marks = List.filled(keepOnWipe.length, '?').join(',');
       n += await count('SELECT COUNT(*) AS n FROM settings WHERE k NOT IN ($marks)', keepOnWipe.toList());
     }
+    final dir = userDbDir;
+    if (dir != null) n += UserDbCrypto.residuePaths(dir).where((r) => File(r).existsSync()).length; // each leftover file counts as data remaining
     return n;
   }
 }

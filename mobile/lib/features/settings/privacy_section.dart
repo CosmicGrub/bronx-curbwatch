@@ -88,7 +88,7 @@ class _PrivacySectionState extends State<PrivacySection> {
 
   SessionController get c => widget.controller;
   PhotoVault get _vault => widget.vault ?? PhotoVault.instance;
-  PrivacySource get _source => widget.source ?? DbPrivacySource(c.db, c.profileRepo);
+  PrivacySource get _source => widget.source ?? DbPrivacySource(c.db, c.profileRepo, userDbDir: c.db.userDbDir);
 
   Future<void> _export() async {
     setState(() {

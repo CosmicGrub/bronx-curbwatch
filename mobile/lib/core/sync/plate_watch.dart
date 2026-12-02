@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
-import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -10,6 +9,7 @@ import '../diagnostics/crash_log.dart';
 import '../diagnostics/safe_error.dart';
 import '../notifications/prompt_notifier.dart';
 import '../storage/device_profile_repository.dart';
+import '../storage/sqlcipher_gateway.dart';
 import 'nyc_open_data.dart';
 
 /// Opt-in background plate watch (R10).
@@ -193,7 +193,7 @@ class _BackgroundEnv implements PlateWatchEnv {
 
   static Future<_BackgroundEnv> create() async {
     final dir = await getDatabasesPath();
-    final db = await openDatabase(p.join(dir, 'curbwatch_user.db'), singleInstance: false); // own connection: closing it must not close the app's
+    final db = await openExistingUserDb(dir, KeystoreSecretStore()); // own connection (closing it must not close the app's); key from the Keystore, plaintext only if the app has not migrated yet
     var ok = false;
     try {
       final n = PromptNotifier();
