@@ -48,6 +48,19 @@ void main() {
     return c;
   }
 
+  test('feeds that never answer cannot hold the preview past the live budget, and run side by side', () async {
+    final hang = Completer<http.Response>();
+    var calls = 0;
+    final slow = NavData(RoadGraph.fromBytes(File('assets/nav/nyc_roads.cwg').readAsBytesSync()),
+        feeds: LiveFeeds(client: MockClient((_) { calls++; return hang.future; })));
+    final started = DateTime.now();
+    await slow.refreshLive(2);
+    final took = DateTime.now().difference(started);
+    expect(took, lessThan(NavData.liveBudget + const Duration(seconds: 2)), reason: 'one 4 s budget, not two feeds in a row');
+    expect(calls, greaterThanOrEqualTo(2), reason: 'closures and weather were both asked at once');
+    hang.complete(http.Response('[]', 200)); // let the dangling requests finish
+  });
+
   test('a stream error shows a message instead of freezing, and the next fix clears it', () async {
     final pos = FakePositions(const NavFix(40.8183, -73.9262, speedMps: 8));
     final said = <String>[];

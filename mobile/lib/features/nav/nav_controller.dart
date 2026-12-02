@@ -170,12 +170,23 @@ class NavData {
         return d;
       }();
 
-  /// Pull today's closures and weather into the route costs. Safe to call offline: it keeps whatever it had.
+  /// Longest the route preview waits for the live feeds. Each feed has its own 6 s timeout; run one after the other they
+  /// could hold the screen for 18 s on a bad connection. They now run side by side and the preview waits at most this long.
+  static const liveBudget = Duration(seconds: 4);
+
+  /// Pull today's closures and weather into the route costs. Safe to call offline: it keeps whatever it had. A feed that
+  /// answers after the budget still lands in [conditions] (and the feed caches), so the next route uses it.
   Future<void> refreshLive(int borough) async {
     if (walking) return;
-    final closures = await feeds.closures();
-    if (closures != null) conditions.closedSegs = RouteConditions.matchClosures(graph, closures);
-    conditions.weather = await feeds.weather(borough);
+    final closuresDone = feeds.closures().then((c) {
+      if (c != null) conditions.closedSegs = RouteConditions.matchClosures(graph, c);
+    });
+    final weatherDone = feeds.weather(borough).then((w) => conditions.weather = w);
+    try {
+      await Future.wait([closuresDone, weatherDone]).timeout(liveBudget);
+    } on TimeoutException {
+      // silent-ok: a slow feed must not hold the route preview; its late answer is still applied for the next route
+    }
   }
 }
 
