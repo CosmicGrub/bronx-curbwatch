@@ -77,10 +77,25 @@ void main() {
     test('key rotation: any pinned key matches by key_id', () async {
       await ManifestVerifier([otherPub, pub]).verify(signed('plain'));
     });
-    test('no key pinned: verification disabled, unsigned manifest passes', () async {
-      final off = ManifestVerifier(['', '  ']);
-      expect(off.enabled, isFalse);
-      await off.verify(signed('plain')..remove('signature'));
+    test('FAIL CLOSED: no key pinned rejects unsigned, foreign-signed and even correctly signed documents', () async {
+      for (final keys in [const <String>[], ['', '  ']]) {
+        final off = ManifestVerifier(keys);
+        expect(off.enabled, isFalse);
+        expect(off.allowsUnsigned, isFalse, reason: 'no CURBWATCH_ALLOW_UNSIGNED_DEV define in tests');
+        await expectLater(off.verify(signed('plain')..remove('signature')), throwsA(isA<ManifestSignatureException>()));
+        await expectLater(off.verify(signed('plain')), throwsA(isA<ManifestSignatureException>()));
+      }
+    });
+    test('a foreign-signed document is rejected even when the dev flag is on and another key is pinned', () async {
+      final v = ManifestVerifier([otherPub], allowUnsigned: true);
+      await expectLater(v.verify(signed('plain')), throwsA(isA<ManifestSignatureException>()));
+      await expectLater(v.verify(signed('plain')..remove('signature')), throwsA(isA<ManifestSignatureException>()));
+    });
+    test('dev override: skips verification only with the flag, no key, and not in release mode', () async {
+      await ManifestVerifier(const [], allowUnsigned: true, releaseMode: false).verify(signed('plain')..remove('signature'));
+      final inRelease = ManifestVerifier(const [], allowUnsigned: true, releaseMode: true);
+      expect(inRelease.allowsUnsigned, isFalse);
+      await expectLater(inRelease.verify(signed('plain')..remove('signature')), throwsA(isA<ManifestSignatureException>()));
     });
     test('an unusable pinned key is ignored (disables, never throws on construct)', () {
       expect(ManifestVerifier(['@@@', base64.encode([1, 2, 3])]).enabled, isFalse);
@@ -89,10 +104,10 @@ void main() {
 
   group('CurbWatchApi.fetchManifest', () {
     // Fixed clock inside the fixture's validity window (valid_until 2026-12-01T15:10:00Z).
-    CurbWatchApi api(String body, {bool pinned = true, int status = 200}) => CurbWatchApi(
+    CurbWatchApi api(String body, {bool pinned = true, bool devUnsigned = false, int status = 200}) => CurbWatchApi(
           baseUrl: 'https://api.example',
           client: MockClient((r) async => http.Response(body, status, headers: {'content-type': 'application/json'})),
-          verifier: ManifestVerifier(pinned ? [pub] : const []),
+          verifier: ManifestVerifier(pinned ? [pub] : const [], allowUnsigned: devUnsigned),
           now: () => DateTime.utc(2026, 12, 1, 15, 5),
         );
     // The plain vector's pack row needs the fields PackInfo reads: it has them.
@@ -107,10 +122,23 @@ void main() {
       ((m['packs'] as List).first as Map)['sha256'] = 'ff' * 32;
       await expectLater(api(jsonEncode(m)).fetchManifest(), throwsA(isA<ManifestSignatureException>()));
     });
-    test('unsigned manifest is rejected when pinned, accepted when no key is pinned', () async {
+    test('unsigned manifest is rejected when pinned and when no key is pinned (fail closed)', () async {
       final unsigned = jsonEncode(signed('plain')..remove('signature'));
       await expectLater(api(unsigned).fetchManifest(), throwsA(isA<ManifestSignatureException>()));
-      expect((await api(unsigned, pinned: false).fetchManifest()).length, 1);
+      await expectLater(api(unsigned, pinned: false).fetchManifest(), throwsA(isA<ManifestSignatureException>()));
+    });
+    test('foreign-signed manifest never yields packs', () async {
+      final foreign = CurbWatchApi(
+        baseUrl: 'https://api.example',
+        client: MockClient((r) async => http.Response(jsonEncode(signed('manifest_with_freshness')), 200)),
+        verifier: ManifestVerifier([otherPub]),
+        now: () => DateTime.utc(2026, 12, 1, 15, 5),
+      );
+      await expectLater(foreign.fetchManifest(), throwsA(isA<ManifestSignatureException>()));
+    });
+    test('the dev define (debug builds only) lets an unsigned manifest through', () async {
+      final unsigned = jsonEncode(signed('plain')..remove('signature'));
+      expect((await api(unsigned, pinned: false, devUnsigned: true).fetchManifest()).length, 1);
     });
   });
 }

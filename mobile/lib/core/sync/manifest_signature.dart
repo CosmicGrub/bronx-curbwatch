@@ -4,7 +4,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:crypto/crypto.dart' as hash;
 import 'package:flutter/foundation.dart';
 
-/// Thrown when a pinned key exists and the pack manifest is unsigned, mis-signed or signed by an unknown key.
+/// Thrown when the pack manifest or overrides document is unsigned, mis-signed, signed by an unknown key, or no key is pinned.
 /// Callers must not download or install anything and should show a calm "Update check failed" status.
 class ManifestSignatureException implements Exception {
   ManifestSignatureException(this.reason);
@@ -98,23 +98,40 @@ void _writeString(StringBuffer b, String s) {
   b.write('"');
 }
 
-/// Verifies the Ed25519 signature on a pack manifest against compile-time pinned public keys.
+/// Verifies the Ed25519 signature on a pack manifest or overrides document against compile-time pinned public keys.
 ///
 /// Key source: `--dart-define=CURBWATCH_MANIFEST_PUBKEY=<base64 raw 32-byte key>` (and optionally
 /// `CURBWATCH_MANIFEST_PUBKEYS=<comma list>` for rotation). The key is never fetched from the server.
-/// With no key pinned, verification is disabled and the app behaves as before (logged once).
+///
+/// FAIL CLOSED: with no usable key pinned, [verify] throws [ManifestSignatureException] for every document, so a build
+/// without a key can neither install a downloaded pack nor believe a live override (the app keeps its bundled pack and the
+/// statutory holiday calendar). The only way to skip verification is the developer define
+/// `--dart-define=CURBWATCH_ALLOW_UNSIGNED_DEV=true`, and that is ignored entirely in release builds ([kReleaseMode]).
 class ManifestVerifier {
-  ManifestVerifier(Iterable<String> publicKeysB64) : _keys = _index(publicKeysB64);
+  /// [allowUnsigned] defaults to the compile-time define; tests pass it explicitly. It never has any effect in release mode.
+  ManifestVerifier(Iterable<String> publicKeysB64, {bool? allowUnsigned, @visibleForTesting bool? releaseMode})
+      : _keys = _index(publicKeysB64),
+        _allowUnsignedRequested = allowUnsigned ?? devAllowUnsigned,
+        _release = releaseMode ?? kReleaseMode;
 
   factory ManifestVerifier.fromEnvironment() => ManifestVerifier([
         const String.fromEnvironment('CURBWATCH_MANIFEST_PUBKEY'),
         ...const String.fromEnvironment('CURBWATCH_MANIFEST_PUBKEYS').split(','),
       ]);
 
+  /// Developer escape hatch (off unless the define is passed; never honoured when [kReleaseMode] is true).
+  static const bool devAllowUnsigned = bool.fromEnvironment('CURBWATCH_ALLOW_UNSIGNED_DEV');
+
   final Map<String, Uint8List> _keys; // key_id -> raw public key
+  final bool _allowUnsignedRequested;
+  final bool _release;
   static bool _loggedDisabled = false;
 
+  /// True when at least one valid 32-byte key is pinned.
   bool get enabled => _keys.isNotEmpty;
+
+  /// True only in a non-release build that explicitly opted in to unsigned documents. Release builds: always false.
+  bool get allowsUnsigned => !_release && _allowUnsignedRequested;
 
   static Map<String, Uint8List> _index(Iterable<String> keys) {
     final out = <String, Uint8List>{};
@@ -132,13 +149,15 @@ class ManifestVerifier {
     return out;
   }
 
-  /// Throws [ManifestSignatureException] unless the manifest is validly signed by a pinned key. No-op when disabled.
+  /// Throws [ManifestSignatureException] unless the manifest is validly signed by a pinned key. With no key pinned it throws
+  /// too (fail closed), except in a non-release build started with CURBWATCH_ALLOW_UNSIGNED_DEV, where it returns.
   /// Checks in order: signature object, alg == ed25519, key_id pinned, 64-byte base64 value, signature itself.
   Future<void> verify(Map<String, Object?> manifest) async {
     if (!enabled) {
+      if (!allowsUnsigned) throw ManifestSignatureException('no pinned signing key');
       if (!_loggedDisabled) {
         _loggedDisabled = true;
-        debugPrint('Manifest signature verification disabled: no CURBWATCH_MANIFEST_PUBKEY pinned.');
+        debugPrint('DEV ONLY: manifest signature verification skipped (CURBWATCH_ALLOW_UNSIGNED_DEV, no pinned key).');
       }
       return;
     }

@@ -37,8 +37,9 @@ class PrefsSerialStore implements SerialStore {
 
 /// Mirrors the backend's `verify_document` (backend/api/manifest_signing.py): signature, then `valid_until`, then `serial`.
 ///
-/// Active only when a public key is pinned at build time. With none pinned the documents are used as before, which means
-/// they are NOT protected against tampering or replay; this is stated on the Privacy screen and in the Masterfile.
+/// Fail closed: a document is accepted only if it is signed by a pinned key. With no key pinned every check throws
+/// [ManifestSignatureException] (see [ManifestVerifier]); the single exception is a non-release developer build started with
+/// CURBWATCH_ALLOW_UNSIGNED_DEV, where the checks are skipped. Release builds always verify.
 class FreshnessGuard {
   FreshnessGuard({required this.verifier, SerialStore? store, DateTime Function()? now, this.skew = const Duration(minutes: 10)})
       : store = store ?? MemorySerialStore(),
@@ -54,7 +55,8 @@ class FreshnessGuard {
   static const Duration maxFuture = Duration(days: 1);
   Future<void> _chain = Future<void>.value(); // checks run one at a time so overlapping fetches cannot lower the floor
 
-  bool get enabled => verifier.enabled;
+  /// False only for the developer opt-in described above (never in release): the checks are skipped entirely.
+  bool get enabled => verifier.enabled || !verifier.allowsUnsigned;
 
   /// Throws [ManifestSignatureException] or [FreshnessException]; returns normally when [doc] may be used.
   /// The serial is recorded only after every check passes, so a rejected document never moves the floor.

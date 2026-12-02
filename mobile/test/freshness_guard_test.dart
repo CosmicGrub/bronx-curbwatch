@@ -19,8 +19,8 @@ void main() {
   Map<String, Object?> signed(String name) => _clone(vectors.firstWhere((v) => v['name'] == name)['signed']);
   final inWindow = DateTime.utc(2026, 12, 1, 15, 5);
 
-  FreshnessGuard guard({DateTime? now, SerialStore? store, bool pinned = true}) =>
-      FreshnessGuard(verifier: ManifestVerifier(pinned ? [pub] : const []), store: store, now: () => now ?? inWindow);
+  FreshnessGuard guard({DateTime? now, SerialStore? store, bool pinned = true, bool devUnsigned = false}) =>
+      FreshnessGuard(verifier: ManifestVerifier(pinned ? [pub] : const [], allowUnsigned: devUnsigned), store: store, now: () => now ?? inWindow);
 
   group('FreshnessGuard.check', () {
     test('accepts a signed, fresh, newest document and records its serial', () async {
@@ -85,8 +85,17 @@ void main() {
       await expectLater(guard().check('overrides', doc), throwsA(isA<ManifestSignatureException>()));
     });
 
-    test('with no key pinned nothing is checked (documented: unsigned means unprotected)', () async {
-      final g = guard(pinned: false, now: DateTime.utc(2030));
+    test('FAIL CLOSED: with no key pinned every document is rejected, signed or not, and the serial floor does not move', () async {
+      final store = MemorySerialStore();
+      final g = guard(pinned: false, store: store);
+      expect(g.enabled, isTrue, reason: 'the guard is always active unless the dev define is on');
+      await expectLater(g.check('overrides', signed('overrides_with_freshness')), throwsA(isA<ManifestSignatureException>()));
+      await expectLater(g.check('overrides', signed('overrides_with_freshness')..remove('signature')), throwsA(isA<ManifestSignatureException>()));
+      expect(await store.highest('overrides'), isNull);
+    });
+
+    test('dev define (debug only): no key and the flag skips all checks', () async {
+      final g = guard(pinned: false, devUnsigned: true, now: DateTime.utc(2030));
       expect(g.enabled, isFalse);
       await g.check('overrides', signed('plain'));
     });
@@ -99,10 +108,10 @@ void main() {
   });
 
   group('CurbWatchApi.fetchOverridesJson with a pinned key', () {
-    CurbWatchApi api(Object body, {DateTime? now, SerialStore? store, bool pinned = true}) => CurbWatchApi(
+    CurbWatchApi api(Object body, {DateTime? now, SerialStore? store, bool pinned = true, bool devUnsigned = false}) => CurbWatchApi(
           baseUrl: 'https://api.example',
           client: MockClient((r) async => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'})),
-          verifier: ManifestVerifier(pinned ? [pub] : const []),
+          verifier: ManifestVerifier(pinned ? [pub] : const [], allowUnsigned: devUnsigned),
           serialStore: store,
           now: () => now ?? inWindow,
         );
@@ -121,8 +130,14 @@ void main() {
       await expectLater(api(doc).fetchOverridesJson(), throwsA(isA<ManifestSignatureException>()));
     });
 
-    test('unchanged behaviour with no key pinned', () async {
-      final j = await api(signed('plain')..remove('signature'), pinned: false).fetchOverridesJson();
+    test('no key pinned: a forged "no suspensions today" document is rejected, never returned', () async {
+      final forged = signed('overrides_with_freshness')..remove('signature');
+      await expectLater(api(forged, pinned: false).fetchOverridesJson(), throwsA(isA<ManifestSignatureException>()));
+      await expectLater(api(signed('overrides_with_freshness'), pinned: false).fetchOverridesJson(), throwsA(isA<ManifestSignatureException>()));
+    });
+
+    test('dev define (debug only) returns the unsigned document', () async {
+      final j = await api(signed('plain')..remove('signature'), pinned: false, devUnsigned: true).fetchOverridesJson();
       expect(j['packs'], isA<List>());
     });
   });

@@ -20,7 +20,7 @@ class Clock {
 http.Response _r(int s, {String body = '{}', Map<String, String> h = const {}}) => http.Response(body, s, headers: h);
 
 CurbWatchApi _api(Clock c, Future<http.Response> Function(http.Request) h, {Duration cap = const Duration(minutes: 10)}) =>
-    CurbWatchApi(baseUrl: 'https://api.example', client: MockClient(h), now: c.call, verifier: ManifestVerifier(const []), downloadCap: cap, retryJitter: 0);
+    CurbWatchApi(baseUrl: 'https://api.example', client: MockClient(h), now: c.call, verifier: ManifestVerifier(const [], allowUnsigned: true), downloadCap: cap, retryJitter: 0);
 
 void main() {
   group('Retry-After parsing', () {
@@ -197,7 +197,7 @@ void main() {
           baseUrl: 'https://api.example',
           client: MockClient((r) async => _r(429, h: {'retry-after': '100'})),
           now: c.call,
-          verifier: ManifestVerifier(const []),
+          verifier: ManifestVerifier(const [], allowUnsigned: true),
           random: _FixedRandom(0.5));
       await api.postDeparture('S1');
       expect(api.blockedFor('pulse').inSeconds, inInclusiveRange(109, 110)); // 100 s + 50% of 20%
@@ -205,7 +205,7 @@ void main() {
           baseUrl: 'https://api.example',
           client: MockClient((r) async => _r(429, h: {'retry-after': '100'})),
           now: c.call,
-          verifier: ManifestVerifier(const []),
+          verifier: ManifestVerifier(const [], allowUnsigned: true),
           random: _FixedRandom(0.999999));
       await max.postDeparture('S1');
       expect(max.blockedFor('pulse').inSeconds, lessThanOrEqualTo(120));
@@ -222,7 +222,7 @@ void main() {
             return _r(429, body: '{"detail":"daily report limit reached"}');
           }),
           now: c.call,
-          verifier: ManifestVerifier(const []),
+          verifier: ManifestVerifier(const [], allowUnsigned: true),
           capStore: store,
           retryJitter: 0);
       expect(await make().postReport('S1', 'rule_wrong', 'abcdefgh'), 'limited');
@@ -244,7 +244,7 @@ void main() {
           baseUrl: 'https://api.example',
           client: MockClient((r) async => _r(202)),
           now: c.call,
-          verifier: ManifestVerifier(const []),
+          verifier: ManifestVerifier(const [], allowUnsigned: true),
           capStore: _MemCapStore(fail: true));
       expect(await api.postReport('S1', 'rule_wrong', 'abcdefgh'), 'accepted');
     });
@@ -263,7 +263,7 @@ void main() {
         baseUrl: 'https://api.example',
         client: _Streaming(status, body, h),
         now: c.call,
-        verifier: ManifestVerifier(const []),
+        verifier: ManifestVerifier(const [], allowUnsigned: true),
         downloadCap: cap,
         retryJitter: 0,
       );
