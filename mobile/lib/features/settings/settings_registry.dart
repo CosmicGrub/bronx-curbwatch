@@ -208,7 +208,9 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         'The arrival chip the map starts on when you search for parking near a destination.',
         (_) => choice<int>('Default arrival time', 'The arrival chip the map starts on when you search for parking near a destination.', const [(0, 'Now'), (30, '+30 min'), (60, '+1 h')], env.v.defaultArrivalMin, d.defaultArrivalMin, (s, x) => s.copyWith(defaultArrivalMin: x)),
         ['destination', 'search', 'chip']),
-    e(
+    // The walking-speed setting is a walking reference: it is not offered while the app is in the on-wheels experience.
+    if (c.experience.walkingAllowed)
+      e(
         'walk.speed',
         SettingsSection.parking,
         'Walking speed',

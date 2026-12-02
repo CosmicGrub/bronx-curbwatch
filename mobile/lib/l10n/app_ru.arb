@@ -346,5 +346,10 @@
   "mapKeySelectBus": "Select Bus",
   "mapKeyLocalBus": "Местный автобус",
   "mapKeySemantics": "Условные обозначения карты: {items}",
-  "pinpointOpenSettings": "Открыть настройки"
+  "pinpointOpenSettings": "Открыть настройки",
+  "carCurbDistance": "Бордюр: {distance} {compass}",
+  "carRouteToCurb": "Маршрут до бордюра",
+  "discoverDriveSubtitle": "{verdict} · {distance}",
+  "discoverDriveNote": "Расстояния указаны по прямой, а не по дорогам.",
+  "promptNearestLegalDrive": "Ближайшее разрешённое место: {street}, {distance}, {likelihood} ({note})."
 }

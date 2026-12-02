@@ -1,13 +1,21 @@
 import '../location/geo_utils.dart';
+import '../session/experience_mode.dart';
 import 'transit_models.dart';
 
 enum TransitNoteKind { station, busStop, busLane, camera }
 
 /// One plain-language line about the transit around a spot. [caution] lines are things that can get a car ticketed.
 class TransitNote {
-  const TransitNote(this.kind, this.text, {this.caution = false});
+  const TransitNote(this.kind, this.text, {this.caution = false, this.wheelsText});
   final TransitNoteKind kind;
   final String text;
+
+  /// The same note without any walking reference, shown while the app is in the on-wheels experience (Android Auto / CarPlay
+  /// connected). Null when [text] has no walking reference.
+  final String? wheelsText;
+
+  /// The line to show: [wheelsText] when [walkingAllowed] is false and one exists, otherwise [text].
+  String textFor({required bool walkingAllowed}) => walkingAllowed ? text : (wheelsText ?? text);
   final bool caution;
 }
 
@@ -71,7 +79,9 @@ class TransitContext {
       final ada =
           bestStation.adaText.isEmpty ? '' : ' ${_cap(bestStation.adaText)}.';
       notes.add(TransitNote(TransitNoteKind.station,
-          'Nearest ${bestStation.kind == 'metro-north' ? 'Metro-North' : 'subway'}: ${bestStation.name}$routes, $where ${_dist(bestDist)} away, about $mins min walk in a straight line.$ada'));
+          'Nearest ${bestStation.kind == 'metro-north' ? 'Metro-North' : 'subway'}: ${bestStation.name}$routes, $where ${_dist(bestDist)} away, about $mins min walk in a straight line.$ada',
+          wheelsText:
+              'Nearest ${bestStation.kind == 'metro-north' ? 'Metro-North' : 'subway'}: ${bestStation.name}$routes, $where ${DriveText.distance(bestDist)} away.$ada'));
     }
 
     final nearStops = [

@@ -1671,5 +1671,47 @@
       }
     }
   },
-  "pinpointOpenSettings": "Open settings"
+  "pinpointOpenSettings": "Open settings",
+  "carCurbDistance": "Curb: {distance} {compass}",
+  "@carCurbDistance": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "compass": {
+        "type": "String"
+      }
+    }
+  },
+  "carRouteToCurb": "Route to curb",
+  "discoverDriveSubtitle": "{verdict} · {distance} away",
+  "@discoverDriveSubtitle": {
+    "placeholders": {
+      "verdict": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "discoverDriveNote": "Distances are straight-line, not driving routes.",
+  "promptNearestLegalDrive": "Nearest legal curb: {street}, {distance} away, {likelihood} ({note}).",
+  "@promptNearestLegalDrive": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      },
+      "likelihood": {
+        "type": "String"
+      },
+      "note": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  }
 }

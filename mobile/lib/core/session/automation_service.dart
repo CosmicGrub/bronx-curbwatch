@@ -16,6 +16,7 @@ import '../models/override_state.dart';
 import '../notifications/prompt_notifier.dart';
 import '../sync/plate_watch.dart';
 import 'discovery_controller.dart';
+import 'experience_mode.dart';
 import 'session_controller.dart';
 
 /// Routes notification taps that arrive before the [AutomationService] exists (cold start from a
@@ -445,6 +446,11 @@ class AutomationService extends ChangeNotifier {
       }
       if (cands.isEmpty) return null;
       final best = DestinationRanker.rank(cands).first;
+      // Ranking above still uses the walk estimate; only the wording follows the experience mode (no walking text on wheels).
+      if (!c.experience.walkingAllowed) {
+        return PromptText.nearestLegalLineDriving(
+            street: best.segment.displayName, distanceText: DriveText.distance(best.straightLineM), likelihoodLabel: best.likelihood.label.text);
+      }
       return PromptText.nearestLegalLine(street: best.segment.displayName, walkLabel: best.walk.label, likelihoodLabel: best.likelihood.label.text);
     } catch (e, st) {
       unawaited(CrashLog.record('park prompt', 'likelihood line failed: $e', st));

@@ -346,5 +346,10 @@
   "mapKeySelectBus": "셀렉트 버스",
   "mapKeyLocalBus": "일반 버스",
   "mapKeySemantics": "지도 범례: {items}",
-  "pinpointOpenSettings": "설정 열기"
+  "pinpointOpenSettings": "설정 열기",
+  "carCurbDistance": "연석: {distance} {compass}",
+  "carRouteToCurb": "연석으로 경로 안내",
+  "discoverDriveSubtitle": "{verdict} · {distance} 거리",
+  "discoverDriveNote": "거리는 직선 거리이며 운전 경로가 아닙니다.",
+  "promptNearestLegalDrive": "가장 가까운 합법 연석: {street}, {distance} 거리, {likelihood} ({note})."
 }

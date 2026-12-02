@@ -346,5 +346,10 @@
   "mapKeySelectBus": "Select Bus",
   "mapKeyLocalBus": "Bus local",
   "mapKeySemantics": "Légende de la carte : {items}",
-  "pinpointOpenSettings": "Ouvrir les réglages"
+  "pinpointOpenSettings": "Ouvrir les réglages",
+  "carCurbDistance": "Bordure : {distance} {compass}",
+  "carRouteToCurb": "Itinéraire vers la bordure",
+  "discoverDriveSubtitle": "{verdict} · à {distance}",
+  "discoverDriveNote": "Les distances sont à vol d’oiseau, pas des itinéraires routiers.",
+  "promptNearestLegalDrive": "Place légale la plus proche : {street}, à {distance}, {likelihood} ({note})."
 }

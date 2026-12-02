@@ -79,7 +79,11 @@ class CarMissingScreen extends StatelessWidget {
             const Text(
                 'Your parking record and spot photo are in the Vault under "My spots". They can help if you dispute a ticket or tow.'),
             TextButton.icon(
-                onPressed: () => WalkBack.openDirections(s.lat, s.lng),
+                // On wheels the maps hand-off asks for driving directions, never walking ones.
+                onPressed: () => WalkBack.openDirections(s.lat, s.lng,
+                    mode: controller.experience.walkingAllowed
+                        ? TravelMode.walk
+                        : TravelMode.drive),
                 icon: const Icon(Icons.map),
                 label: const Text('Open the spot in a maps app')),
           ],

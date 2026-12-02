@@ -46,6 +46,7 @@ import '../transit/transit_pack.dart';
 import 'arrival_plan.dart';
 import 'closures_service.dart';
 import 'community_reports_service.dart';
+import 'experience_mode.dart';
 import 'pack_sync_service.dart';
 import 'paper_sign_rules.dart';
 
@@ -79,7 +80,10 @@ class SessionController extends ChangeNotifier {
     required this.api,
     required this.bluetooth,
     required this.drift,
-  });
+    ExperienceModeController? experience,
+  }) : experience = experience ?? ExperienceModeController() {
+    this.experience.addListener(_notify);
+  }
 
   final LocalCurbDb db;
   final DeviceProfileRepository profileRepo;
@@ -89,6 +93,10 @@ class SessionController extends ChangeNotifier {
   final CurbWatchApi api;
   final BluetoothAutoPinService bluetooth;
   final GeoFencedMeterDriftGuard drift;
+
+  /// Foot or wheels: follows the Android Auto / CarPlay connection (10 s grace after a disconnect). Every walking reference in
+  /// the UI, prompts and transit notes is guarded by `experience.walkingAllowed`. Owned and disposed here.
+  final ExperienceModeController experience;
 
   /// Source of the last driving heading, used only to break a tie between the two curbs of a street (see [SideInference]).
   TravelHeadingSource travelHeading = const GeolocatorTravelHeading();
@@ -356,6 +364,7 @@ class SessionController extends ChangeNotifier {
       onDeparture: (_) => endSession(),
       onCarConnected: (c, s) {
         statusMessage = c ? 'Car connected ($s)' : 'Car disconnected';
+        experience.carConnected(c);
         unawaited(automation.onCarConnection(c));
         _notify();
       },
@@ -392,6 +401,8 @@ class SessionController extends ChangeNotifier {
     settings.dispose();
     _btSub?.cancel();
     automation.dispose();
+    experience.removeListener(_notify);
+    experience.dispose();
     super.dispose();
   }
 

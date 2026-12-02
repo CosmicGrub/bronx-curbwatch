@@ -5,7 +5,9 @@ import '../../core/engine/destination_ranker.dart';
 import '../../core/engine/spot_likelihood.dart';
 import '../../core/models/override_state.dart';
 import '../../core/session/arrival_plan.dart';
+import '../../core/l10n/curb_l10n.dart';
 import '../../core/session/discovery_controller.dart';
+import '../../core/session/experience_mode.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/theme/app_theme.dart';
 import 'garage_fallback_card.dart';
@@ -52,7 +54,7 @@ class _DiscoveryPanelState extends State<DiscoveryPanel> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: d,
+      listenable: Listenable.merge([d, widget.controller.experience]),
       builder: (context, _) {
         final theme = Theme.of(context);
         // Cap at 42% of the screen, and never more than the parent offers (the overlay layout gives only the
@@ -247,14 +249,19 @@ class _DiscoveryPanelState extends State<DiscoveryPanel> {
             leading: Icon(CurbColors.iconForVerdict(r.verdict.verdict),
                 color: CurbColors.forVerdict(r.verdict.verdict)),
             title: Text('${r.segment.displayName} · ${r.segment.sideName}'),
-            subtitle: Text(
-                '${CurbColors.labelForVerdict(r.verdict.verdict)} · ${r.walk.label}'),
+            // Ranking keeps using the walk estimate; only the words change on wheels (driving distance, no minutes of walking).
+            subtitle: Text(widget.controller.experience.walkingAllowed
+                ? '${CurbColors.labelForVerdict(r.verdict.verdict)} · ${r.walk.label}'
+                : CurbL10n.t.discoverDriveSubtitle(CurbColors.labelForVerdict(r.verdict.verdict), DriveText.distance(r.straightLineM))),
             trailing: LikelihoodPill(likelihood: r.likelihood),
             onTap: () => widget.onRecentre(r.segment.lat, r.segment.lng),
           ),
         ),
       if (usable.isNotEmpty)
-        Text(WalkEstimate.noteFor(widget.controller.settings.value.walkMetersPerMinute),
+        Text(
+            widget.controller.experience.walkingAllowed
+                ? WalkEstimate.noteFor(widget.controller.settings.value.walkMetersPerMinute)
+                : CurbL10n.t.discoverDriveNote,
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 11)),
       if (usable.isEmpty)

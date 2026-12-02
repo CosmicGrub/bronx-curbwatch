@@ -35,6 +35,14 @@ class _TransitNotesViewState extends State<TransitNotesView> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller.experience,
+      builder: (context, _) => _notes(context),
+    );
+  }
+
+  Widget _notes(BuildContext context) {
+    final walking = widget.controller.experience.walkingAllowed;
     return FutureBuilder<List<TransitNote>>(
       future: _f,
       builder: (context, snap) {
@@ -55,7 +63,9 @@ class _TransitNotesViewState extends State<TransitNotesView> {
                           size: 16,
                           semanticLabel: n.caution ? 'Caution' : 'Transit'),
                       const SizedBox(width: 6),
-                      Expanded(child: Text(n.text, style: t)),
+                      Expanded(
+                          child: Text(n.textFor(walkingAllowed: walking),
+                              style: t)),
                     ]),
               ),
           ]),

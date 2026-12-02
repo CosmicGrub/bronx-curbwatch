@@ -346,5 +346,10 @@
   "mapKeySelectBus": "Select Bus",
   "mapKeyLocalBus": "Autobús local",
   "mapKeySemantics": "Leyenda del mapa: {items}",
-  "pinpointOpenSettings": "Abrir ajustes"
+  "pinpointOpenSettings": "Abrir ajustes",
+  "carCurbDistance": "Bordillo: {distance} {compass}",
+  "carRouteToCurb": "Ruta al bordillo",
+  "discoverDriveSubtitle": "{verdict} · a {distance}",
+  "discoverDriveNote": "Las distancias son en línea recta, no rutas de conducción.",
+  "promptNearestLegalDrive": "Lugar legal más cercano: {street}, a {distance}, {likelihood} ({note})."
 }

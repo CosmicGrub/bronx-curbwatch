@@ -27,6 +27,8 @@ import '../../core/privacy/secure_image.dart';
 import '../../core/privacy/photo_vault.dart' show PhotoStoreException;
 import '../../core/vault/spot_photo.dart';
 import '../../core/location/walk_back.dart';
+import '../../core/session/experience_mode.dart';
+import '../../core/session/walking_only.dart';
 import '../../core/location/find_car.dart';
 import '../../core/ocr/receipt_ocr_service.dart';
 import 'find_car_screen.dart';
@@ -1350,7 +1352,7 @@ class _SessionCard extends StatelessWidget {
                   lng: controller.session!.lng,
                   maxNotes: 3),
             if (controller.session != null)
-              _CarDistance(
+              CarDistanceStrip(
                   controller: controller,
                   carLat: controller.session!.lat,
                   carLng: controller.session!.lng,
@@ -1415,28 +1417,34 @@ class _SessionCard extends StatelessWidget {
 
 /// "Your car is 320 m NE, about 4 min walk" with a button that opens walking directions. Reads a quiet position every 30 s
 /// while the parked card is on screen and the map is the visible page; hidden when you are at the car or no position is available.
-class _CarDistance extends StatefulWidget {
-  const _CarDistance(
-      {required this.controller,
+class CarDistanceStrip extends StatefulWidget {
+  const CarDistanceStrip(
+      {super.key,
+      required this.controller,
       required this.carLat,
       required this.carLng,
-      required this.metersPerMinute});
+      required this.metersPerMinute,
+      this.readPosition = WalkBack.quickPosition});
   final SessionController controller;
   final double carLat;
   final double carLng;
   final double metersPerMinute;
+
+  /// Where the phone is now (null when unknown). Injectable so tests need no GPS.
+  final Future<({double lat, double lng})?> Function() readPosition;
   @override
-  State<_CarDistance> createState() => _CarDistanceState();
+  State<CarDistanceStrip> createState() => _CarDistanceStripState();
 }
 
-class _CarDistanceState extends State<_CarDistance> {
+class _CarDistanceStripState extends State<CarDistanceStrip> {
   Timer? _t;
   WalkBack? _wb;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_tick());
+    // Deferred one microtask: _tick reads TickerMode.of(context), which must not be touched before initState completes.
+    scheduleMicrotask(() => unawaited(_tick()));
     _t = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_tick()));
   }
 
@@ -1446,7 +1454,7 @@ class _CarDistanceState extends State<_CarDistance> {
     // Never read GPS while the app is in the background (Dart timers keep firing there, and the app holds background location).
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
       return;
-    final p = await WalkBack.quickPosition();
+    final p = await widget.readPosition();
     if (!mounted) return;
     setState(() => _wb = p == null
         ? null
@@ -1458,7 +1466,7 @@ class _CarDistanceState extends State<_CarDistance> {
   }
 
   @override
-  void didUpdateWidget(covariant _CarDistance old) {
+  void didUpdateWidget(covariant CarDistanceStrip old) {
     super.didUpdateWidget(old);
     if (old.carLat != widget.carLat || old.carLng != widget.carLng)
       unawaited(_tick()); // re-parked or flipped
@@ -1471,7 +1479,36 @@ class _CarDistanceState extends State<_CarDistance> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: widget.controller.experience,
+      builder: (context, _) => widget.controller.experience.walkingAllowed
+          ? _onFoot(context)
+          : _onWheels(context));
+
+  /// On wheels (Android Auto / CarPlay connected): no walking time, no walking directions, no "Car not there?". Driving words
+  /// and a driving route to the saved curb instead.
+  Widget _onWheels(BuildContext context) {
+    final w = _wb;
+    if (w == null || w.atCar) return const SizedBox.shrink();
+    final l = CurbL10n.t;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        const Icon(Icons.directions_car, size: 18),
+        const SizedBox(width: 6),
+        Expanded(
+            child: Text(l.carCurbDistance(DriveText.distance(w.distanceM), w.compass),
+                style: Theme.of(context).textTheme.bodySmall)),
+        TextButton(
+            onPressed: () => WalkBack.openDirections(
+                widget.carLat, widget.carLng,
+                mode: TravelMode.drive),
+            child: Text(l.carRouteToCurb)),
+      ]),
+    );
+  }
+
+  Widget _onFoot(BuildContext context) {
     final w = _wb;
     if (w == null || w.atCar) {
       // Even with no distance to show, "Car not there?" must stay reachable: it is needed exactly when you are standing at the spot.
@@ -1506,8 +1543,9 @@ class _CarDistanceState extends State<_CarDistance> {
               WalkBack.openDirections(widget.carLat, widget.carLng, mode: v);
             } else if (v == 'guide') {
               Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) =>
-                      FindCarScreen(controller: widget.controller)));
+                  builder: (_) => WalkingOnly(
+                      experience: widget.controller.experience,
+                      child: FindCarScreen(controller: widget.controller))));
             } else {
               Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) =>

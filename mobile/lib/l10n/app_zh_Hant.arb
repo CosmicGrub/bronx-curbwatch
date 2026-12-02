@@ -346,5 +346,10 @@
   "mapKeySelectBus": "Select Bus 快線",
   "mapKeyLocalBus": "本地公車",
   "mapKeySemantics": "地圖圖例：{items}",
-  "pinpointOpenSettings": "打開設定"
+  "pinpointOpenSettings": "打開設定",
+  "carCurbDistance": "路邊：{distance} {compass}",
+  "carRouteToCurb": "導航到路邊",
+  "discoverDriveSubtitle": "{verdict} · 距離 {distance}",
+  "discoverDriveNote": "距離為直線距離，不是駕車路線。",
+  "promptNearestLegalDrive": "最近的合法路邊：{street}，距離 {distance}，{likelihood}（{note}）。"
 }

@@ -92,6 +92,10 @@ class PromptText {
   static String nearestLegalLine({required String street, required String walkLabel, required String likelihoodLabel}) =>
       CurbL10n.t.promptNearestLegal(CurbL10n.isolate(street), walkLabel, likelihoodLabel, estimateNote);
 
+  /// Same line for the on-wheels experience: straight-line driving distance (feet / miles) instead of minutes of walking.
+  static String nearestLegalLineDriving({required String street, required String distanceText, required String likelihoodLabel}) =>
+      CurbL10n.t.promptNearestLegalDrive(CurbL10n.isolate(street), distanceText, likelihoodLabel, estimateNote);
+
   static ({String title, String body}) parkHereNoVerdict() => (title: CurbL10n.t.promptNoVerdictTitle, body: CurbL10n.t.promptNoVerdictBody);
 
   static ({String title, String body}) endSession({required String street, required bool carReconnected}) => (
