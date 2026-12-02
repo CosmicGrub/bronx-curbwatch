@@ -10,6 +10,7 @@ Implements Masterfile 27.3 items A-C in their foreground, offline form. Transit 
 - [PRIVACY] Policy now states the navigation foreground service (screen off while guiding), the NWS weather request and the closures request. "Delete all my data" also clears navigation settings and any unfinished trip. The shipped seed pack was repaired to k>=5 and guarded by tests.
 - [DATA] Installing the Bronx download can no longer overwrite another borough's pack. Verrazzano is tolled in both directions. Walking graph, per-borough packs (built, not yet hosted), truck clearances and fixed-rate guidance modules are in the tree.
 - [BUILD] Proguard keeps flutter_local_notifications' Gson models. Policy: no money is spent on any service (donations welcome); packs would be hosted only on free GitHub Releases, pending owner approval.
+- [DOCS] New Yorker expert audit merged into `research/NYC_EXPERT_IDEAS.md` (+PDF) and Masterfile 36; Masterfile 27.2/27.6 corrected (MTA elevator and alert feeds are keyless today). Research only.
 - Known open (from audits, see research notes): iOS project file lacks the CarPlay files; car pane says "Armed" when the action is only queued; a permit-active segment shows a hard no-stopping finding; parked session stores only a segment id; other-borough packs cannot reach a phone yet.
 
 ### Added
