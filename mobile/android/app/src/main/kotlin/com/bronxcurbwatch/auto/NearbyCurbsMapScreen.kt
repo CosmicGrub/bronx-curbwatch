@@ -2,10 +2,17 @@ package com.bronxcurbwatch.auto
 
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
+import android.Manifest
+import android.content.pm.PackageManager
+import android.text.SpannableString
+import android.text.Spanned
+import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarLocation
+import androidx.car.app.model.Distance
+import androidx.car.app.model.DistanceSpan
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.Metadata
 import androidx.car.app.model.Place
@@ -15,7 +22,6 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import kotlin.math.roundToInt
 
 /** Map + list of the closest curbs, colour-coded by the Dart rule engine's verdict. */
 class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
@@ -31,7 +37,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     override fun onGetTemplate(): Template {
-        val curbs = AutomotiveState.curbs.take(MAX_ITEMS)
+        val curbs = AutomotiveState.curbs.take(placeListLimit())
         val list = ItemList.Builder()
         if (curbs.isEmpty()) {
             list.setNoItemsMessage("Open Bronx CurbWatch on your phone to load nearby curbs.")
@@ -43,7 +49,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
             list.addItem(
                 Row.Builder()
                     .setTitle(c.title)
-                    .addText("${c.sideName} curb · ${c.distanceM.roundToInt()} m · ${labelFor(c.verdict)}")
+                    .addText(distanceLine(c))
                     .addText(c.detail.ifBlank { c.subtitle })
                     .setMetadata(Metadata.Builder().setPlace(place).build())
                     .setOnClickListener { screenManager.push(CurbActionPaneScreen(carContext, c.segmentId, false)) }
@@ -55,7 +61,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
             .setTitle("Bronx CurbWatch")
             .setHeaderAction(Action.APP_ICON)
             .setItemList(list.build())
-            .setCurrentLocationEnabled(true)
+        if (hasLocationPermission()) builder.setCurrentLocationEnabled(true)
 
         val lat = AutomotiveState.userLat
         val lng = AutomotiveState.userLng
@@ -89,7 +95,31 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
         else -> "Restricted"
     }
 
+    /**
+     * PlaceListMapTemplate rows must be browsable or carry a [DistanceSpan] (the library throws
+     * IllegalArgumentException from setItemList otherwise). The span is rendered by the host in the
+     * car's own units, so the leading character is a placeholder.
+     */
+    private fun distanceLine(c: CurbItem): CharSequence {
+        val text = SpannableString(" · ${c.sideName} curb · ${labelFor(c.verdict)}")
+        text.setSpan(
+            DistanceSpan.create(Distance.create(c.distanceM.coerceAtLeast(0.0), Distance.UNIT_METERS)),
+            0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE,
+        )
+        return text
+    }
+
+    /** Item cap comes from the host (varies by car); fall back to the documented default of 6. */
+    private fun placeListLimit(): Int = runCatching {
+        carContext.getCarService(ConstraintManager::class.java)
+            .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST)
+    }.getOrDefault(DEFAULT_MAX_ITEMS).coerceIn(1, 20)
+
+    private fun hasLocationPermission(): Boolean =
+        carContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            carContext.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     private companion object {
-        const val MAX_ITEMS = 6   // PlaceListMapTemplate item cap
+        const val DEFAULT_MAX_ITEMS = 6
     }
 }
