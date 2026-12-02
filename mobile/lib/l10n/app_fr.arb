@@ -318,5 +318,18 @@
   "pinpointFailDeniedForever": "L'autorisation de localisation est bloquée. Autorisez-la dans les Réglages du téléphone pour cette appli, puis touchez de nouveau.",
   "pinpointFailNoFix": "Pas encore de position. Allez à découvert et touchez de nouveau le bouton de localisation.",
   "pinpointFollowOn": "Suivi de votre position activé. Faites glisser la carte pour l'arrêter.",
-  "pinpointFollowOff": "Suivi de votre position arrêté."
+  "pinpointFollowOff": "Suivi de votre position arrêté.",
+  "hudTooltipTheme": "Thème : {mode}. Touchez pour changer.",
+  "hudThemeAuto": "Jour et nuit (du coucher au lever du soleil)",
+  "hudThemeSystem": "Comme le téléphone",
+  "hudThemeLight": "Clair",
+  "hudThemeDark": "Sombre",
+  "hudTooltipMapView": "Vue de la carte : {view}. Touchez pour changer.",
+  "hudMapViewFlat": "à plat",
+  "hudMapViewTilt": "inclinée",
+  "hudMapViewDrive": "conduite",
+  "hudTooltipCarMore": "Autres façons de rejoindre la voiture",
+  "hudActionFollow": "Garder la carte sur ma position",
+  "inspectorSignsRule": "Le panneau de la rue a toujours raison. Si un panneau et cette appli ne concordent pas, suivez le panneau.",
+  "welcomeLocationWhy": "Pourquoi la localisation ? Bronx CurbWatch demande votre position uniquement quand vous touchez le bouton de localisation ou de stationnement, pour trouver le trottoir où vous êtes. L'appli ne vous suit jamais en arrière-plan. Si vous refusez, la carte fonctionne quand même : vous pouvez chercher ou toucher n'importe quel trottoir pour lire ses règles, et l'appli vous explique comment activer la localisation plus tard."
 }

@@ -318,5 +318,18 @@
   "pinpointFailDeniedForever": "El permiso de ubicación está bloqueado. Permítalo en los Ajustes del teléfono para esta app y luego toque de nuevo.",
   "pinpointFailNoFix": "Todavía no hay posición. Salga a un lugar abierto y toque de nuevo el botón de ubicación.",
   "pinpointFollowOn": "Siguiendo su posición. Arrastre el mapa para detenerlo.",
-  "pinpointFollowOff": "Se dejó de seguir su posición."
+  "pinpointFollowOff": "Se dejó de seguir su posición.",
+  "hudTooltipTheme": "Tema: {mode}. Toque para cambiar.",
+  "hudThemeAuto": "Día y noche (del atardecer al amanecer)",
+  "hudThemeSystem": "Igual que el teléfono",
+  "hudThemeLight": "Claro",
+  "hudThemeDark": "Oscuro",
+  "hudTooltipMapView": "Vista del mapa: {view}. Toque para cambiar.",
+  "hudMapViewFlat": "plana",
+  "hudMapViewTilt": "inclinada",
+  "hudMapViewDrive": "de conducción",
+  "hudTooltipCarMore": "Otras formas de llegar al auto",
+  "hudActionFollow": "Mantener el mapa en mi posición",
+  "inspectorSignsRule": "El letrero de la calle siempre manda. Si un letrero y esta app no coinciden, siga el letrero.",
+  "welcomeLocationWhy": "¿Por qué la ubicación? Bronx CurbWatch pide su ubicación solo cuando toca el botón de ubicar o estacionar, para encontrar el borde de la acera donde está. Nunca lo rastrea en segundo plano. Si dice que no, el mapa sigue funcionando: puede buscar o tocar cualquier acera para leer sus reglas, y la app le explica cómo activar la ubicación más tarde."
 }

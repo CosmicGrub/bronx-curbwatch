@@ -1587,5 +1587,38 @@
   "pinpointFollowOff": "Stopped following your position.",
   "@pinpointFollowOff": {
     "description": "Map strip when follow mode is turned off."
+  },
+  "hudTooltipTheme": "Theme: {mode}. Tap to change.",
+  "@hudTooltipTheme": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "hudThemeAuto": "Day and night (sunset to sunrise)",
+  "hudThemeSystem": "Match phone",
+  "hudThemeLight": "Light",
+  "hudThemeDark": "Dark",
+  "hudTooltipMapView": "Map view: {view}. Tap to change.",
+  "@hudTooltipMapView": {
+    "placeholders": {
+      "view": {
+        "type": "String"
+      }
+    }
+  },
+  "hudMapViewFlat": "flat",
+  "hudMapViewTilt": "tilted",
+  "hudMapViewDrive": "driving",
+  "hudTooltipCarMore": "Other ways to get to the car",
+  "hudActionFollow": "Keep the map on my position",
+  "inspectorSignsRule": "The street sign always rules. If a sign and this app disagree, follow the sign.",
+  "@inspectorSignsRule": {
+    "x-safety": true
+  },
+  "welcomeLocationWhy": "Why location? Bronx CurbWatch asks for your location only when you tap the locate or park button, to find the curb you are on. It never tracks you in the background. If you say no, the map still works: you can search or tap any curb to read its rules, and the app tells you how to turn location on later.",
+  "@welcomeLocationWhy": {
+    "x-safety": true
   }
 }

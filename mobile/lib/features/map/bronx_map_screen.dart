@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/appearance.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -514,6 +515,19 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   }
 
   /// Day and night button: Day and night (auto) -> Light -> Dark -> Day and night. "Match phone" stays reachable in Settings.
+  String _themeName(AppThemeMode m) => switch (m) {
+        AppThemeMode.auto => CurbL10n.t.hudThemeAuto,
+        AppThemeMode.light => CurbL10n.t.hudThemeLight,
+        AppThemeMode.dark => CurbL10n.t.hudThemeDark,
+        AppThemeMode.system => CurbL10n.t.hudThemeSystem,
+      };
+
+  String _viewName(MapViewMode m) => switch (m) {
+        MapViewMode.flat => CurbL10n.t.hudMapViewFlat,
+        MapViewMode.tilt => CurbL10n.t.hudMapViewTilt,
+        MapViewMode.drive => CurbL10n.t.hudMapViewDrive,
+      };
+
   void _cycleTheme() {
     final next = switch (c.settings.value.themeMode) {
       AppThemeMode.auto => AppThemeMode.light,
@@ -521,12 +535,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
       AppThemeMode.dark || AppThemeMode.system => AppThemeMode.auto,
     };
     unawaited(c.settings.update((v) => v.copyWith(themeMode: next)));
-    _snack(switch (next) {
-      AppThemeMode.auto => 'Day and night: follows sunrise and sunset',
-      AppThemeMode.light => 'Light mode',
-      AppThemeMode.dark => 'Dark mode',
-      AppThemeMode.system => 'Matches your phone',
-    });
+    _snack(_themeName(next));
   }
 
   void _toggleZones() {
@@ -730,6 +739,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
   Future<void> _locate() async {
     final o = await c.pinpoint();
     final r = o.result;
+    // While a parked card is showing there is no status strip, so say the result (or why it failed) as a snack bar,
+    // which TalkBack also reads out. Without this a failed or weak Pinpoint was silent.
+    if (mounted && c.session != null) _snack(c.statusMessage);
     if (r == null || !mounted) return;
     AppHaptics.confirm();
     // The accuracy ring marks this one fix. A stale cached position gets no ring (it is not where the user is now), and
@@ -749,7 +761,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
       unawaited(_ring.clear()); // following replaces the ring
       unawaited(_locate());
     }
-    c.announce(PinpointMessage(_follow ? PinpointMessageKind.followOn : PinpointMessageKind.followOff).text(CurbL10n.t));
+    final said = PinpointMessage(_follow ? PinpointMessageKind.followOn : PinpointMessageKind.followOff).text(CurbL10n.t);
+    c.announce(said);
+    if (c.session != null) _snack(said);
   }
 
   Future<void> _recentre(double lat, double lng) async {
@@ -896,6 +910,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                     tooltip: CurbL10n.t.hudTooltipLocate,
                     active: _follow,
                     onLongPress: _toggleFollow,
+                    longPressLabel: CurbL10n.t.hudActionFollow,
                     onTap: _locate),
                 const SizedBox(height: 8),
                 _MiniFab(
@@ -905,15 +920,15 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                       AppThemeMode.dark => Icons.dark_mode,
                       AppThemeMode.system => Icons.brightness_medium
                     },
-                    tooltip:
-                        'Theme: ${c.settings.value.themeMode.label}. Tap to change.',
+                    tooltip: CurbL10n.t
+                        .hudTooltipTheme(_themeName(c.settings.value.themeMode)),
                     onTap: _cycleTheme),
                 const SizedBox(height: 8),
                 _MiniFab(
                     icon: _view == MapViewMode.flat
                         ? Icons.map_outlined
                         : Icons.threed_rotation,
-                    tooltip: 'Map view: ${_view.name}. Tap to change.',
+                    tooltip: CurbL10n.t.hudTooltipMapView(_viewName(_view)),
                     active: _view != MapViewMode.flat,
                     onTap: _cycleView),
                 const SizedBox(height: 8),
@@ -1411,7 +1426,7 @@ class _CarDistanceState extends State<_CarDistance> {
                 WalkBack.openDirections(widget.carLat, widget.carLng),
             child: const Text('Walk there')),
         PopupMenuButton<Object>(
-          tooltip: 'Other ways to get to the car',
+          tooltip: CurbL10n.t.hudTooltipCarMore,
           icon: const Icon(Icons.more_horiz),
           onSelected: (v) {
             if (v is TravelMode) {
@@ -1512,12 +1527,17 @@ class _StatusStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(
         alignment: Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-              color: CurbColors.surface.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(14)),
-          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+        // liveRegion: TalkBack reads a changed Pinpoint / status line without the person having to find it on screen.
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+                color: CurbColors.surface.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(14)),
+            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+          ),
         ),
       );
 }
@@ -1528,24 +1548,50 @@ class _MiniFab extends StatelessWidget {
       required this.tooltip,
       required this.onTap,
       this.onLongPress,
+      this.longPressLabel,
       this.active = false});
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+
+  /// Spoken name of the long-press action (TalkBack lists it in the actions menu).
+  final String? longPressLabel;
   final bool active;
+
+  /// Icon colour with at least 4.5:1 on the button face in every palette (was fixed white / black, which vanished on the
+  /// light theme's white button).
+  static Color iconColor(bool active) =>
+      readableOn(active ? CurbColors.accent : CurbColors.surface);
+
+  /// Whichever of white or the dark ink has the higher WCAG contrast on [bg].
+  static Color readableOn(Color bg) {
+    const dark = Color(0xFF10151C);
+    final l = bg.computeLuminance();
+    final onDark = (l + 0.05) / (dark.computeLuminance() + 0.05);
+    final onWhite = 1.05 / (l + 0.05);
+    return onDark >= onWhite ? dark : Colors.white;
+  }
+
   @override
-  Widget build(BuildContext context) => Semantics(
-        selected: active,
-        child: GestureDetector(
+  Widget build(BuildContext context) => MergeSemantics(
+        child: Semantics(
+          selected: active,
+          // One node for TalkBack: button + tap + (when present) a named long-press action.
           onLongPress: onLongPress,
-          child: FloatingActionButton.small(
-            heroTag: tooltip,
-            tooltip: tooltip,
-            backgroundColor: active ? CurbColors.accent : CurbColors.surface,
-            foregroundColor: active ? Colors.black : Colors.white,
-            onPressed: onTap,
-            child: Icon(icon),
+          customSemanticsActions: onLongPress == null || longPressLabel == null
+              ? null
+              : {CustomSemanticsAction(label: longPressLabel!): onLongPress!},
+          child: GestureDetector(
+            onLongPress: onLongPress,
+            child: FloatingActionButton.small(
+              heroTag: tooltip,
+              tooltip: tooltip,
+              backgroundColor: active ? CurbColors.accent : CurbColors.surface,
+              foregroundColor: iconColor(active),
+              onPressed: onTap,
+              child: Icon(icon),
+            ),
           ),
         ),
       );
@@ -1561,6 +1607,8 @@ typedef SessionCardForTest = _SessionCard;
 typedef MissionChipsForTest = _MissionChips;
 @visibleForTesting
 typedef MiniFabForTest = _MiniFab;
+@visibleForTesting
+typedef StatusStripForTest = _StatusStrip;
 @visibleForTesting
 typedef ShuffleAssistantForTest = _ShuffleAssistant;
 
@@ -1604,7 +1652,7 @@ class _MapKey extends StatelessWidget {
                         border: Border.all(color: Colors.black54, width: 1))),
                 const SizedBox(width: 4),
                 Text(i.$2,
-                    style: const TextStyle(fontSize: 10, color: Colors.white)),
+                    style: TextStyle(fontSize: 12, color: CurbColors.palette.onSurface)),
               ]),
           ]),
         ),

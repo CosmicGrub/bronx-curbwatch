@@ -318,5 +318,18 @@
   "pinpointFailDeniedForever": "定位权限已被禁止。请在手机设置中为此应用允许，然后再点一次。",
   "pinpointFailNoFix": "尚未获得位置。请移到空旷处，再点一次定位按钮。",
   "pinpointFollowOn": "正在跟随您的位置。拖动地图即可停止。",
-  "pinpointFollowOff": "已停止跟随您的位置。"
+  "pinpointFollowOff": "已停止跟随您的位置。",
+  "hudTooltipTheme": "主题：{mode}。点按可更改。",
+  "hudThemeAuto": "昼夜（日落到日出）",
+  "hudThemeSystem": "跟随手机",
+  "hudThemeLight": "浅色",
+  "hudThemeDark": "深色",
+  "hudTooltipMapView": "地图视图：{view}。点按可更改。",
+  "hudMapViewFlat": "平面",
+  "hudMapViewTilt": "倾斜",
+  "hudMapViewDrive": "驾驶",
+  "hudTooltipCarMore": "前往车辆的其他方式",
+  "hudActionFollow": "让地图跟随我的位置",
+  "inspectorSignsRule": "街道标志始终优先。如果标志与本应用不一致，请以标志为准。",
+  "welcomeLocationWhy": "为什么需要位置？Bronx CurbWatch 仅在您点按定位或停车按钮时才请求位置，用来找到您所在的路缘。应用绝不会在后台追踪您。如果您选择拒绝，地图仍可使用：您可以搜索或点按任意路缘查看规则，应用也会告诉您以后如何开启位置。"
 }
