@@ -219,6 +219,8 @@ CREATE TABLE transit_stops(
 );
 
 CREATE TABLE tombstones(table_name TEXT NOT NULL, row_id TEXT NOT NULL, deleted_at TEXT NOT NULL);
+-- signs the parser could not turn into a rule (sign_classes.py): the app says "Not sure: read the sign" instead of "no restriction"
+CREATE TABLE sign_notices(segment_id TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(segment_id, kind));
 """
 
 # --------------------------------------------------------------------------------------
@@ -793,6 +795,18 @@ class PackBuilder:
                  s["opposite"], s["lat"], s["lng"], s["bearing"], round(s["length"], 1), round(usable, 1),
                  zone, is_pkwy, ",".join(ace) or None, 0, feeder_m(s["lat"], s["lng"]), ts, s["axis"]),
             )
+            try:  # late import: sign_classes imports this module
+                from . import sign_classes as _SC
+            except ImportError:
+                import sign_classes as _SC  # type: ignore[no-redef]
+
+            notice_counts: dict[str, int] = {}
+            for r, _ps in per_sign:
+                c = _SC.classify_sign(r.text)
+                if c.kind in (_SC.VERIFY, _SC.ORIENTATION):
+                    notice_counts[c.kind] = notice_counts.get(c.kind, 0) + 1
+            for kind, n in notice_counts.items():
+                con.execute("INSERT INTO sign_notices VALUES(?,?,?)", (sid, kind, n))
             seen: set[str] = set()
             for r, p in rules:
                 rid = _sid(sid, r.sign_id, p.category, str(p.days_mask), str(p.start_min), str(p.end_min))
@@ -900,6 +914,39 @@ def load_garages_from_pack(path: Path) -> list[dict[str, Any]]:
         con.close()
 
 
+def fetch_signs(boro: str, fetcher: "Fetcher", limit: Optional[int] = None, tf: Any = None) -> tuple[list["SignRow"], int, int]:
+    """Download and clean the borough's sign rows. Returns (usable signs, rows fetched, rows skipped)."""
+    if tf is None:
+        from pyproj import Transformer
+
+        tf = Transformer.from_crs(2263, 4326, always_xy=True)
+    bbox = BORO_BBOX[boro]
+    cap = (lambda rows: rows[:limit]) if limit else (lambda rows: rows)
+    skipped_signs = 0
+    sign_rows = cap(fetcher.fetch_borough(
+        DATASETS["signs"], boro,
+        ["borough in({aliases})", "boro in({aliases})", "borough_code in({aliases})"]))
+    signs: list[SignRow] = []
+    for i, r in enumerate(sign_rows):
+        ll = row_latlng(r, tf)
+        text = pick(r, "sign_description", "signdescription", "description", "sign_text", "regulation")
+        street = pick(r, "on_street", "main_street", "street", "on_street_name")
+        if not ll or not text or not street or not in_bbox(ll[0], ll[1], bbox):
+            skipped_signs += 1
+            continue
+        side = str(pick(r, "side_of_street", "side", "sos") or "?").strip().upper()[:1]
+        if side not in _SIDE_NAMES:
+            skipped_signs += 1
+            continue
+        signs.append(SignRow(
+            sign_id=str(pick(r, "order_number", "sign_id", "record_id", "objectid") or f"row{i}") + f"#{i}",
+            street=str(street), from_street=str(pick(r, "from_street", "from_street_name", "from") or ""),
+            to_street=str(pick(r, "to_street", "to_street_name", "to") or ""), side=side,
+            lat=ll[0], lng=ll[1], text=str(text), distance_ft=_num(pick(r, "distance_from_intersection", "distance")),
+        ))
+    return signs, len(sign_rows), skipped_signs
+
+
 def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int], reuse_garages_from: Optional[Path] = None) -> dict[str, Any]:
     from pyproj import Transformer
 
@@ -913,27 +960,9 @@ def ingest_live(boro: str, fetcher: Fetcher, limit: Optional[int], reuse_garages
     skipped = {"signs": 0, "hydrants": 0, "meters": 0, "links": 0, "garages": 0, "permits": 0}
 
     # Signs
-    sign_rows = cap(fetcher.fetch_borough(
-        DATASETS["signs"], boro,
-        ["borough in({aliases})", "boro in({aliases})", "borough_code in({aliases})"]))
-    signs: list[SignRow] = []
-    for i, r in enumerate(sign_rows):
-        ll = row_latlng(r, tf)
-        text = pick(r, "sign_description", "signdescription", "description", "sign_text", "regulation")
-        street = pick(r, "on_street", "main_street", "street", "on_street_name")
-        if not ll or not text or not street or not in_bbox(ll[0], ll[1], bbox):
-            skipped["signs"] += 1
-            continue
-        side = str(pick(r, "side_of_street", "side", "sos") or "?").strip().upper()[:1]
-        if side not in _SIDE_NAMES:
-            skipped["signs"] += 1
-            continue
-        signs.append(SignRow(
-            sign_id=str(pick(r, "order_number", "sign_id", "record_id", "objectid") or f"row{i}") + f"#{i}",
-            street=str(street), from_street=str(pick(r, "from_street", "from_street_name", "from") or ""),
-            to_street=str(pick(r, "to_street", "to_street_name", "to") or ""), side=side,
-            lat=ll[0], lng=ll[1], text=str(text), distance_ft=_num(pick(r, "distance_from_intersection", "distance")),
-        ))
+    signs, n_fetched, n_skipped_signs = fetch_signs(boro, fetcher, limit, tf)
+    skipped["signs"] += n_skipped_signs
+    sign_rows = range(n_fetched)  # only its length is used below
     log(f"signs: {len(signs)} usable / {len(sign_rows)} fetched")
 
     # Hydrants

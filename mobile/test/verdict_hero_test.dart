@@ -57,6 +57,30 @@ void main() {
       expect(VerdictSummary.from(v, nowWall: n).reason, contains('60 days old'));
     });
 
+    test('signs the data could not read: "Not sure", and it outranks the other reasons', () {
+      final n = wed(12);
+      final v = RuleEvaluator.evaluate(EvalInput(
+        segment: seg(), rules: _neverActive, profile: VehicleProfile.civilianDefault, mission: Mission.parkUnattended,
+        now: n, overrides: quiet(n), overlays: const [], permits: const [], unreadableSigns: 2,
+        packBuiltAt: n.subtract(const Duration(days: 60)),
+      ));
+      expect(v.verdict, Verdict.allowed);
+      expect(v.uncertainty, Uncertainty.unreadableSigns);
+      final s = VerdictSummary.from(v, nowWall: n);
+      expect(s.answer, 'Not sure');
+      expect(s.reason, contains('could not be read'));
+    });
+
+    test('unreadable signs never soften a real restriction', () {
+      final n = wed(12);
+      final v = RuleEvaluator.evaluate(EvalInput(
+        segment: seg(), rules: [rule(RuleCategory.noStanding)], profile: VehicleProfile.civilianDefault, mission: Mission.parkUnattended,
+        now: n, overrides: quiet(n), overlays: const [], permits: const [], unreadableSigns: 3,
+      ));
+      expect(v.uncertainty, isNull);
+      expect(v.verdict, isNot(Verdict.allowed));
+    });
+
     test('a restriction is never softened to "Not sure"', () {
       final v = eval([rule(RuleCategory.noStanding)]);
       expect(v.verdict, Verdict.forbidden);

@@ -21,7 +21,10 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from . import ingest_and_parse as E
+try:  # run as a package (etl.sign_classes) or from the etl folder on sys.path (the ETL tests do this)
+    from . import ingest_and_parse as E
+except ImportError:  # pragma: no cover
+    import ingest_and_parse as E  # type: ignore[no-redef]
 
 RULE = "rule"
 INFORMATIONAL = "informational"

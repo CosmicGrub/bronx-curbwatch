@@ -28,7 +28,7 @@ class LocalCurbDb {
   static const expectedSchemaVersion = 3;
 
   /// Bump when the bundled seed asset is replaced so existing installs pick up the new data.
-  static const bundledSeedRevision = '6-ticket-risk-k5-2026-12-02';
+  static const bundledSeedRevision = '7-sign-notices-2026-12-02';
 
   Database _seed;
   Database get seed => _seed;
@@ -333,6 +333,26 @@ class LocalCurbDb {
         final rule = SignRule.fromRow(r);
         out[rule.segmentId]!.add(rule);
       }
+    }
+    return out;
+  }
+
+  /// Count of posted signs per segment that the data pipeline could not turn into a rule (table absent in older packs: none).
+  Future<Map<String, int>> unreadableSignsForSegments(Iterable<String> ids) async {
+    final list = ids.toSet().toList();
+    final out = <String, int>{};
+    try {
+      for (var i = 0; i < list.length; i += 400) {
+        final chunk = list.sublist(i, i + 400 > list.length ? list.length : i + 400);
+        final rows = await _seed.query('sign_notices',
+            where: "kind = 'verify_on_sign' AND segment_id IN (${List.filled(chunk.length, '?').join(',')})", whereArgs: chunk);
+        for (final r in rows) {
+          out[r['segment_id'] as String] = (r['n'] as num).toInt();
+        }
+      }
+    } catch (e, st) {
+      // An older pack has no sign_notices table: that means "no extra information", not an error.
+      CrashLog.recordError('sign_notices read', e, st);
     }
     return out;
   }

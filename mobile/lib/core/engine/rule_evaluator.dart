@@ -16,7 +16,7 @@ import '../l10n/curb_l10n.dart';
 enum Verdict { allowed, restricted, forbidden }
 
 /// Why an "allowed" answer should not be trusted blindly. Never changes [Verdict] itself, only how the answer is worded.
-enum Uncertainty { noSignData, oldPack }
+enum Uncertainty { unreadableSigns, noSignData, oldPack }
 
 /// A pack older than this is called out under an "allowed" answer.
 const packStaleAfter = Duration(days: 45);
@@ -109,6 +109,7 @@ class EvalInput {
     this.permits = const [],
     this.parkedSince,
     this.packBuiltAt,
+    this.unreadableSigns = 0,
   });
 
   final CurbSegment segment;
@@ -131,6 +132,9 @@ class EvalInput {
 
   /// When the street pack in use was built (NYC wall clock); null when unknown.
   final DateTime? packBuiltAt;
+
+  /// Posted signs on this block that the pipeline could not read into a rule.
+  final int unreadableSigns;
 }
 
 class CurbVerdict {
@@ -630,7 +634,9 @@ class RuleEvaluator {
     int? packAgeDays;
     if (verdict == Verdict.allowed) {
       final built = i.packBuiltAt;
-      if (i.rules.isEmpty && i.meter == null) {
+      if (i.unreadableSigns > 0) {
+        uncertainty = Uncertainty.unreadableSigns;
+      } else if (i.rules.isEmpty && i.meter == null) {
         uncertainty = Uncertainty.noSignData;
       } else if (built != null && now.difference(built) > packStaleAfter) {
         uncertainty = Uncertainty.oldPack;

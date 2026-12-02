@@ -443,6 +443,7 @@
   "navBatteryTip": "要在螢幕關閉時繼續導航，請在電池設定中允許 CurbWatch。",
   "navBatteryOpen": "開啟電池設定",
   "verdictAnswerUnsure": "不確定",
+  "verdictUnsureUnreadable": "此處部分標誌無法被我們的資料讀取。停車前請查看現場標誌。",
   "verdictUnsureNoSigns": "此路段沒有標誌資料。停車前請查看現場標誌。",
   "verdictUnsureOldPack": "此街道資料已有 {days} 天。停車前請查看現場標誌。"
 }

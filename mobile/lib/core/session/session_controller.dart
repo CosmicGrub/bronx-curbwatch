@@ -550,6 +550,7 @@ class SessionController extends ChangeNotifier {
       ...?temp[seg.segmentId]
     ];
     final meter = await db.meterForSegment(seg.segmentId);
+    final unreadable = (await db.unreadableSignsForSegments([seg.segmentId]))[seg.segmentId] ?? 0;
     final permits = await db.permitsFor(seg.segmentId, endingAfter: now);
     double? hydrant;
     if (pinLat != null && pinLng != null)
@@ -567,6 +568,7 @@ class SessionController extends ChangeNotifier {
       permits: permits,
       parkedSince: parkedSinceWall,
       packBuiltAt: _packBuiltAt(),
+      unreadableSigns: unreadable,
     ));
   }
 
@@ -583,6 +585,7 @@ class SessionController extends ChangeNotifier {
         radiusM: 300, limit: 40);
     final ids = near.map((n) => n.segment.segmentId).toList();
     final rules = await db.rulesForSegments(ids);
+    final unreadable = await db.unreadableSignsForSegments(ids);
     final permits = await db.permitsForSegments(ids, now);
     final out = <CurbEval>[];
     for (final n in near) {
@@ -597,6 +600,7 @@ class SessionController extends ChangeNotifier {
         overlays: _overlaysAt(s.lat, s.lng),
         permits: permits[s.segmentId] ?? const [],
         packBuiltAt: _packBuiltAt(),
+        unreadableSigns: unreadable[s.segmentId] ?? 0,
       ));
       out.add(CurbEval(
         segment: s,
