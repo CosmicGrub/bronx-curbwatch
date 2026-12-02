@@ -53,7 +53,7 @@ class CurbPalette {
   static const light = CurbPalette(
     brightness: Brightness.light,
     ink: Color(0xFFF4F6F9),
-    surface: Color(0xFFFFFFFF),
+    surface: Color(0xFFFAF8F3), // warm off-white: MASTERFILE section 30 forbids pure white; high-contrast keeps #FFF on purpose
     surfaceHi: Color(0xFFE6EBF1),
     accent: Color(0xFF0B5FBF),
     allowed: Color(0xFF1E9E5A),
