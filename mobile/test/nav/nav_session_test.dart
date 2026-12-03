@@ -67,6 +67,31 @@ void main() {
     expect(said.where((t) => t.toLowerCase().contains('turn') || t.toLowerCase().contains('continue')), isNotEmpty);
   });
 
+  test('arrival speech adds the side when the chosen destination is off the street, and stays plain when unknown', () {
+    final a = geo.snapFor(geo.search('E 149 St & Grand Concourse').first)!;
+    final b = geo.snapFor(geo.search('E 188 St & Grand Concourse').first)!;
+    String arrivalLine({double? offLat, double? offLng}) {
+      final said = <String>[];
+      final s = make(said, <LatLngPoint>[]);
+      expect(s.start(a, b), isTrue);
+      if (offLat != null) {
+        s.destLat = s.plan!.geometry.last.lat + offLat;
+        s.destLng = s.plan!.geometry.last.lng + offLng!;
+      }
+      for (final p in drive(s.plan!.geometry, 25)) {
+        s.onPosition(p.lat, p.lng, speedMps: 11, accuracyM: 5);
+        if (s.state == NavState.arrived) break;
+      }
+      expect(s.state, NavState.arrived);
+      return said.last;
+    }
+
+    expect(arrivalLine(), 'You have arrived');
+    final east = arrivalLine(offLat: 0, offLng: 0.0003);
+    final west = arrivalLine(offLat: 0, offLng: -0.0003);
+    expect({east, west}, {'You have arrived. Your destination is on the left', 'You have arrived. Your destination is on the right'}, reason: 'opposite sides give opposite answers');
+  });
+
   test('driving off the route triggers one reroute that still reaches the destination', () {
     final a = geo.snapFor(geo.search('E 149 St & Grand Concourse').first)!;
     final b = geo.snapFor(geo.search('E 233 St & White Plains Rd').first)!;

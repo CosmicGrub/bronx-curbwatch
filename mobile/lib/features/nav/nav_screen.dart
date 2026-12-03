@@ -551,6 +551,8 @@ class _NavScreenState extends State<NavScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(NavText.distance(s.distToNextM, strings: _s), style: TextStyle(color: p.onSurface, fontSize: 30, fontWeight: FontWeight.w700)),
                 Text(next == null ? _s.arriving : NavText.instruction(next, walking: c.walking, strings: _s), style: TextStyle(color: p.onSurface, fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (next != null && next.kind == TurnKind.arrive && _s.destinationSide(s.arrivalSide).isNotEmpty)
+                  Text(_s.destinationSide(s.arrivalSide), style: TextStyle(color: p.onSurface.withValues(alpha: 0.9), fontSize: 16, fontWeight: FontWeight.w600)),
                 if (then != null && next != null && next.legM < 400)
                   Text(NavText.thenLine(then, walking: c.walking, strings: _s), style: TextStyle(color: p.onSurface.withValues(alpha: 0.8), fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
@@ -614,6 +616,7 @@ class _NavScreenState extends State<NavScreen> {
         Text(_s.youHaveArrived, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
         Text(c.destination?.label ?? ''),
+        if (c.session != null && _s.destinationSide(c.session!.arrivalSide).isNotEmpty) Text(_s.destinationSide(c.session!.arrivalSide), style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 14),
         Row(children: [
           Expanded(child: SizedBox(height: 56, child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: Text(_s.done)))),

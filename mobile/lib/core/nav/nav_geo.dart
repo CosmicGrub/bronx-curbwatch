@@ -52,3 +52,24 @@ class LatLngPoint {
   @override
   String toString() => '($lat, $lng)';
 }
+
+/// Which side of the final street the destination point is on, travelling along the route's last stretch:
+/// -1 left, +1 right, 0 when it cannot be told (point within [minOffsetM] of the street line, or the route has no usable end).
+/// [pts] is the route geometry as (lat, lng) pairs; the last stretch is the last 10 m or more of distinct points.
+int arrivalSideOf(List<LatLngPoint> pts, double destLat, double destLng, {double minOffsetM = 6}) {
+  if (pts.length < 2) return 0;
+  final end = pts.last;
+  var i = pts.length - 2;
+  while (i > 0 && metersBetween(pts[i].lat, pts[i].lng, end.lat, end.lng) < 10) {
+    i--;
+  }
+  final a = pts[i];
+  if (metersBetween(a.lat, a.lng, end.lat, end.lng) < 3) return 0;
+  final k = _kLng((a.lat + end.lat) / 2);
+  final abx = (end.lng - a.lng) * k, aby = (end.lat - a.lat) * _kLat;
+  final apx = (destLng - end.lng) * k, apy = (destLat - end.lat) * _kLat;
+  final len = math.sqrt(abx * abx + aby * aby);
+  final cross = abx * apy - aby * apx; // > 0: point is to the left of the direction of travel
+  if (cross.abs() / len < minOffsetM) return 0;
+  return cross > 0 ? -1 : 1;
+}

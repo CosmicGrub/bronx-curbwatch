@@ -450,5 +450,7 @@
   "verdictUnsureSide": "No pudimos saber en qué lado de la calle estás. Revisa el bordillo o toca Cambiar lado.",
   "verdictUnsureUnreadable": "Nuestros datos no pudieron leer algunas señales de aquí. Lee las señales publicadas antes de estacionar.",
   "verdictUnsureNoSigns": "No hay datos de señales para esta cuadra. Lee las señales antes de estacionar.",
-  "verdictUnsureOldPack": "Estos datos de la calle tienen {days} días. Lee las señales antes de estacionar."
+  "verdictUnsureOldPack": "Estos datos de la calle tienen {days} días. Lee las señales antes de estacionar.",
+  "navDestinationLeft": "Su destino está a la izquierda",
+  "navDestinationRight": "Su destino está a la derecha"
 }

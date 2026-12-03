@@ -450,5 +450,7 @@
   "verdictUnsureSide": "我們無法判斷您在街道的哪一側。請查看路緣，或點按「翻轉」。",
   "verdictUnsureUnreadable": "此處部分標誌無法被我們的資料讀取。停車前請查看現場標誌。",
   "verdictUnsureNoSigns": "此路段沒有標誌資料。停車前請查看現場標誌。",
-  "verdictUnsureOldPack": "此街道資料已有 {days} 天。停車前請查看現場標誌。"
+  "verdictUnsureOldPack": "此街道資料已有 {days} 天。停車前請查看現場標誌。",
+  "navDestinationLeft": "目的地在左側",
+  "navDestinationRight": "目的地在右側"
 }

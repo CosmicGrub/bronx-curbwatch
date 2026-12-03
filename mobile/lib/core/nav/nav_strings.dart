@@ -37,6 +37,7 @@ class NavStrings {
   String get theRamp => _l.navTheRamp;
   String get youHaveArrived => _l.navYouHaveArrived;
   String get arriving => _l.navArriving;
+  String destinationSide(int side) => side < 0 ? _l.navDestinationLeft : (side > 0 ? _l.navDestinationRight : '');
 
   /// The imperative for [kind]; [street] is already speakable and may be empty.
   String turn(TurnKind kind, String street, {bool walking = false}) {

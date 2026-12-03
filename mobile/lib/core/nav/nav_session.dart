@@ -70,6 +70,10 @@ class NavSession extends ChangeNotifier {
   String? notice; // short line for the screen: "Rerouting", "No road nearby"
 
   int rerouteCount = 0;
+
+  /// The destination as the person chose it (before snapping to a street); lets arrival say which side it is on.
+  double? destLat, destLng;
+  int get arrivalSide => plan == null || destLat == null || destLng == null ? 0 : arrivalSideOf(plan!.geometry, destLat!, destLng!);
   Snap? _dest;
   int _geomHint = 0;
   late final RerouteGovernor _governor =
@@ -168,7 +172,8 @@ class NavSession extends ChangeNotifier {
     if ((toDest <= profile.arriveM && remainingM <= profile.arriveM * 4) || (remainingM <= 20 && crossM < 40)) {
       state = NavState.arrived;
       notice = null;
-      speak?.call(strings.youHaveArrived);
+      final side = strings.destinationSide(arrivalSide);
+      speak?.call(side.isEmpty ? strings.youHaveArrived : '${strings.youHaveArrived}. $side');
       onArrived?.call(dest);
       notifyListeners();
       return;

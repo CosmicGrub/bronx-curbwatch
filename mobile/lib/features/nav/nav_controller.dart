@@ -503,6 +503,8 @@ class NavController extends ChangeNotifier {
     final fix = lastFix;
     final o = plan.geometry.isEmpty ? null : plan.geometry.first;
     final moved = fix != null && o != null && metersBetween(fix.lat, fix.lng, o.lat, o.lng) > 80;
+    s.destLat = destination?.lat;
+    s.destLng = destination?.lng;
     if (!s.start(plan.origin, plan.dest, heading: walking ? null : lastFix?.heading, speedMps: walking ? 0 : lastFix?.speedMps ?? 0, preview: moved ? null : plan)) {
       _fail(walking ? strings.errNoWalkRouteShort : strings.errNoDriveRouteShort);
       return;

@@ -2152,5 +2152,13 @@
         "type": "String"
       }
     }
+  },
+  "navDestinationLeft": "Your destination is on the left",
+  "@navDestinationLeft": {
+    "x-safety": true
+  },
+  "navDestinationRight": "Your destination is on the right",
+  "@navDestinationRight": {
+    "x-safety": true
   }
 }
