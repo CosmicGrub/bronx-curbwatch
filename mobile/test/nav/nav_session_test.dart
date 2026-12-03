@@ -10,6 +10,7 @@ import 'package:bronx_curbwatch/core/nav/road_graph.dart';
 import 'package:bronx_curbwatch/core/nav/router.dart';
 
 void main() {
+  farPromptRegression();
   late RoadGraph g;
   late Geocoder geo;
   late Router router;
@@ -159,5 +160,13 @@ void main() {
     // a guessed-speed segment never shows a number
     final guessed = List.generate(g.segCount, (i) => i).firstWhere((i) => g.segs[i].speedGuessed);
     expect(g.segs[guessed].speedGuessed, isTrue);
+  });
+}
+
+void farPromptRegression() {
+  test('a far warning needs the road BEFORE the turn to be longer than the warning distance, whatever follows the turn', () {
+    // 120 m block before the turn, 5 km of road after it, 400 m warning distance: no far prompt (it would land on top of the previous turn's prompt)
+    expect(NavSession.farPromptFits(stretchBeforeM: 120, farM: 400), isFalse);
+    expect(NavSession.farPromptFits(stretchBeforeM: 900, farM: 400), isTrue);
   });
 }

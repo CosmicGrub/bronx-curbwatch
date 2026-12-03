@@ -193,6 +193,12 @@ class NavSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A "in half a mile, turn left" prompt only makes sense when the road BEFORE the turn is longer than the warning distance.
+  /// (The previous test also added the length of the road AFTER the turn, so a short block before a turn followed by a long
+  /// road produced a far warning right on top of the previous turn's own prompt.)
+  @visibleForTesting
+  static bool farPromptFits({required double stretchBeforeM, required double farM}) => stretchBeforeM > farM;
+
   void _prompts() {
     final s = nextStep;
     if (s == null || speak == null) return;
@@ -201,7 +207,7 @@ class NavSession extends ChangeNotifier {
     final near = math.max(profile.nearM, speedMps * profile.nearS);
     if (d <= near) {
       if (_nearSaid.add(stepIndex)) speak!(NavText.announcement(s, d < 40 ? 0 : d, walking: profile.walking, strings: strings));
-    } else if (d <= far && s.legM + (s.alongM - (stepIndex > 0 ? steps[stepIndex - 1].alongM : 0)) > far) {
+    } else if (d <= far && farPromptFits(stretchBeforeM: s.alongM - (stepIndex > 0 ? steps[stepIndex - 1].alongM : 0), farM: far)) {
       if (_farSaid.add(stepIndex)) speak!(NavText.announcement(s, d, walking: profile.walking, strings: strings));
     }
   }
