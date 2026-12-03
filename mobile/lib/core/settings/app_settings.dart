@@ -186,6 +186,7 @@ class AppSettings {
     this.shareDepartures = false,
     this.geotagPhotos = true,
     this.countSteps = false,
+    this.stepsFromWatch = false,
     this.parkRecord = true,
     this.autoSide = true,
     this.findCarVoice = false,
@@ -248,6 +249,9 @@ class AppSettings {
 
   /// Count steps from the phone's step sensor while the app is used (stored on the phone only). Off by default.
   final bool countSteps;
+
+  /// Also read today's steps from Health Connect, where Samsung Health puts the watch's steps. Off by default.
+  final bool stepsFromWatch;
   final bool parkRecord;
   final bool autoSide;
   final bool findCarVoice;
@@ -309,7 +313,7 @@ class AppSettings {
       'listDensity',
       'langOverride'
     ],
-    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord', 'countSteps'],
+    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord', 'countSteps', 'stepsFromWatch'],
     SettingsSection.accessibility: [
       'themeMode',
       'highContrast',
@@ -359,6 +363,7 @@ class AppSettings {
     bool? shareDepartures,
     bool? geotagPhotos,
     bool? countSteps,
+    bool? stepsFromWatch,
     bool? parkRecord,
     bool? autoSide,
     bool? findCarVoice,
@@ -404,6 +409,7 @@ class AppSettings {
         shareDepartures: shareDepartures ?? this.shareDepartures,
         geotagPhotos: geotagPhotos ?? this.geotagPhotos,
         countSteps: countSteps ?? this.countSteps,
+        stepsFromWatch: stepsFromWatch ?? this.stepsFromWatch,
         parkRecord: parkRecord ?? this.parkRecord,
         autoSide: autoSide ?? this.autoSide,
         findCarVoice: findCarVoice ?? this.findCarVoice,
@@ -448,6 +454,7 @@ class AppSettings {
         shareDepartures: shareDepartures,
         geotagPhotos: geotagPhotos,
         countSteps: countSteps,
+        stepsFromWatch: stepsFromWatch,
         parkRecord: parkRecord,
         autoSide: autoSide,
         findCarVoice: findCarVoice,
@@ -509,6 +516,7 @@ class AppSettings {
         'shareDepartures': shareDepartures,
         'geotagPhotos': geotagPhotos,
         'countSteps': countSteps,
+        'stepsFromWatch': stepsFromWatch,
         'parkRecord': parkRecord,
         'autoSide': autoSide,
         'findCarVoice': findCarVoice,
@@ -617,6 +625,7 @@ class AppSettings {
       shareDepartures: b('shareDepartures', base.shareDepartures),
       geotagPhotos: b('geotagPhotos', base.geotagPhotos),
       countSteps: b('countSteps', base.countSteps),
+      stepsFromWatch: b('stepsFromWatch', base.stepsFromWatch),
       parkRecord: b('parkRecord', base.parkRecord),
       autoSide: b('autoSide', base.autoSide),
       findCarVoice: b('findCarVoice', base.findCarVoice),

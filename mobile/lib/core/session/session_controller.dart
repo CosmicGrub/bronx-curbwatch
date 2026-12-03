@@ -237,6 +237,9 @@ class SessionController extends ChangeNotifier {
     if (changed.contains('countSteps') && now.countSteps) {
       unawaited(_stepCountingTurnedOn().catchError((Object e, StackTrace st) => CrashLog.recordError('step counting on', e, st)));
     }
+    if (changed.contains('stepsFromWatch') && now.stepsFromWatch) {
+      unawaited(_watchStepsTurnedOn().catchError((Object e, StackTrace st) => CrashLog.recordError('watch steps on', e, st)));
+    }
     const alarmFields = {
       'meterWarnLeadMin',
       'quietHoursEnabled',
@@ -1086,12 +1089,30 @@ class SessionController extends ChangeNotifier {
   /// permission is granted. Foreground only: called from app start and resume.
   Future<void> recordSteps() async {
     if (_disposed || !settings.value.countSteps) return;
+    // Watch first: Health Connect already merges the phone and the Samsung watch without counting a step twice. When it
+    // answers, the phone sensor is still read, but only to keep its baseline current (nothing credited, so no double count).
+    var watched = false;
+    if (settings.value.stepsFromWatch && await steps.hasWatchPermission()) {
+      final counts = await steps.watchDailySteps(days: 3);
+      if (counts != null) {
+        await db.mergeWatchStepDays(StepLedger.watchDays(counts, DateTime.now()));
+        watched = true;
+      }
+    }
     if (!await steps.hasPermission()) return;
     final total = await steps.readTotal();
     if (total == null) return;
     final now = StepSnapshot(total, DateTime.now());
     final last = await db.lastStepSnapshot();
-    await db.saveStepReading(now, StepLedger.credit(last: last, now: now));
+    await db.saveStepReading(now, watched ? null : StepLedger.credit(last: last, now: now));
+  }
+
+  Future<void> _watchStepsTurnedOn() async {
+    if (await steps.watchStatus() != 3 || !await steps.ensureWatchPermission()) {
+      await settings.update((s) => s.copyWith(stepsFromWatch: false)); // not available or not allowed: back off, honestly
+      return;
+    }
+    await recordSteps();
   }
 
   /// Steps counted today (0 when none yet).

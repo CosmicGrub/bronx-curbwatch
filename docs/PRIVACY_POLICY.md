@@ -49,6 +49,12 @@ encrypted on-phone database as your parking history, with no places and no times
 data" and erased by "Delete all my data", and are never sent anywhere. Turning the setting off stops new readings; the numbers stay
 until you delete them.
 
+**Samsung watch and Samsung Health (off by default, inside step counting).** If you also turn on "Include my watch (Samsung Health)",
+Android shows its own one-time sheet asking whether the app may read your steps from Health Connect, where Samsung Health puts the
+steps from your Galaxy Watch and phone. The app reads only the step totals for today and the previous two days, only while it is
+open, only on your phone, and keeps them as the same one-number-per-day record. It asks for no other Health Connect data, writes
+nothing back, and sends nothing anywhere. You can withdraw the permission at any time in Health Connect settings.
+
 ## Children
 The app is not directed at children under 13 and does not knowingly collect their data.
 

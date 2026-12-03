@@ -489,6 +489,16 @@ class LocalCurbDb {
         await txn.delete('act_steps_day', where: 'day < ?', whereArgs: [cutoff]);
       });
 
+  /// Health Connect (watch) day totals: they replace a day's sensor count only when larger, so a late watch sync can raise a
+  /// day but never lower it.
+  Future<void> mergeWatchStepDays(Map<String, int> days) => user.transaction((txn) async {
+        for (final e in days.entries) {
+          await txn.rawInsert(
+              'INSERT INTO act_steps_day(day, steps) VALUES(?, ?) ON CONFLICT(day) DO UPDATE SET steps = MAX(steps, excluded.steps)',
+              [e.key, e.value]);
+        }
+      });
+
   Future<Map<String, int>> stepsByDay() async =>
       {for (final r in await user.query('act_steps_day', orderBy: 'day')) r['day'] as String: r['steps'] as int};
 

@@ -87,7 +87,9 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-        coreLibraryDesugaringEnabled true   // required by flutter_local_notifications
+        implementation "androidx.health.connect:connect-client:1.1.0"   // Samsung Health / watch steps via Health Connect (read steps only)
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+    coreLibraryDesugaringEnabled true   // required by flutter_local_notifications
     }
 
     kotlinOptions {

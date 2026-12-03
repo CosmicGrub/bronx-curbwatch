@@ -34,4 +34,9 @@ void main() {
   });
 
   test('dayKey pads month and day', () => expect(StepLedger.dayKey(DateTime(2026, 3, 7)), '2026-03-07'));
+
+  test('watch day totals map newest-first counts onto calendar days, skip gaps, cap nonsense', () {
+    final m = StepLedger.watchDays([4200, null, 9000, -5, 999999], DateTime(2026, 3, 2, 15));
+    expect(m, {'2026-03-02': 4200, '2026-02-28': 9000, '2026-02-26': 200000});
+  });
 }

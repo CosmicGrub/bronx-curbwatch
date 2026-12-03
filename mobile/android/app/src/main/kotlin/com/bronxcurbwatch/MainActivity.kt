@@ -31,6 +31,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
 
     private var automotive: MethodChannel? = null
+    private var healthConnect: HealthConnectBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -144,7 +145,15 @@ class MainActivity : FlutterActivity() {
         }
 
         MethodChannel(messenger, "com.bronxcurbwatch/rtt").setMethodCallHandler(WifiRttBridge(this))
-        MethodChannel(messenger, "com.bronxcurbwatch/steps").setMethodCallHandler(StepCounterBridge(this))
+        healthConnect = HealthConnectBridge(this)
+        MethodChannel(messenger, "com.bronxcurbwatch/steps").setMethodCallHandler(StepCounterBridge(this, healthConnect))
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (healthConnect?.onActivityResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

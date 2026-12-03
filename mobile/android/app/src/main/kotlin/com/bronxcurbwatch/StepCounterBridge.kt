@@ -19,7 +19,7 @@ import io.flutter.plugin.common.MethodChannel
  * Nothing is registered in the background and no location is involved. Reading needs the ACTIVITY_RECOGNITION permission
  * (Android 10+), which the Dart side requests only after the person turns step counting on.
  */
-class StepCounterBridge(ctx: Context) : MethodChannel.MethodCallHandler {
+class StepCounterBridge(ctx: Context, private val watch: HealthConnectBridge? = null) : MethodChannel.MethodCallHandler {
     private val sm = ctx.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val sensor: Sensor? = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
     private val main = Handler(Looper.getMainLooper())
@@ -28,7 +28,7 @@ class StepCounterBridge(ctx: Context) : MethodChannel.MethodCallHandler {
         when (call.method) {
             "isSupported" -> result.success(sensor != null)
             "readTotal" -> readTotal(result)
-            else -> result.notImplemented()
+            else -> if (watch?.handle(call.method, call.argument<Int>("days") ?: 3, result) != true) result.notImplemented()
         }
     }
 

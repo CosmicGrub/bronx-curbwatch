@@ -38,4 +38,16 @@ class StepLedger {
     if (delta <= 0) return null;
     return StepCredit(dayKey(now.at.toLocal()), delta > maxCreditPerReading ? maxCreditPerReading : delta);
   }
+
+  /// Turns Health Connect's per-day totals (index 0 = today, 1 = yesterday, ...) into ledger days. Missing or negative
+  /// entries are dropped; a day is never lowered later (the database keeps the larger value).
+  static Map<String, int> watchDays(List<int?> countsNewestFirst, DateTime nowLocal) {
+    final out = <String, int>{};
+    for (var i = 0; i < countsNewestFirst.length; i++) {
+      final c = countsNewestFirst[i];
+      if (c == null || c < 0) continue;
+      out[dayKey(DateTime(nowLocal.year, nowLocal.month, nowLocal.day - i))] = c > 200000 ? 200000 : c;
+    }
+    return out;
+  }
 }

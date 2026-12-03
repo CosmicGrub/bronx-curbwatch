@@ -647,6 +647,8 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         (_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               sw('Count my steps', 'Uses the phone\'s own step sensor. The app reads it when you open it and keeps only a number per day, on this phone (no places, no times). It asks for the Physical activity permission. Included in your export and erased with Delete all my data; never sent anywhere. The sensor counts by itself while the app is closed; steps are added to the day you next open the app, so a day you never open it shows nothing.', env.v.countSteps, d.countSteps, (s, x) => s.copyWith(countSteps: x)),
               if (env.v.countSteps)
+                sw('Include my watch (Samsung Health)', 'Also reads today\'s steps from Health Connect, where Samsung Health puts the steps from your Galaxy Watch (and the phone), merged so nothing is counted twice. Turning this on shows the system\'s one-time "allow reading steps" sheet. In Samsung Health, open Settings, Health Connect, and let it share steps. Read on this phone only, kept as one number per day, never sent anywhere.', env.v.stepsFromWatch, d.stepsFromWatch, (s, x) => s.copyWith(stepsFromWatch: x)),
+              if (env.v.countSteps)
                 FutureBuilder<int>(
                     future: c.stepsToday(),
                     builder: (context, snap) => Padding(
