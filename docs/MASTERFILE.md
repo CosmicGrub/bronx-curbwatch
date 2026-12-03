@@ -672,5 +672,6 @@ Six read-only teams (code and dependencies, NY State roads, navigation UX, activ
 The app must function equally on the owner's two Android devices: **Galaxy Z Fold 5** (cover screen about 344 dp wide; unfolded about 690 dp, nearly square; folding while navigating must not restart or lose state) and **Galaxy Tab S9 FE** (about 800 x 1280 dp portrait, 1280 x 800 landscape).
 - Rules: no orientation lock, no aspect-ratio cap, resizing stays on, configuration changes handled in place (guarded by `adaptive_layout_test`). Window classes follow Material 3 (under 600 compact, 600-839 medium, 840 and up expanded) in `core/ui/adaptive.dart`.
 - Built: list and form screens (settings, vault, 311 tracker, what's new, find car, car missing) use `AdaptiveBody` (640 dp reading column); map HUD and discovery panel are capped cards on wide windows; overlay layout tested at both Fold sizes and both Tab orientations.
-- Not yet built: a two-pane navigation layout on expanded windows (map plus step list), Fold tabletop/posture handling, S Pen and keyboard shortcuts, split-screen/multi-window testing on hardware. Nothing has run on either device.
+- Two-pane navigation built (left pane on windows 600 dp and wider, next-four-turns list on tall windows; rules unit-tested, screen not widget-tested).
+- Not yet built: Fold tabletop/posture handling, S Pen and keyboard shortcuts, split-screen/multi-window testing on hardware. Nothing has run on either device.
 - Android Auto is unaffected (separate car screens).

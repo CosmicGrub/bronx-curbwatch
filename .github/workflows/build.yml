@@ -53,6 +53,8 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r backend/requirements-dev.txt
       - run: cd backend && python -m pytest -q
+      # Known-vulnerability check of the hash-locked runtime dependencies (reads the public advisory database; no keys).
+      - run: pip install pip-audit && pip-audit --require-hashes -r backend/requirements.lock
 
   android-apk:
     needs: gates

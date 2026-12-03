@@ -64,4 +64,21 @@ void main() {
       expect(m.contains(c), isTrue, reason: 'configChanges must include $c so folding does not restart the activity');
     }
   });
+
+  test('navigation pane: full width on phone and Fold cover, left pane on Fold open and Tab S9 FE', () {
+    expect(navPaneMaxWidth(344), isNull);
+    expect(navPaneMaxWidth(360), isNull);
+    expect(navPaneMaxWidth(690), kOverlayCardMaxWidth);
+    expect(navPaneMaxWidth(800), kOverlayCardMaxWidth);
+    expect(navPaneMaxWidth(1280), kOverlayCardMaxWidth);
+  });
+
+  test('upcoming-turn list needs width and height', () {
+    expect(showUpcomingSteps(344, 882), isFalse);
+    expect(showUpcomingSteps(690, 829), isTrue);
+    expect(showUpcomingSteps(829, 690), isTrue);
+    expect(showUpcomingSteps(800, 1280), isTrue);
+    expect(showUpcomingSteps(1280, 800), isTrue);
+    expect(showUpcomingSteps(900, 380), isFalse, reason: 'a landscape phone has no room');
+  });
 }

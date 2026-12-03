@@ -13,6 +13,7 @@ import '../../core/nav/geocoder.dart';
 import '../../core/nav/keep_awake.dart';
 import '../../core/nav/router.dart' show RoutePlan;
 import '../../core/nav/maneuvers.dart';
+import '../../core/nav/nav_session.dart' show NavSession;
 import '../../core/nav/nav_strings.dart';
 import '../../core/nav/tolls.dart';
 import '../../core/nav/nav_geo.dart';
@@ -20,6 +21,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/voice/voice_readout.dart';
 import '../map/experience/map_basemap.dart';
 import 'nav_controller.dart';
+import '../../core/ui/adaptive.dart';
 
 /// Geolocator-backed fixes for guidance. Asks for "while in use" location only.
 class GeolocatorNavPositions implements NavPositionSource {
@@ -233,8 +235,43 @@ class _NavScreenState extends State<NavScreen> {
           compassEnabled: false,
           attributionButtonMargins: const math.Point(8, 8),
         ),
-        SafeArea(child: _overlay(p)),
+        SafeArea(child: _sidePane(_overlay(p))),
       ]),
+    );
+  }
+
+  /// On a tablet or unfolded Fold the navigation UI is a left-hand pane (map stays visible on the right);
+  /// on a phone or the Fold cover screen it is full width as before.
+  Widget _sidePane(Widget child) {
+    final w = MediaQuery.sizeOf(context).width;
+    final max = navPaneMaxWidth(w);
+    if (max == null) return child;
+    return Align(alignment: Alignment.topLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: child));
+  }
+
+  /// Upcoming turns, only where there is room (not on compact windows, not on short ones).
+  Widget _upcoming(CurbPalette p, NavSession s) {
+    final size = MediaQuery.sizeOf(context);
+    if (!showUpcomingSteps(size.width, size.height)) return const SizedBox.shrink();
+    final rows = <Widget>[];
+    for (var i = s.stepIndex + 1; i < s.steps.length && rows.length < 4; i++) {
+      final st = s.steps[i];
+      rows.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          Icon(_icon(st.kind), size: 22, color: p.accent),
+          const SizedBox(width: 10),
+          Expanded(child: Text(NavText.instruction(st, walking: c.walking, strings: _s), style: TextStyle(color: p.onSurface, fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ]),
+      ));
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Container(
+      key: const ValueKey('nav-upcoming'),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.surfaceHi)),
+      child: Column(children: rows),
     );
   }
 
@@ -529,6 +566,7 @@ class _NavScreenState extends State<NavScreen> {
           decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
           child: Text(s.notice!, style: TextStyle(color: p.onSurface, fontSize: 16)),
         ),
+      _upcoming(p, s),
       if (c.batteryTip) _batteryCard(p),
       if (_voiceMissing)
         Container(

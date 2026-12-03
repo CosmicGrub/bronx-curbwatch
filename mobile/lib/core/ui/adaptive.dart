@@ -29,3 +29,9 @@ class AdaptiveBody extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: maxWidth), child: child),
       );
 }
+
+/// Navigation pane width for a window: null = full width (phone, Fold cover screen), else a left-hand pane.
+double? navPaneMaxWidth(double widthDp) => windowClassFor(widthDp) == WindowClass.compact ? null : kOverlayCardMaxWidth;
+
+/// The upcoming-turns list needs room: not on compact windows, not on short ones (landscape phones).
+bool showUpcomingSteps(double widthDp, double heightDp) => windowClassFor(widthDp) != WindowClass.compact && heightDp >= 600;
