@@ -1,6 +1,6 @@
 // ignore_for_file: deprecated_member_use, curly_braces_in_flow_control_structures
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../core/net/safe_open.dart';
 
 import '../../core/location/tow_pound.dart';
 import '../../core/session/session_controller.dart';
@@ -13,8 +13,7 @@ class CarMissingScreen extends StatelessWidget {
   const CarMissingScreen({super.key, required this.controller});
   final SessionController controller;
 
-  Future<void> _open(Uri u) =>
-      launchUrl(u, mode: LaunchMode.externalApplication);
+  Future<void> _open(Uri u) => safeOpen(u);
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +35,7 @@ class CarMissingScreen extends StatelessWidget {
           Wrap(spacing: 8, children: [
             TextButton.icon(
                 onPressed: () =>
-                    launchUrl(Uri(scheme: 'tel', path: TowPound.phone311)),
+                    safeOpen(Uri(scheme: 'tel', path: TowPound.phone311)),
                 icon: const Icon(Icons.call),
                 label: const Text('Call 311')),
             TextButton.icon(

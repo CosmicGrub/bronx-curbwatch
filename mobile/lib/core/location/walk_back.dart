@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:geolocator/geolocator.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../net/safe_open.dart';
 
 import 'geo_utils.dart';
 
@@ -53,7 +53,7 @@ class WalkBack {
 
   /// Opens directions to the car in the maps app. The car's position goes to that app only because the person tapped.
   static Future<bool> openDirections(double carLat, double carLng, {TravelMode mode = TravelMode.walk}) =>
-      launchUrl(directionsUri(carLat, carLng, mode, ios: defaultTargetPlatform == TargetPlatform.iOS), mode: LaunchMode.externalApplication);
+      safeOpen(directionsUri(carLat, carLng, mode, ios: defaultTargetPlatform == TargetPlatform.iOS));
 }
 
 /// Ways to get back to the car. Walking is the default and the one the app is built around.

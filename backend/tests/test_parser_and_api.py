@@ -122,7 +122,8 @@ def test_api_endpoints(pack, monkeypatch):
         assert "signature" not in o                      # no key configured -> unsigned, as before
         assert c.post("/v1/pulse/departures", json={"segment_id": "abc123def456"}).status_code == 202
         assert c.post("/v1/pulse/departures", json={"segment_id": "bad id!"}).status_code == 422
-        assert c.get("/v1/pulse/departures", params={"segment_id": "abc123def456"}).json()["departures"] == 1
+        assert c.get("/v1/pulse/departures", params={"segment_id": "abc123def456"}).json() == {
+            "segment_id": "abc123def456", "window_minutes": 30, "departures": 0, "below_threshold": True}   # 1 < k floor
 
 
 def test_hmp_metered_parking_and_supersedes_stripped():
@@ -174,7 +175,7 @@ def test_community_reports(pack, monkeypatch):
         # duplicate vote from the same install does not count twice
         c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0000"})
         r = c.get("/v1/reports", params={"segment_id": seg}).json()
-        assert r["confirmed"] == [] and r["pending"] == 2
+        assert r["confirmed"] == [] and r["pending"] is True
         c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0002"})
         r = c.get("/v1/reports", params={"segment_id": seg}).json()
         assert r["confirmed"][0]["kind"] == "hydrant_blocked" and r["confirmed"][0]["count"] == 3

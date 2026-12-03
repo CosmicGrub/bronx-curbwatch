@@ -141,4 +141,53 @@ void main() {
     expect(await offline.weather(3), WeatherKind.clear);
     expect(math.max(1, 1), 1);
   });
+
+  group('weather is never claimed clear when it was not checked', () {
+    test('offline gives null from weatherOrNull', () async {
+      final f = LiveFeeds(client: MockClient((_) async => throw const SocketException('offline')));
+      expect(await f.weatherOrNull(2), isNull);
+    });
+
+    test('a forecast link on another host, scheme or port is refused', () async {
+      for (final bad in [
+        'https://evil.example/gridpoints/x',
+        'http://api.weather.gov/gridpoints/x',
+        'https://api.weather.gov:8443/gridpoints/x',
+        'https://user@api.weather.gov/gridpoints/x',
+        'https://api.weather.gov.evil.example/x',
+      ]) {
+        final hosts = <String>[];
+        final f = LiveFeeds(client: MockClient((req) async {
+          hosts.add(req.url.host);
+          if (req.url.path.startsWith('/points/')) return http.Response(jsonEncode({'properties': {'forecastHourly': bad}}), 200);
+          return http.Response(jsonEncode({'properties': {'periods': [{'shortForecast': 'Heavy Snow'}]}}), 200);
+        }));
+        expect(await f.weatherOrNull(2), isNull, reason: bad);
+        expect(hosts, ['api.weather.gov'], reason: 'only the NWS points call may leave: $bad');
+      }
+      expect(LiveFeeds.isTrustedForecastUri(Uri.parse('https://api.weather.gov/gridpoints/OKX/1,1/forecast/hourly')), isTrue);
+    });
+
+    test('a cached value older than 3 hours is not reused after a failure', () async {
+      var now = DateTime(2026, 12, 3, 8);
+      var fail = false;
+      final f = LiveFeeds(
+        clock: () => now,
+        client: MockClient((req) async {
+          if (fail) throw const SocketException('offline');
+          if (req.url.path.startsWith('/points/')) {
+            return http.Response(jsonEncode({'properties': {'forecastHourly': 'https://api.weather.gov/gridpoints/OKX/1,1/forecast/hourly'}}), 200);
+          }
+          return http.Response(jsonEncode({'properties': {'periods': [{'shortForecast': 'Snow'}]}}), 200);
+        }),
+      );
+      expect(await f.weatherOrNull(2), WeatherKind.snow);
+      fail = true;
+      now = now.add(const Duration(hours: 1));
+      expect(await f.weatherOrNull(2), WeatherKind.snow);
+      now = now.add(const Duration(hours: 3));
+      expect(await f.weatherOrNull(2), isNull);
+      expect(await f.weather(2), WeatherKind.clear); // routing still gets "no adjustment"
+    });
+  });
 }

@@ -1,22 +1,14 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/curb_models.dart';
-import '../../core/diagnostics/crash_log.dart';
+import '../../core/net/safe_open.dart';
 
 typedef UrlOpener = Future<bool> Function(Uri url);
 
 /// Opens [url] in the browser (or the matching app). Never throws.
-Future<bool> openExternalUrl(Uri url) async {
-  try {
-    return await launchUrl(url, mode: LaunchMode.externalApplication);
-  } catch (e, st) {
-    CrashLog.recordError('open external link', e, st); // callers show a calm "could not open" message
-    return false;
-  }
-}
+Future<bool> openExternalUrl(Uri url) => safeOpen(url);
 
 /// What the user can report to 311 from the curb inspector. CurbWatch never submits anything: the 311 API needs a key we do not
 /// have, so this only opens the official NYC311 information page for the topic (it has the "Report" button) and puts the location

@@ -186,12 +186,15 @@ class AlarmScheduler implements Notifier {
     'curb_urgent', 'Move-your-car alerts',
     channelDescription: 'Meter expiry, street cleaning and construction alerts',
     importance: Importance.max, priority: Priority.high, category: AndroidNotificationCategory.alarm,
-    icon: 'ic_stat_parking', visibility: NotificationVisibility.public,
+    icon: 'ic_stat_parking',
+    // Private: street and times stay off the lock screen (Android shows a generic "contents hidden" line).
+    visibility: NotificationVisibility.private,
   );
   static const _calm = AndroidNotificationDetails(
     'curb_plan', 'Parking plan reminders',
     channelDescription: 'Evening-before and multi-day reminders',
     importance: Importance.defaultImportance, priority: Priority.defaultPriority, icon: 'ic_stat_parking',
+    visibility: NotificationVisibility.private,
   );
 
   Future<void> init({
@@ -304,7 +307,7 @@ class AlarmScheduler implements Notifier {
     'curb_ongoing', 'Parked car status',
     channelDescription: 'Always-on reminder of when you must move your car',
     importance: Importance.low, priority: Priority.low, ongoing: true, autoCancel: false, onlyAlertOnce: true,
-    icon: 'ic_stat_parking', visibility: NotificationVisibility.public,
+    icon: 'ic_stat_parking', visibility: NotificationVisibility.private,
   );
 
   /// Persistent "move by" notification while a parking session is active.

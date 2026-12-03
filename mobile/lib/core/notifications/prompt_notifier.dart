@@ -164,6 +164,7 @@ class PromptNotifier {
     'curb_plate_watch', 'New ticket watch',
     channelDescription: 'Checked about every 12 hours when you turn on the plate watch. Timing is not guaranteed.',
     importance: Importance.defaultImportance, priority: Priority.defaultPriority, icon: 'ic_stat_parking',
+    visibility: NotificationVisibility.private,
   );
 
   /// False only when Android reports notifications as blocked. Unknown (not Android, plugin error) counts as allowed.
@@ -240,6 +241,7 @@ class PromptNotifier {
             _plateChannel.channelId, _plateChannel.channelName,
             channelDescription: _plateChannel.channelDescription,
             importance: _plateChannel.importance, priority: _plateChannel.priority, icon: _plateChannel.icon,
+            visibility: _plateChannel.visibility,
             styleInformation: BigTextStyleInformation(body),
           ),
         ),

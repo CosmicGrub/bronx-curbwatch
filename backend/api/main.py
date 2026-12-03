@@ -71,6 +71,7 @@ REPORTS_MAX_ROWS = int(os.environ.get("CURBWATCH_REPORTS_MAX_ROWS", "200000"))
 DEPARTURES_MAX_ROWS = int(os.environ.get("CURBWATCH_DEPARTURES_MAX_ROWS", "500000"))
 CLEANUP_INTERVAL_S = int(os.environ.get("CURBWATCH_CLEANUP_INTERVAL_SECONDS", "3600"))
 DEPARTURE_BUCKET_S = 300
+DEPARTURE_MIN_K = int(os.environ.get("CURBWATCH_DEPARTURE_MIN_K", "5"))   # k floor: smaller counts are never published
 DEPARTURE_KEEP_BUCKETS = 12 * 6          # 6 hours
 
 
@@ -517,7 +518,9 @@ async def get_departures(segment_id: str = Query(min_length=4, max_length=40, pa
             return int(row[0])
 
     n = await asyncio.to_thread(read)
-    return {"segment_id": segment_id, "window_minutes": minutes, "departures": n}
+    if n < DEPARTURE_MIN_K:      # k floor: a small exact count could single out one driver, so publish none
+        return {"segment_id": segment_id, "window_minutes": minutes, "departures": 0, "below_threshold": True}
+    return {"segment_id": segment_id, "window_minutes": minutes, "departures": n, "below_threshold": False}
 
 
 # --------------------------------------------------------------------------------------
@@ -637,7 +640,7 @@ async def get_reports(segment_id: str = Query(min_length=4, max_length=40, patte
     rows = await asyncio.to_thread(read)
     confirmed = [{"kind": k, "count": n, "last_reported": datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
                  for k, n, t in rows if n >= REPORT_CONFIRM_AT]
-    pending = sum(n for _, n, _ in rows if n < REPORT_CONFIRM_AT)
+    pending = any(n < REPORT_CONFIRM_AT for _, n, _ in rows)   # a flag only: exact below-threshold counts are never published
     return {"segment_id": segment_id, "confirmed": confirmed, "pending": pending, "confirm_threshold": REPORT_CONFIRM_AT}
 
 

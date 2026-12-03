@@ -1,5 +1,4 @@
-import 'package:url_launcher/url_launcher.dart';
-import '../diagnostics/crash_log.dart';
+import '../net/safe_open.dart';
 
 /// https hand-off links to reservation sites. No API calls, no accounts, no prices.
 ///
@@ -23,11 +22,6 @@ class ReservationLinks {
   /// Opens [uri] in the external browser/app. Returns false (never throws) when nothing could handle it.
   static Future<bool> open(Uri uri, {Future<bool> Function(Uri)? launcher}) async {
     if (uri.scheme != 'https' || (uri.host != spotHeroHost && uri.host != parkWhizHost)) return false;
-    try {
-      return await (launcher ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
-    } catch (e, st) {
-      CrashLog.recordError('open reservation link', e, st); // the card shows a calm "could not open" message
-      return false;
-    }
+    return safeOpen(uri, launcher: launcher);
   }
 }

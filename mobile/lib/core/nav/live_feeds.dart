@@ -52,30 +52,39 @@ class LiveFeeds {
     }
   }
 
-  /// Current weather class for a borough from the NWS hourly forecast; clear when unknown. Cached for 30 minutes.
-  Future<WeatherKind> weather(int borough) async {
+  /// Only the NWS API host over https is ever followed from a server-supplied link.
+  static bool isTrustedForecastUri(Uri u) => u.scheme == 'https' && u.host == 'api.weather.gov' && !u.hasPort && u.userInfo.isEmpty;
+
+  /// Current weather class for a borough from the NWS hourly forecast, or null when it could not be checked
+  /// (offline, bad answer, untrusted link, or a cached value older than 3 hours). Cached for 30 minutes.
+  Future<WeatherKind?> weatherOrNull(int borough) async {
     final now = _clock();
     final hit = _weather[borough];
     if (hit != null && now.difference(hit.$2) < const Duration(minutes: 30)) return hit.$1;
+    WeatherKind? stale() => hit != null && now.difference(hit.$2) < const Duration(hours: 3) ? hit.$1 : null;
     final pt = boroughPoint[borough];
-    if (pt == null) return WeatherKind.clear;
+    if (pt == null) return null;
     try {
       final p = await _http.get(Uri.https('api.weather.gov', '/points/${pt.$1},${pt.$2}'), headers: _ua).timeout(_timeout);
-      if (p.statusCode != 200) return hit?.$1 ?? WeatherKind.clear;
+      if (p.statusCode != 200) return stale();
       final hourly = ((jsonDecode(p.body) as Map)['properties'] as Map)['forecastHourly'] as String?;
-      if (hourly == null) return WeatherKind.clear;
-      final f = await _http.get(Uri.parse(hourly), headers: _ua).timeout(_timeout);
-      if (f.statusCode != 200) return hit?.$1 ?? WeatherKind.clear;
+      final hu = hourly == null ? null : Uri.tryParse(hourly);
+      if (hu == null || !isTrustedForecastUri(hu)) return stale();
+      final f = await _http.get(hu, headers: _ua).timeout(_timeout);
+      if (f.statusCode != 200) return stale();
       final periods = (((jsonDecode(f.body) as Map)['properties'] as Map)['periods'] as List);
-      if (periods.isEmpty) return WeatherKind.clear;
+      if (periods.isEmpty) return stale();
       final kind = classify((periods.first as Map)['shortForecast'] as String? ?? '');
       _weather[borough] = (kind, now);
       return kind;
     } on Object {
-      // silent-ok: offline or a slow feed is normal on a road; clear weather (no adjustment) is the safe fallback
-      return hit?.$1 ?? WeatherKind.clear;
+      // silent-ok: offline or a slow feed is normal on a road; the caller treats null as "not checked"
+      return stale();
     }
   }
+
+  /// Routing view of [weatherOrNull]: an unchecked forecast means no adjustment (clear), never a claim that it is clear.
+  Future<WeatherKind> weather(int borough) async => (await weatherOrNull(borough)) ?? WeatherKind.clear;
 
   /// Turns the NWS short forecast text into a routing class.
   static WeatherKind classify(String shortForecast) {

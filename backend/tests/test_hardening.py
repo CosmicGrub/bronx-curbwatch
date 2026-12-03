@@ -469,7 +469,21 @@ def test_departures_total_row_cap(tmp_path, monkeypatch):
             assert c.post("/v1/pulse/departures", json={"segment_id": f"seg{i:05d}"}).status_code == 202
         assert c.post("/v1/pulse/departures", json={"segment_id": "segNEW001"}).status_code == 503
         assert c.post("/v1/pulse/departures", json={"segment_id": "seg00000"}).status_code == 202   # existing counter may grow
-        assert c.get("/v1/pulse/departures", params={"segment_id": "seg00000"}).json()["departures"] == 2
+        assert c.get("/v1/pulse/departures", params={"segment_id": "seg00000"}).json()["departures"] == 0   # 2 < k floor
+
+
+def test_departures_publish_only_at_k_floor(tmp_path, monkeypatch):
+    m, client = _main_client(tmp_path, monkeypatch, "depk.db")
+    assert m.DEPARTURE_MIN_K == 5
+    with client as c:
+        seg = {"segment_id": "seg00000"}
+        for i in range(4):
+            assert c.post("/v1/pulse/departures", json=seg).status_code == 202
+        r = c.get("/v1/pulse/departures", params=seg).json()
+        assert r["departures"] == 0 and r["below_threshold"] is True      # 4 < 5: nothing published
+        assert c.post("/v1/pulse/departures", json=seg).status_code == 202
+        r = c.get("/v1/pulse/departures", params=seg).json()
+        assert r["departures"] == 5 and r["below_threshold"] is False
 
 
 def test_cleanup_expired_wal_and_indexes(tmp_path, monkeypatch):

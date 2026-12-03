@@ -15,8 +15,9 @@ enum RuleCategory {
   final String dbName;
   final int priority;
 
+  /// An unrecognised category must never read as "unrestricted" (a false "legal"): it falls to the cautious side, no parking.
   static RuleCategory fromDb(String s) =>
-      RuleCategory.values.firstWhere((c) => c.dbName == s, orElse: () => RuleCategory.unrestricted7Day);
+      RuleCategory.values.firstWhere((c) => c.dbName == s, orElse: () => RuleCategory.noParking);
 
   String get label => switch (this) {
         noStopping => CurbL10n.t.ruleCategoryNoStopping,
