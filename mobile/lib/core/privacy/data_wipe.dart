@@ -1,3 +1,4 @@
+import 'network_ledger.dart';
 import 'dart:io';
 
 import '../diagnostics/crash_log.dart';
@@ -101,7 +102,10 @@ class DataWiper {
     await step('photos and photo key', () async => photoCount = await photos.deleteAll());
     await step('stored secrets', hooks.clearSecrets);
     await step('temporary exports', _deleteTempFiles);
-    await step('app state', hooks.resetInMemory);
+    await step('app state', () async {
+      await hooks.resetInMemory();
+      NetworkLedger.instance.clear();
+    });
     await step('native location queues', () async {
       if (!await hooks.wipeNativeData()) throw WipeResidueException('native data could not be confirmed empty');
     });

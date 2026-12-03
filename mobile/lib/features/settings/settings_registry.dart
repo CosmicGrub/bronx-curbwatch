@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use, curly_braces_in_flow_control_structures
+import 'network_ledger_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -1303,6 +1304,12 @@ class _DiagnosticsBlockState extends State<_DiagnosticsBlock> {
                 setState(() =>
                     _note = ok ? 'Log ready to share.' : 'No errors logged.');
             },
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('open-network-ledger'),
+            icon: const Icon(Icons.swap_vert),
+            label: const Text('Network activity'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const NetworkLedgerScreen())),
           ),
           OutlinedButton.icon(
             key: const ValueKey('open-field-test'),

@@ -11,6 +11,7 @@ import '../automotive/session_deadline.dart';
 import '../diagnostics/crash_log.dart';
 import '../l10n/curb_l10n.dart';
 import '../engine/rule_evaluator.dart';
+import '../engine/stay_planner.dart';
 import '../location/bluetooth_auto_pin_service.dart';
 import '../location/foreground_gate.dart';
 import '../location/geo_utils.dart';
@@ -572,6 +573,8 @@ class SessionController extends ChangeNotifier {
     double? hydrantFt,
     DateTime? parkedSince,
     bool sideUnconfirmed = false,
+    Duration? stay,
+    OverrideState? overridesOverride,
   }) =>
       EvalInput(
         segment: seg,
@@ -579,7 +582,8 @@ class SessionController extends ChangeNotifier {
         profile: effectiveProfile,
         mission: mission,
         now: now,
-        overrides: overrides,
+        overrides: overridesOverride ?? overrides,
+        stay: stay,
         overlays: _overlaysAt(seg.lat, seg.lng),
         hydrantDistanceFt: hydrantFt,
         meter: meter,
@@ -600,11 +604,12 @@ class SessionController extends ChangeNotifier {
       DateTime? nowWall,
       bool sideUnconfirmed = false,
       Map<String, List<SignRule>>? tempRules,
-      List<ConstructionPermit>? permits}) async {
+      List<ConstructionPermit>? permits,
+      Duration? stay}) async {
     final now = nowWall ?? NycClock.nowWall();
     // Local, never shared: a shared map was overwritten by concurrent evaluations at a different time (a later arrival),
     // so a map refresh could mix paper-sign rules computed for another moment.
-    final temp = tempRules ?? await buildTempRules(now, mission.horizon);
+    final temp = tempRules ?? await buildTempRules(now, stay ?? mission.horizon);
     final rules = [
       ...await db.rulesFor(seg.segmentId),
       ...?temp[seg.segmentId]
@@ -623,7 +628,30 @@ class SessionController extends ChangeNotifier {
         permits: permitList,
         hydrantFt: hydrant,
         parkedSince: parkedSinceWall,
-        sideUnconfirmed: sideUnconfirmed));
+        sideUnconfirmed: sideUnconfirmed,
+        stay: stay));
+  }
+
+  /// The seven-day strip for one curb: each hour answered by the same evaluator as the map, using this block's rules, meter,
+  /// permits and your paper signs. Weather flags are not carried into future hours; the holiday calendar is.
+  Future<List<StripDay>> weekStrip(CurbSegment seg, {DateTime? startWall}) async {
+    final start = startWall ?? NycClock.nowWall();
+    final temp = await buildTempRules(start, const Duration(days: 8));
+    final rules = [...await db.rulesFor(seg.segmentId), ...?temp[seg.segmentId]];
+    final meter = await db.meterForSegment(seg.segmentId);
+    final unreadable = (await db.unreadableSignsForSegments([seg.segmentId]))[seg.segmentId] ?? 0;
+    final permits = await db.permitsFor(seg.segmentId, endingAfter: start);
+    return WeekStrip.build(
+      startWall: start,
+      evalAt: (t, stay) => RuleEvaluator.evaluate(_evalInput(seg,
+          now: t,
+          rules: rules,
+          meter: meter,
+          unreadable: unreadable,
+          permits: permits,
+          stay: stay,
+          overridesOverride: t.difference(start) < const Duration(hours: 1) ? null : overrides.viewAt(t))),
+    );
   }
 
   int _nearbyGen = 0;

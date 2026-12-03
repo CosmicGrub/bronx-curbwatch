@@ -44,6 +44,39 @@ class FieldTestRegistry {
       expect: 'Cards sit in a left pane and the map stays visible on the right, in both orientations.',
     ),
     FieldCheck(
+      id: 'plan.park_until',
+      group: 'You check these',
+      title: 'Park until, on a block with a known restriction',
+      kind: CheckKind.manual,
+      steps: [
+        'Tap a curb on the map near you that has a posted time limit or a no-parking window later today or tomorrow.',
+        'In the sheet, tap each Park until choice, then Pick a time and choose a time inside the restricted window.',
+      ],
+      expect: 'A time before the restriction reads as fine. A time inside or after it gives a heads-up naming that rule, and matches what the signs on the pole say.',
+    ),
+    FieldCheck(
+      id: 'plan.week_strip',
+      group: 'You check these',
+      title: 'Seven-day strip matches the real signs',
+      kind: CheckKind.manual,
+      steps: [
+        'Tap a curb with posted signs, then open Next 7 days on this curb.',
+        'Compare two or three hours the strip marks as caution against the sign text on the pole. Also check a holiday if one falls this week.',
+      ],
+      expect: 'Each caution stretch lines up with a sign. Every row has words as well as colour. A holiday that suspends street cleaning shows as clear for that rule.',
+    ),
+    FieldCheck(
+      id: 'net.ledger_hosts',
+      group: 'You check these',
+      title: 'Network activity lists only expected hosts',
+      kind: CheckKind.manual,
+      steps: [
+        'Use the app normally for a few minutes: open the map, search an address, open Drive to, then check the weather route.',
+        'Open Settings, then Diagnostics, then Network activity.',
+      ],
+      expect: 'Only the declared hosts show requests. Blocked attempts says None. No line shows an address, a place or a plate.',
+    ),
+    FieldCheck(
       id: 'nav.offline_weather',
       group: 'You check these',
       title: 'Offline route says "weather not checked"',

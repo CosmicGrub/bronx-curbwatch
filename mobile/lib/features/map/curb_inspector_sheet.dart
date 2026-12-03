@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'transit_notes_view.dart';
 
 import '../../core/engine/rule_evaluator.dart';
+import '../../core/models/override_state.dart';
 import '../../core/models/data_freshness.dart';
 import '../../core/location/geo_utils.dart';
 import '../../core/models/street_risk.dart';
@@ -13,6 +14,7 @@ import '../../core/sync/nyc_open_data.dart';
 import '../../core/theme/app_theme.dart';
 import 'garage_fallback_card.dart';
 import 'likelihood_widgets.dart';
+import 'curb_planner_card.dart';
 import 'pay_for_parking.dart';
 import 'report_311_sheet.dart';
 import 'verdict_hero.dart';
@@ -318,6 +320,12 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
             ),
         ],
         const SizedBox(height: 18),
+        CurbPlannerCard(
+          key: ValueKey('planner-${seg.segmentId}'),
+          nowWall: NycClock.nowWall,
+          stayVerdict: (stay) => widget.controller.evaluateSegment(seg, stay: stay),
+          loadStrip: () => widget.controller.weekStrip(seg),
+        ),
         Row(children: [
           if (seg.oppositeSegmentId != null)
             Expanded(

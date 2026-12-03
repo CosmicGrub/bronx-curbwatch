@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import '../privacy/network_ledger.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -83,10 +84,14 @@ class CurbWatchApi {
       : _capStore = capStore,
         _random = random ?? Random(),
         baseUrl = (baseUrl ?? const String.fromEnvironment('CURBWATCH_API', defaultValue: '')).replaceAll(RegExp(r'/+$'), ''),
-        _http = client ?? http.Client(),
+        _http = client ?? LedgerClient(),
         _now = now ?? DateTime.now,
         _verifier = verifier ?? ManifestVerifier.fromEnvironment(),
-        _serialStore = serialStore;
+        _serialStore = serialStore {
+    // Only the host this build was configured for is declared; an unset service stays undeclared and so unreachable.
+    final h = this.baseUrl.isEmpty ? null : Uri.tryParse(this.baseUrl)?.host;
+    if (client == null && h != null && h.isNotEmpty) NetworkLedger.instance.allowHost(h, 'CurbWatch pack and report service');
+  }
 
   final String baseUrl;
   final http.Client _http;

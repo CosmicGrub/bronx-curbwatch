@@ -3,13 +3,14 @@ import 'dart:convert';
 import 'dart:io' show SocketException;
 import 'dart:math' as math;
 
+import '../privacy/network_ledger.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/sr311.dart';
 
 /// Direct, key-less client for public NYC Open Data (Socrata) datasets, so these features work with no CurbWatch server.
 class NycOpenData {
-  NycOpenData({http.Client? client}) : _http = client ?? http.Client();
+  NycOpenData({http.Client? client}) : _http = client ?? LedgerClient();
   final http.Client _http;
   static const _host = 'data.cityofnewyork.us';
 

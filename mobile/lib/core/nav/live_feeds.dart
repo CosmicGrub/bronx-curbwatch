@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../privacy/network_ledger.dart';
 import 'package:http/http.dart' as http;
 
 import 'conditions.dart';
@@ -9,7 +10,7 @@ import 'conditions.dart';
 /// (National Weather Service). Neither request carries where you are: closures are asked for the whole city, and weather is
 /// asked for a fixed point in the borough, never your position.
 class LiveFeeds {
-  LiveFeeds({http.Client? client, DateTime Function()? clock}) : _http = client ?? http.Client(), _clock = clock ?? DateTime.now;
+  LiveFeeds({http.Client? client, DateTime Function()? clock}) : _http = client ?? LedgerClient(), _clock = clock ?? DateTime.now;
 
   final http.Client _http;
   final DateTime Function() _clock;

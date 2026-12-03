@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show SocketException;
 
+import '../privacy/network_ledger.dart';
 import 'package:http/http.dart' as http;
 import '../diagnostics/crash_log.dart';
 
@@ -40,7 +41,7 @@ class GeoSearchResult {
 /// Key-less client for NYC GeoSearch (Pelias, NYC Planning Labs). Never throws: failures come back as [GeoSearchResult.error].
 class GeoSearchClient {
   GeoSearchClient({http.Client? client, this.timeout = const Duration(seconds: 8), DateTime Function()? now, this.cooldown = const Duration(seconds: 10)})
-      : _http = client ?? http.Client(),
+      : _http = client ?? LedgerClient(),
         _now = now ?? DateTime.now;
   final http.Client _http;
   final Duration timeout;

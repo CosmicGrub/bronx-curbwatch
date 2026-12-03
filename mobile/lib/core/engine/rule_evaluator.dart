@@ -111,6 +111,7 @@ class EvalInput {
     this.packBuiltAt,
     this.unreadableSigns = 0,
     this.sideUnconfirmed = false,
+    this.stay,
   });
 
   final CurbSegment segment;
@@ -139,6 +140,9 @@ class EvalInput {
 
   /// The parking side was a coin flip between the two curbs and nobody has confirmed it.
   final bool sideUnconfirmed;
+
+  /// How long you mean to stay, in real hours. Null means the mission's usual horizon. Park-until and the week strip use it.
+  final Duration? stay;
 }
 
 class CurbVerdict {
@@ -310,7 +314,7 @@ class RuleEvaluator {
     final p = i.profile;
     final seg = i.segment;
     final ov = i.overrides;
-    final realHorizon = i.mission.horizon;
+    final realHorizon = i.stay ?? i.mission.horizon;
     // The stay is measured in real hours; the engine compares wall-clock values. Across a clock change a wall-clock "+24 h" is
     // really 23 h (spring forward) or 25 h (fall back), so convert the stay end through the real instant first.
     final horizon = NycClock.toWall(NycClock.toInstant(now).add(realHorizon)).difference(now);

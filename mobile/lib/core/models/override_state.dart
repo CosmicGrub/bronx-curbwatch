@@ -103,6 +103,21 @@ class OverrideState {
   HolidayType holidayOn(DateTime wall) => calendar[NycClock.dateOnly(wall)]?.type ?? HolidayType.none;
   HolidayEntry? entryOn(DateTime wall) => calendar[NycClock.dateOnly(wall)];
 
+  /// What this state can honestly say about a moment other than now: the holiday calendar and the school-day rule hold for any
+  /// date, but today's snow, flood and flight-restriction flags do not, so they are switched off.
+  OverrideState viewAt(DateTime wall) => OverrideState(
+        calendar: calendar,
+        schoolInSessionToday: schoolInSessionOn(wall),
+        snowAlert: false,
+        floodWarning: false,
+        stadiumLockoutStart: stadiumLockoutStart,
+        stadiumLockoutEnd: stadiumLockoutEnd,
+        nextStadiumLockoutStart: nextStadiumLockoutStart,
+        tfrActive: false,
+        fetchedAt: fetchedAt,
+        fromServer: fromServer,
+      );
+
   bool aspSuspendedOn(DateTime wall) => holidayOn(wall) != HolidayType.none;
 
   /// DOE school day heuristic (weekdays between the first Thursday after Labor Day and June 26,
