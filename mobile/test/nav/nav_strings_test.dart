@@ -30,6 +30,8 @@ void main() {
         TurnKind.sharpLeft: ['Make a sharp left', 'Make a sharp left onto $st'],
         TurnKind.uTurn: ['Make a U-turn', 'Make a U-turn'],
         TurnKind.ramp: ['Take the ramp', 'Take the ramp to $st'],
+        TurnKind.keepLeft: ['Keep left', 'Keep left onto $st'],
+        TurnKind.keepRight: ['Keep right', 'Keep right onto $st'],
         TurnKind.arrive: ['You have arrived', 'You have arrived'],
       };
       for (final e in want.entries) {

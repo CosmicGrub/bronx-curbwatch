@@ -4,7 +4,7 @@ import 'road_graph.dart';
 import 'router.dart';
 import 'street_names.dart';
 
-enum TurnKind { depart, straight, slightRight, right, sharpRight, uTurn, sharpLeft, left, slightLeft, ramp, arrive }
+enum TurnKind { depart, straight, slightRight, right, sharpRight, uTurn, sharpLeft, left, slightLeft, ramp, arrive, keepLeft, keepRight }
 
 /// One instruction: what to do at [at], and how far it is from the previous instruction.
 class NavStep {
@@ -51,6 +51,46 @@ class Maneuvers {
     return TurnKind.uTurn;
   }
 
+  /// Fork test at the junction where the route goes from edge [a] onto edge [b]. Returns -1 when the chosen branch is the LEFT
+  /// of two near-parallel ways, +1 when it is the RIGHT one, 0 when it is not a fork. A fork needs another legal way out
+  /// that leaves within [forkGapDeg] of the chosen branch, with both branches close to straight ahead; an ordinary
+  /// grid crossing (branches about 90 degrees apart) never qualifies. The graph only lists legal directions, so a wrong-way
+  /// branch cannot make a false fork. Left exits on NYC expressways are the reason: an unprompted driver takes the wrong one.
+  static int forkSide(RoadGraph g, int a, int b) {
+    const forkGapDeg = 35.0;
+    const aheadDeg = 60.0;
+    final node = g.eTo[a];
+    final angB = turnAngle(g.eEndBearing[a], g.eStartBearing[b]);
+    if (angB.abs() >= aheadDeg) return 0;
+    final bIsRamp = g.segs[g.eSeg[b]].rwType == 9;
+    final bKey = g.nameKeyOfIdx(g.segs[g.eSeg[b]].nameIdx);
+    double? nearest;
+    var onLeft = false, onRight = false;
+    for (final f in g.outEdges[node]) {
+      if (f == b) continue;
+      if (g.eTo[f] == g.eFrom[a]) continue; // the way back
+      if (g.eTo[f] == g.eTo[b]) continue; // a duplicate of the same way
+      // An exit ramp beside the road you stay on is not a fork (passing every exit would be noise; taking one is its own
+      // "take the ramp" step). Only ways of the same kind compete: road against road, ramp against ramp.
+      if ((g.segs[g.eSeg[f]].rwType == 9) != bIsRamp) continue;
+      // A second carriageway or service lane of the very road we are on (same name) is not a different way to go.
+      if (g.nameKeyOfIdx(g.segs[g.eSeg[f]].nameIdx) == bKey) continue;
+      final angF = turnAngle(g.eEndBearing[a], g.eStartBearing[f]);
+      if (angF.abs() >= aheadDeg) continue;
+      if ((angB - angF).abs() >= forkGapDeg) continue;
+      if ((angB - angF).abs() < 1) return 0; // same bearing: left and right cannot be told apart, so say nothing
+      if (angF < angB) {
+        onLeft = true;
+      } else {
+        onRight = true;
+      }
+      if (nearest == null || (angB - angF).abs() < (angB - nearest).abs()) nearest = angF;
+    }
+    if (nearest == null) return 0;
+    if (onLeft && onRight) return 0; // the middle road of three: straight on, not "keep"
+    return angB < nearest ? -1 : 1;
+  }
+
   /// Turn a route into spoken-style steps. Consecutive pieces of the same street merge into one leg; a change of street name
   /// while going straight gives "Continue onto ...".
   static List<NavStep> build(RoadGraph g, RoutePlan plan, {double secondsPerMeter = 0}) {
@@ -74,6 +114,12 @@ class Maneuvers {
       final same = sa.nameIdx == sb.nameIdx || g.nameKeyOfIdx(sa.nameIdx) == g.nameKeyOfIdx(sb.nameIdx);
       final rampEntry = StreetNames.isRamp(g.names[sb.nameIdx], rwType: sb.rwType) && !StreetNames.isRamp(g.names[sa.nameIdx], rwType: sa.rwType);
       final kind = kindFor(angle);
+      // Only where the road changes name: staying on the same road past a side road or exit needs no cue.
+      final fork = (!same && !rampEntry) ? forkSide(g, a, b) : 0;
+      if (fork != 0 && (kind == TurnKind.straight || kind == TurnKind.slightLeft || kind == TurnKind.slightRight)) {
+        steps.add(_mk(plan, fork < 0 ? TurnKind.keepLeft : TurnKind.keepRight, nameFor(b), starts[i], 0));
+        continue;
+      }
       final bothRamps = StreetNames.isRamp(g.names[sb.nameIdx], rwType: sb.rwType) && StreetNames.isRamp(g.names[sa.nameIdx], rwType: sa.rwType);
       if (bothRamps && (kind == TurnKind.straight || kind == TurnKind.slightLeft || kind == TurnKind.slightRight)) continue;
       if (same && kind == TurnKind.straight) continue; // still the same street

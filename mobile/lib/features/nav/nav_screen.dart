@@ -486,6 +486,8 @@ class _NavScreenState extends State<NavScreen> {
         TurnKind.sharpLeft => Icons.turn_sharp_left,
         TurnKind.left => Icons.turn_left,
         TurnKind.slightLeft => Icons.turn_slight_left,
+        TurnKind.keepLeft => Icons.fork_left,
+        TurnKind.keepRight => Icons.fork_right,
         TurnKind.ramp => Icons.ramp_right,
         TurnKind.arrive => Icons.flag,
       };

@@ -1804,6 +1804,32 @@
     },
     "x-safety": true
   },
+  "navKeepLeft": "Keep left",
+  "@navKeepLeft": {
+    "x-safety": true
+  },
+  "navKeepLeftOnto": "Keep left onto {street}",
+  "@navKeepLeftOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
+  "navKeepRight": "Keep right",
+  "@navKeepRight": {
+    "x-safety": true
+  },
+  "navKeepRightOnto": "Keep right onto {street}",
+  "@navKeepRightOnto": {
+    "placeholders": {
+      "street": {
+        "type": "String"
+      }
+    },
+    "x-safety": true
+  },
   "navBearLeft": "Bear left",
   "@navBearLeft": {
     "x-safety": true

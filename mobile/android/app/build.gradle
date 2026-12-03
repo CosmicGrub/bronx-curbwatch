@@ -87,9 +87,7 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-        implementation "androidx.health.connect:connect-client:1.1.0"   // Samsung Health / watch steps via Health Connect (read steps only)
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
-    coreLibraryDesugaringEnabled true   // required by flutter_local_notifications
+        coreLibraryDesugaringEnabled true   // required by flutter_local_notifications
     }
 
     kotlinOptions {
@@ -153,6 +151,8 @@ dependencies {
     testImplementation "androidx.test:core:1.6.1"
     implementation "androidx.core:core-ktx:1.15.0"
     implementation "com.google.android.gms:play-services-location:21.3.0"   // Activity Recognition transitions (R3)
+    implementation "androidx.health.connect:connect-client:1.1.0"   // Samsung Health / watch steps via Health Connect (read steps only)
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
 }
 

@@ -58,6 +58,10 @@ class NavStrings {
         return has ? _l.navSharpRightOnto(street) : _l.navSharpRight;
       case TurnKind.sharpLeft:
         return has ? _l.navSharpLeftOnto(street) : _l.navSharpLeft;
+      case TurnKind.keepLeft:
+        return has ? _l.navKeepLeftOnto(street) : _l.navKeepLeft;
+      case TurnKind.keepRight:
+        return has ? _l.navKeepRightOnto(street) : _l.navKeepRight;
       case TurnKind.uTurn:
         return _l.navUTurn;
       case TurnKind.ramp:
