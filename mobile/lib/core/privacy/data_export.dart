@@ -25,7 +25,7 @@ class DataExporter {
   static const jsonName = 'curbwatch_export.json';
 
   /// Exact setting keys that never leave the phone in an export.
-  static const excludedSettingKeys = {'install_id', 'install_id_born', 'seed_rev', 'overrides_json', 'closures_json', 'closures_at'};
+  static const excludedSettingKeys = {'install_id', 'install_id_born', 'fieldtest_results_v1', 'fieldtest_device_v1', 'fieldtest_note_v1', 'seed_rev', 'overrides_json', 'closures_json', 'closures_at'};
 
   static final _secretLike = RegExp(r'(secret|token|password|passwd|mac|private|credential|api_?key)', caseSensitive: false);
 

@@ -71,6 +71,7 @@ class DataWiper {
     RegExp(r'^dispute_.*\.pdf$'),
     RegExp(r'^curbwatch_vault\.csv$'),
     RegExp(r'^curbwatch_export_.*\.zip$'),
+    RegExp(r'^curbwatch_fieldtest_.*\.json$'),
     RegExp(r'^ocr_\d+\.png$'),
     RegExp(r'^(image_picker|scaled)_.*\.(jpe?g|png|webp|heic)$', caseSensitive: false),
   ];

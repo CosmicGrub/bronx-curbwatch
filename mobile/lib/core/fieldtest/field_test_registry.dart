@@ -1,0 +1,99 @@
+import 'field_test_model.dart';
+
+/// Every check the app can ask a tester to run. RULE: any feature that cannot be proven by a unit test gets a [FieldCheck]
+/// here in the same change (a guard test enforces unique ids, steps for manual checks, and a probe for every auto check).
+class FieldTestRegistry {
+  FieldTestRegistry._();
+
+  static const List<FieldCheck> checks = [
+    // ---- measured by the app itself ----
+    FieldCheck(id: 'storage.db_encrypted', group: 'Measured by the app', title: 'Saved data is encrypted on this phone', kind: CheckKind.auto, expect: 'Passes when the database opened in encrypted mode.'),
+    FieldCheck(id: 'storage.secure_roundtrip', group: 'Measured by the app', title: 'Secure key storage works', kind: CheckKind.auto, expect: 'Writes, reads back and deletes a throwaway value in the Android Keystore store.'),
+    FieldCheck(id: 'data.seed_revision', group: 'Measured by the app', title: 'Curb data is the newest bundled version', kind: CheckKind.auto, expect: 'The installed data revision equals the one this build ships (flood flags, meters).'),
+    FieldCheck(id: 'eval.parity', group: 'Measured by the app', title: 'Map list and parking verdict agree', kind: CheckKind.auto, needs: 'Open the map first so nearby blocks are loaded', expect: 'Every nearby block gets the same verdict from both paths (0 mismatches).'),
+    FieldCheck(id: 'screen.geometry', group: 'Measured by the app', title: 'Screen size and fold state recorded', kind: CheckKind.auto, needs: 'Run it once per screen: Fold 5 cover, Fold 5 inner, Tab S9 FE', expect: 'Records window size, text scale and hinge; no pass or fail, it labels your other results.'),
+    FieldCheck(id: 'notif.enabled', group: 'Measured by the app', title: 'Notifications are allowed', kind: CheckKind.auto, expect: 'Passes when Android allows this app to post notifications (alarms need it).'),
+    FieldCheck(id: 'net.weather', group: 'Measured by the app', title: 'Forecast reachable', kind: CheckKind.auto, expect: 'Records whether the weather check answered or reported "not checked".'),
+    FieldCheck(id: 'privacy.install_id_clock', group: 'Measured by the app', title: 'Anonymous report id has a start time', kind: CheckKind.auto, expect: 'Passes when the id has a start time and is under 31 days old. The id itself is never read into the report.'),
+
+    // ---- you do these ----
+    FieldCheck(
+      id: 'notif.lockscreen_private',
+      group: 'You check these',
+      title: 'Lock-screen alerts hide the street',
+      kind: CheckKind.manual,
+      steps: ['Park here (or start a test session) on a block with a restriction coming up, and set the shortest alert lead in Settings.', 'Lock the phone and wait for the alert.', 'Read the lock screen without unlocking.'],
+      expect: 'The lock screen shows a generic message with no street name. After unlocking, the full text shows.',
+    ),
+    FieldCheck(
+      id: 'fold.mid_use',
+      group: 'You check these',
+      title: 'Folding and unfolding keeps your place',
+      kind: CheckKind.manual,
+      needs: 'Galaxy Z Fold 5',
+      steps: ['Open the map and select a block so its card is showing.', 'Unfold the phone, then fold it again, a few times.'],
+      expect: 'The same block stays selected, nothing crashes or resets, the layout fits both screens.',
+    ),
+    FieldCheck(
+      id: 'nav.two_pane',
+      group: 'You check these',
+      title: 'Two-pane navigation on the big screens',
+      kind: CheckKind.manual,
+      needs: 'Fold 5 inner screen or Tab S9 FE',
+      steps: ['Open Drive to and choose any destination to reach the route preview.', 'Rotate the screen on the tablet.'],
+      expect: 'Cards sit in a left pane and the map stays visible on the right, in both orientations.',
+    ),
+    FieldCheck(
+      id: 'nav.offline_weather',
+      group: 'You check these',
+      title: 'Offline route says "weather not checked"',
+      kind: CheckKind.manual,
+      steps: ['Turn on airplane mode.', 'Open Drive to, choose a destination and reach the route preview.', 'Turn airplane mode off again.'],
+      expect: 'The route summary includes "weather not checked". It must not say or imply the weather is clear.',
+    ),
+    FieldCheck(
+      id: 'park.meter_parity',
+      group: 'You check these',
+      title: 'Metered block reads the same before and after parking',
+      kind: CheckKind.manual,
+      steps: ['On the map, find a block that shows a meter and read its verdict.', 'Park there and read the verdict on the parked card.'],
+      expect: 'Both say the same thing about the meter (this was a real bug before wave 0d).',
+    ),
+    FieldCheck(
+      id: 'vault.restart',
+      group: 'You check these',
+      title: 'Vault photo survives closing the app',
+      kind: CheckKind.manual,
+      steps: ['Add a photo to the vault.', 'Force-stop the app from Android settings, then open it again.', 'Open the photo.'],
+      expect: 'The photo opens. If it does not, share the diagnostic log too.',
+    ),
+    FieldCheck(
+      id: 'text.scale',
+      group: 'You check these',
+      title: 'Large text and display zoom',
+      kind: CheckKind.manual,
+      steps: ['In Android settings set font size to the largest and display size to large.', 'Open the map, a block card, Settings and Drive to.'],
+      expect: 'Nothing is cut off or overlapping; every button can still be tapped.',
+    ),
+    FieldCheck(
+      id: 'auto.android_auto',
+      group: 'You check these',
+      title: 'Android Auto parking screens',
+      kind: CheckKind.manual,
+      needs: 'A car or Desktop Head Unit',
+      safety: 'Only while parked, or with a passenger running the test. Never while driving.',
+      steps: ['Connect to Android Auto and open Bronx CurbWatch.', 'Open the nearby list and a block; try Park here and Flip side.'],
+      expect: 'The list loads, Park here starts a session, Flip side changes it, the phone shows the same state.',
+    ),
+    FieldCheck(
+      id: 'wipe.delete_all',
+      group: 'You check these',
+      title: 'Delete all my data (do this last)',
+      kind: CheckKind.manual,
+      steps: ['Do every other check first, and share the report.', 'Settings, Privacy, Delete all my data.', 'Reopen the app.'],
+      expect: 'The app starts fresh, with no vault entries, no vehicle profile and no saved results here.',
+    ),
+  ];
+
+  static FieldCheck? byId(String id) => checks.where((c) => c.id == id).firstOrNull;
+}

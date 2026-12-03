@@ -8,6 +8,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 
 import '../../core/diagnostics/crash_log.dart';
+import '../../core/fieldtest/field_test_store.dart';
+import 'field_test_live.dart';
+import 'field_test_screen.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/display_format.dart';
@@ -1288,7 +1291,7 @@ class _DiagnosticsBlockState extends State<_DiagnosticsBlock> {
         Text('Diagnostic log', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
         const Text(
-            'Errors are logged on this phone only. Nothing is uploaded unless you share the file.'),
+            'Errors are logged on this phone only. Nothing is uploaded unless you share the file. "Field test" is a guided checklist for testing on a real device.'),
         const SizedBox(height: 6),
         Wrap(spacing: 8, children: [
           OutlinedButton.icon(
@@ -1299,6 +1302,22 @@ class _DiagnosticsBlockState extends State<_DiagnosticsBlock> {
               if (mounted)
                 setState(() =>
                     _note = ok ? 'Log ready to share.' : 'No errors logged.');
+            },
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('open-field-test'),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Field test'),
+            onPressed: () {
+              final c = widget.env.c;
+              Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => FieldTestScreen(
+                            store: FieldTestStore(DbFieldKv(c.db)),
+                            envFor: (ctx) => LiveProbeEnv.build(c, MediaQuery.of(ctx)),
+                            osVersion: LiveProbeEnv.osVersion(),
+                          )));
             },
           ),
           TextButton(
