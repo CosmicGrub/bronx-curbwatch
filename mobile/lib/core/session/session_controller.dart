@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:uuid/uuid.dart';
 
 import '../automotive/automotive_bridge.dart';
@@ -400,6 +401,8 @@ class SessionController extends ChangeNotifier {
     unawaited(refreshClosures());
     _ticker = Timer.periodic(const Duration(seconds: 60), (_) {
       if (_disposed) return;
+      // Nothing is on screen and nothing is being watched: skip the database read and GPS fix. The app refreshes on resume.
+      if (session == null && !_appVisible()) return;
       refreshNearby(notify: true).catchError((Object e, StackTrace st) {
         CrashLog.recordError('nearby refresh', e,
             st); // a failed tick must not become an unhandled async error
@@ -1074,7 +1077,18 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Called when the app returns to the foreground (and after start-up). Resolves a pending cue with a FOREGROUND fix.
-  Future<void> onAppResumed() => resolvePendingCarStop();
+  Future<void> onAppResumed() async {
+    await resolvePendingCarStop();
+    if (!_disposed && session == null) {
+      unawaited(refreshNearby(notify: true).catchError((Object e, StackTrace st) => CrashLog.recordError('resume refresh', e, st)));
+    }
+  }
+
+  /// True while the app is in the foreground (or the state is unknown, as in tests, so ticks keep working there).
+  bool _appVisible() {
+    final st = WidgetsBinding.instance.lifecycleState;
+    return st == null || st == AppLifecycleState.resumed;
+  }
 
   /// If a cue is pending and the app is on screen: read one fix, resolve the curb and park (fresh cue) or ask (older cue).
   /// Nothing happens in the background, and a missing fix keeps the cue until it ages out.

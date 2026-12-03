@@ -55,6 +55,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   fake_async: ^1.3.1               # deterministic timers in tests (no wall-clock sleeps)
+  sqflite_common_ffi: ^2.4.7
 
 flutter:
   generate: true                   # gen-l10n: ARB files in lib/l10n -> AppLocalizations (generated Dart is git-ignored)
