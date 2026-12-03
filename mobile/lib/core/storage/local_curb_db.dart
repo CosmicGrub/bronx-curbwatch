@@ -16,6 +16,7 @@ import 'pack_registry.dart';
 import 'sqlcipher_gateway.dart';
 import 'user_db_crypto.dart';
 import '../diagnostics/crash_log.dart';
+import 'user_db_schema.dart';
 
 /// Offline curb store.
 ///   * `seed`  : read-mostly borough pack (`bronx_curbs_seed.db`), replaced by pack downloads, patched by deltas.
@@ -92,10 +93,16 @@ class LocalCurbDb {
       await db.execute(SqfliteProfileRowStore.createSql);
     }
 
+    Future<void> onUpgrade(dynamic db, int from, int to) async {
+      for (final q in userDbUpgradeSql(from, to)) {
+        await db.execute(q);
+      }
+    }
+
     final user = switch (plan.mode) {
-      UserDbMode.encrypted => await sc.openDatabase(plan.path, version: 1, onCreate: onCreate, password: plan.key),
-      UserDbMode.plaintextFallback => await sc.openDatabase(plan.path, version: 1, onCreate: onCreate),
-      UserDbMode.memoryOnly => await sc.openDatabase(sc.inMemoryDatabasePath, version: 1, onCreate: onCreate, singleInstance: false),
+      UserDbMode.encrypted => await sc.openDatabase(plan.path, version: userDbVersion, onCreate: onCreate, onUpgrade: onUpgrade, password: plan.key),
+      UserDbMode.plaintextFallback => await sc.openDatabase(plan.path, version: userDbVersion, onCreate: onCreate, onUpgrade: onUpgrade),
+      UserDbMode.memoryOnly => await sc.openDatabase(sc.inMemoryDatabasePath, version: userDbVersion, onCreate: onCreate, onUpgrade: onUpgrade, singleInstance: false),
     };
     var seedDb = seed;
     final rev = await user.query('settings', where: 'k = ?', whereArgs: ['seed_rev']);

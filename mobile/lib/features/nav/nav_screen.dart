@@ -24,7 +24,12 @@ import 'nav_controller.dart';
 /// Geolocator-backed fixes for guidance. Asks for "while in use" location only.
 class GeolocatorNavPositions implements NavPositionSource {
   NavFix _fix(Position p) => NavFix(p.latitude, p.longitude,
-      speedMps: p.speed >= 0 ? p.speed : null, heading: p.heading >= 0 ? p.heading : null, accuracyM: p.accuracy);
+      speedMps: p.speed >= 0 ? p.speed : null,
+      heading: p.heading >= 0 ? p.heading : null,
+      accuracyM: p.accuracy,
+      timestamp: p.timestamp,
+      speedAccuracyMps: p.speedAccuracy > 0 ? p.speedAccuracy : null,
+      isMocked: p.isMocked);
 
   Future<bool> _allowed() async {
     if (!await Geolocator.isLocationServiceEnabled()) return false;

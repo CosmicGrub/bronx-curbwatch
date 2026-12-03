@@ -23,12 +23,22 @@ enum NavPhase { loading, search, preview, guiding, arrived, error }
 
 /// One fix from the phone's location provider.
 class NavFix {
-  const NavFix(this.lat, this.lng, {this.speedMps, this.heading, this.accuracyM = 10});
+  const NavFix(this.lat, this.lng, {this.speedMps, this.heading, this.accuracyM = 10, this.timestamp, this.speedAccuracyMps, this.isMocked = false});
   final double lat;
   final double lng;
   final double? speedMps;
   final double? heading;
   final double accuracyM;
+
+  /// When the phone took the fix (null in tests and older sources). Needed to integrate speed into distance without being fooled
+  /// by a burst of delayed fixes.
+  final DateTime? timestamp;
+
+  /// Reported error of [speedMps] in m/s, when the phone says (0 or negative from the plugin means unknown, stored as null).
+  final double? speedAccuracyMps;
+
+  /// True when Android flags the fix as coming from a mock-location app. Such fixes must never be counted as distance.
+  final bool isMocked;
 }
 
 /// Where fixes come from. The app uses Geolocator; tests pass a fake.
