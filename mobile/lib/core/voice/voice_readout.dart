@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../diagnostics/crash_log.dart';
+import 'speech_policy.dart';
 
 /// Spoken readout of verdicts for hands-free use. Fails silently if the device has no TTS engine.
 class VoiceReadout {
   FlutterTts? _tts;
   bool _broken = false;
+  final SpeechPolicy _policy = SpeechPolicy();
+  String? _heldLang;
+  bool _handlersSet = false;
 
   /// Speech rate from Settings (0.5 is the original value).
   double rate = 0.5;
@@ -23,17 +29,41 @@ class VoiceReadout {
         if (found == null) return false;
         lang = found;
       }
-      await t.setLanguage(lang);
-      await t.setSpeechRate(rate);
-      await t.stop();
-      await t.speak(text);
-      return true;
+      if (!_handlersSet) {
+        _handlersSet = true;
+        t.setCompletionHandler(_onPlaybackEnded);
+        t.setCancelHandler(_onPlaybackEnded);
+        t.setErrorHandler((_) => _onPlaybackEnded());
+      }
+      switch (_policy.request(text)) {
+        case SpeechAction.drop:
+          return true;
+        case SpeechAction.hold:
+          _heldLang = lang; // spoken when the current prompt finishes, if still fresh (see SpeechPolicy)
+          return true;
+        case SpeechAction.speakNow:
+          await _play(t, text, lang);
+          return true;
+      }
     } catch (e, st) {
       _broken = true;
       CrashLog.recordError('text to speech', e, st);
       debugPrint('TTS unavailable: $e');
       return true;
     }
+  }
+
+  Future<void> _play(FlutterTts t, String text, String lang) async {
+    await t.setLanguage(lang);
+    await t.setSpeechRate(rate);
+    await t.speak(text); // the engine flushes anything stuck; SpeechPolicy never lets us cut a live prompt
+  }
+
+  void _onPlaybackEnded() {
+    final next = _policy.finished();
+    final t = _tts;
+    if (next == null || t == null || _broken) return;
+    unawaited(_play(t, next, _heldLang ?? 'en-US').catchError((Object e, StackTrace st) => CrashLog.recordError('text to speech queue', e, st)));
   }
 
   bool _duckingSet = false;
@@ -75,6 +105,7 @@ class VoiceReadout {
   }
 
   Future<void> stop() async {
+    _policy.reset();
     try {
       await _tts?.stop();
     } catch (_) {
