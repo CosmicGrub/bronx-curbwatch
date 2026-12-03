@@ -310,7 +310,10 @@ class RuleEvaluator {
     final p = i.profile;
     final seg = i.segment;
     final ov = i.overrides;
-    final horizon = i.mission.horizon;
+    final realHorizon = i.mission.horizon;
+    // The stay is measured in real hours; the engine compares wall-clock values. Across a clock change a wall-clock "+24 h" is
+    // really 23 h (spring forward) or 25 h (fall back), so convert the stay end through the real instant first.
+    final horizon = NycClock.toWall(NycClock.toInstant(now).add(realHorizon)).difference(now);
     final span = horizon + const Duration(hours: 1);
     final findings = <Finding>[];
     var sweeperLock = false;
@@ -540,11 +543,14 @@ class RuleEvaluator {
     if (i.mission != Mission.quickDropOff) {
       for (final pm in i.permits) {
         if (!pm.end.isAfter(now)) continue;
+        // A permit alone never proves a curb is closed (most are sidewalk or paperwork permits and carry no side or hours). One that
+        // names no work at all says nothing the driver can act on (in the bundled pack none does), so it is shown as information
+        // and never turns a verdict amber; one with a stated purpose stays a caution. Hard closures come from the street-closure
+        // feed or a posted sign.
+        final sev = (pm.purpose ?? '').trim().isEmpty ? FindingSeverity.info : FindingSeverity.soft;
         if (!pm.start.isAfter(now)) {
-          // A permit alone never proves a curb is closed (most are sidewalk or paperwork permits and carry no side or hours),
-          // so it is a caution. Hard closures come from the street-closure feed or a posted sign.
           add(Finding(
-            severity: FindingSeverity.soft,
+            severity: sev,
             category: RuleCategory.noStopping,
             title: CurbL10n.t.ruleConstructionNowTitle,
             detail: CurbL10n.t.ruleConstructionNowDetail(pm.purpose ?? CurbL10n.t.ruleStreetWorkDefault, _dayHm(pm.end, now)),
@@ -552,7 +558,7 @@ class RuleEvaluator {
           ));
         } else if (pm.start.difference(now) <= horizon) {
           add(Finding(
-            severity: FindingSeverity.soft,
+            severity: sev,
             category: RuleCategory.noStopping,
             title: CurbL10n.t.ruleConstructionSoonTitle(_dayHm(pm.start, now)),
             detail: CurbL10n.t.ruleConstructionSoonDetail(pm.purpose ?? CurbL10n.t.ruleStreetWorkDefault, _hm(pm.start)),
@@ -631,7 +637,7 @@ class RuleEvaluator {
     final headline = switch (verdict) {
       Verdict.forbidden => governing!.title,
       Verdict.restricted => governing!.title,
-      Verdict.allowed => CurbL10n.t.ruleOkHeadline(horizon.inHours >= 1 ? CurbL10n.t.ruleSpanHours(horizon.inHours.toString()) : CurbL10n.t.ruleSpanMinutes(horizon.inMinutes.toString())),
+      Verdict.allowed => CurbL10n.t.ruleOkHeadline(realHorizon.inHours >= 1 ? CurbL10n.t.ruleSpanHours(realHorizon.inHours.toString()) : CurbL10n.t.ruleSpanMinutes(realHorizon.inMinutes.toString())),
     };
 
     Uncertainty? uncertainty;
