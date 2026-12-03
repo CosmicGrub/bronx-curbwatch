@@ -44,7 +44,17 @@ Widget _app({required Size size, required double hudHeight, required DiscoveryCo
 }
 
 void main() {
-  const sizes = {'320x568': Size(320, 568), '360x640': Size(360, 640)};
+  const sizes = {
+    '320x568': Size(320, 568),
+    '360x640': Size(360, 640),
+    // Galaxy Z Fold 5, in logical dp: cover screen, unfolded portrait-ish, unfolded wide (~1812x2176 px at ~2.6x).
+    'fold5-cover 344x882': Size(344, 882),
+    'fold5-inner 690x829': Size(690, 829),
+    'fold5-inner-landscape 829x690': Size(829, 690),
+    // Galaxy Tab S9 FE (10.9 in, 2304x1440 px): portrait and landscape.
+    'tabS9FE-portrait 800x1280': Size(800, 1280),
+    'tabS9FE-landscape 1280x800': Size(1280, 800),
+  };
   // 130 = bare HUD + chips; 360 = HUD + session card; 900 = every banner at once (must scroll inside its cap).
   const hudHeights = [130.0, 360.0, 900.0];
 

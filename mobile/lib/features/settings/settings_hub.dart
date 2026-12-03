@@ -9,6 +9,7 @@ import '../../core/settings/storage_usage.dart';
 import 'settings_registry.dart';
 import 'settings_widgets.dart';
 import '../../core/l10n/curb_l10n.dart';
+import '../../core/ui/adaptive.dart';
 
 /// Sections whose "Reset section" does something (the others hold no settings, only actions).
 const Set<SettingsSection> kResettableSections = {
@@ -119,7 +120,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
           ),
         ],
       ),
-      body: ListenableBuilder(
+      body: AdaptiveBody(child: ListenableBuilder(
         listenable: Listenable.merge([c, c.settings]),
         builder: (context, _) {
           final searching = _query.trim().isNotEmpty;
@@ -146,7 +147,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
             if (searching) ..._results() else ..._categories(),
           ]);
         },
-      ),
+      )),
     );
   }
 

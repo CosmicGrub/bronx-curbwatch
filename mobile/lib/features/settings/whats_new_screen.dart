@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/release/release_notes.dart';
+import '../../core/ui/adaptive.dart';
 
 String _label(ChangeKind k) => switch (k) {
       ChangeKind.added => 'New',
@@ -54,12 +55,12 @@ class WhatsNewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('What\'s new')),
-        body: ListView.separated(
+        body: AdaptiveBody(child: ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: notes.length,
           separatorBuilder: (_, __) => const Divider(height: 32),
           itemBuilder: (_, i) => ReleaseNoteView(note: notes[i]),
-        ),
+        )),
       );
 }
 

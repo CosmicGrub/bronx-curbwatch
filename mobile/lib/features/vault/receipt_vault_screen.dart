@@ -23,6 +23,7 @@ import '../../core/vault/photo_geotag.dart';
 import '../../core/privacy/photo_vault.dart';
 import '../../core/privacy/secure_image.dart';
 import '../../core/l10n/curb_l10n.dart';
+import '../../core/ui/adaptive.dart';
 
 /// Offline vault: scan receipts, temporary paper signs and summonses. Everything is OCR'd on-device.
 class ReceiptVaultScreen extends StatefulWidget {
@@ -171,12 +172,12 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.document_scanner),
         label: Text(_busy ? CurbL10n.t.vaultReading : CurbL10n.t.vaultScan),
       ),
-      body: TabBarView(controller: _tabs, children: [
+      body: AdaptiveBody(child: TabBarView(controller: _tabs, children: [
         _list(_of({VaultKind.muniReceipt, VaultKind.parkNycReceipt}), 'No receipts yet. Scan a muni-meter or ParkNYC receipt to arm expiry alerts and keep proof of payment.'),
         _list(_of({VaultKind.paperSign}), 'No temporary signs. Scan a paper "No Parking" sign to apply it to your curb verdicts on its dates.'),
         _ticketsTab(),
         _list(_of({VaultKind.spotPhoto, VaultKind.parkRecord}), 'Nothing here yet. Each time you park, a parking record is saved (what the app read about your spot). Add a photo with "Photo of my spot" on the parked card.'),
-      ]),
+      ])),
     );
   }
 

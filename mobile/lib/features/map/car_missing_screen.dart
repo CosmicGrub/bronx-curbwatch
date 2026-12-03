@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/location/tow_pound.dart';
 import '../../core/session/session_controller.dart';
 import '../../core/location/walk_back.dart';
+import '../../core/ui/adaptive.dart';
 
 /// "Car not there?": what the city says to do when you come back and the car is gone. Everything shown is static text copied
 /// from nyc.gov (dated on screen) plus links to the city's own lookup; the app never sends the plate or location anywhere.
@@ -22,7 +23,7 @@ class CarMissingScreen extends StatelessWidget {
     const p = TowPound.bronx;
     return Scaffold(
       appBar: AppBar(title: const Text('Car not there?')),
-      body: SafeArea(
+      body: AdaptiveBody(child: SafeArea(
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text('First, check you are at the right spot.', style: t.titleMedium),
           const SizedBox(height: 4),
@@ -92,7 +93,7 @@ class CarMissingScreen extends StatelessWidget {
               'Information copied from nyc.gov on ${TowPound.verified}. The city\'s pages win if anything has changed.',
               style: t.bodySmall),
         ]),
-      ),
+      )),
     );
   }
 }

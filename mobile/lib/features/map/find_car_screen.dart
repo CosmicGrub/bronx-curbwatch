@@ -14,6 +14,7 @@ import '../../core/session/session_controller.dart';
 import '../../core/settings/display_format.dart';
 import '../../core/vault/spot_photo.dart';
 import 'car_missing_screen.dart';
+import '../../core/ui/adaptive.dart';
 
 /// "Guide me to the car": a big arrow that turns toward the car as you walk, with the distance, plain-words direction, optional
 /// vibration pulses that quicken as you get close, optional spoken directions, and screen-reader announcements. It reads the
@@ -194,7 +195,7 @@ class _FindCarScreenState extends State<FindCarScreen>
     final moveBy = verdict?.moveBy;
     return Scaffold(
       appBar: AppBar(title: const Text('Guide me to the car')),
-      body: SafeArea(
+      body: AdaptiveBody(child: SafeArea(
         child: s == null
             ? const Center(
                 child: Padding(
@@ -294,7 +295,7 @@ class _FindCarScreenState extends State<FindCarScreen>
                   label: const Text('Car not there?'),
                 ),
               ]),
-      ),
+      )),
     );
   }
 }

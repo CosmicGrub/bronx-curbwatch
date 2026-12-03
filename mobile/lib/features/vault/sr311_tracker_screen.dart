@@ -7,6 +7,7 @@ import '../../core/session/session_controller.dart';
 import '../../core/storage/sr311_store.dart';
 import '../../core/sync/nyc_open_data.dart';
 import '../../core/diagnostics/crash_log.dart';
+import '../../core/ui/adaptive.dart';
 
 /// Saved 311 request numbers with a live status lookup from NYC Open Data. The agency's closure text is shown exactly as published.
 class Sr311TrackerScreen extends StatefulWidget {
@@ -79,7 +80,7 @@ class _Sr311TrackerScreenState extends State<Sr311TrackerScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('311 requests')),
       floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Save number')),
-      body: _items.isEmpty
+      body: AdaptiveBody(child: _items.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
@@ -93,7 +94,7 @@ class _Sr311TrackerScreenState extends State<Sr311TrackerScreen> {
               itemBuilder: (_, i) => i == _items.length
                   ? Text('Source: NYC Open Data 311 Service Requests (erm2-nwe9). Updates can lag the agency by a day or more. Only the request number is sent, to data.cityofnewyork.us.', style: Theme.of(context).textTheme.bodySmall)
                   : _card(_items[i]),
-            ),
+            )),
     );
   }
 

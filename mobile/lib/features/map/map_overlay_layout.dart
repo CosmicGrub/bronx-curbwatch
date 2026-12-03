@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/ui/adaptive.dart';
+
 /// Lays the map overlays out in ONE flow so they can never cover each other:
 ///
 ///   top    : [hud] (height capped at [hudMaxFraction] of the safe area, scrolls inside the cap)
@@ -40,9 +42,13 @@ class MapOverlayLayout extends StatelessWidget {
           final h = box.maxHeight.isFinite ? box.maxHeight : MediaQuery.sizeOf(context).height;
           final hudMax = h * hudMaxFraction;
           return Column(children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: hudMax),
-              child: SingleChildScrollView(key: hudKey, child: hud),
+            // On a tablet or unfolded Fold the HUD is a card at the left, not a full-width bar.
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: hudMax, maxWidth: kOverlayCardMaxWidth * 1.4),
+                child: SingleChildScrollView(key: hudKey, child: hud),
+              ),
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -54,7 +60,7 @@ class MapOverlayLayout extends StatelessWidget {
                       alignment: Alignment.bottomLeft,
                       child: ConstrainedBox(
                         key: panelKey,
-                        constraints: BoxConstraints(maxHeight: panelMax),
+                        constraints: BoxConstraints(maxHeight: panelMax, maxWidth: kOverlayCardMaxWidth),
                         child: panel,
                       ),
                     ),
