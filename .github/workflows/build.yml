@@ -144,7 +144,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: 'bronx-curbwatch-apk*', merge-multiple: true, path: apk }
       - run: cp apk/*.apk apk/app-release.apk
       - name: Enable KVM
