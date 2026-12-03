@@ -62,6 +62,7 @@ class DataExporter {
     final sessions = await source.sessions();
     final settings = await source.settings();
     final profile = await source.vehicleProfile();
+    final steps = await source.stepsByDay();
 
     final usedNames = <String>{};
     final vault = <Map<String, Object?>>[];
@@ -112,6 +113,7 @@ class DataExporter {
         'Secrets (profile lock, anonymous report token) and cached public data are not included.',
       ],
       'vehicleProfile': profile,
+      'stepsPerDay': steps,
       'vault': vault,
       'disputes': disputes,
       'serviceRequests311': sr311 ?? const <Object>[],

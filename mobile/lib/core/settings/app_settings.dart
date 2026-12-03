@@ -185,6 +185,7 @@ class AppSettings {
     this.kerbLines = false,
     this.shareDepartures = false,
     this.geotagPhotos = true,
+    this.countSteps = false,
     this.parkRecord = true,
     this.autoSide = true,
     this.findCarVoice = false,
@@ -244,6 +245,9 @@ class AppSettings {
 
   /// Default ON. Photos taken with the camera inside the app record where they were taken, on the phone only (see PhotoGeotag).
   final bool geotagPhotos;
+
+  /// Count steps from the phone's step sensor while the app is used (stored on the phone only). Off by default.
+  final bool countSteps;
   final bool parkRecord;
   final bool autoSide;
   final bool findCarVoice;
@@ -305,7 +309,7 @@ class AppSettings {
       'listDensity',
       'langOverride'
     ],
-    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord'],
+    SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord', 'countSteps'],
     SettingsSection.accessibility: [
       'themeMode',
       'highContrast',
@@ -354,6 +358,7 @@ class AppSettings {
     bool? kerbLines,
     bool? shareDepartures,
     bool? geotagPhotos,
+    bool? countSteps,
     bool? parkRecord,
     bool? autoSide,
     bool? findCarVoice,
@@ -398,6 +403,7 @@ class AppSettings {
         kerbLines: kerbLines ?? this.kerbLines,
         shareDepartures: shareDepartures ?? this.shareDepartures,
         geotagPhotos: geotagPhotos ?? this.geotagPhotos,
+        countSteps: countSteps ?? this.countSteps,
         parkRecord: parkRecord ?? this.parkRecord,
         autoSide: autoSide ?? this.autoSide,
         findCarVoice: findCarVoice ?? this.findCarVoice,
@@ -441,6 +447,7 @@ class AppSettings {
         kerbLines: kerbLines,
         shareDepartures: shareDepartures,
         geotagPhotos: geotagPhotos,
+        countSteps: countSteps,
         parkRecord: parkRecord,
         autoSide: autoSide,
         findCarVoice: findCarVoice,
@@ -501,6 +508,7 @@ class AppSettings {
         'kerbLines': kerbLines,
         'shareDepartures': shareDepartures,
         'geotagPhotos': geotagPhotos,
+        'countSteps': countSteps,
         'parkRecord': parkRecord,
         'autoSide': autoSide,
         'findCarVoice': findCarVoice,
@@ -608,6 +616,7 @@ class AppSettings {
       kerbLines: b('kerbLines', base.kerbLines),
       shareDepartures: b('shareDepartures', base.shareDepartures),
       geotagPhotos: b('geotagPhotos', base.geotagPhotos),
+      countSteps: b('countSteps', base.countSteps),
       parkRecord: b('parkRecord', base.parkRecord),
       autoSide: b('autoSide', base.autoSide),
       findCarVoice: b('findCarVoice', base.findCarVoice),

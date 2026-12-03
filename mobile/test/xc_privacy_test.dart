@@ -39,6 +39,8 @@ class _Source implements PrivacySource {
   @override
   Future<Map<String, Object?>?> vehicleProfile() async => null;
   @override
+  Future<Map<String, int>> stepsByDay() async => const {};
+  @override
   Future<void> wipeUserData() async {}
   @override
   Future<int> remainingUserRows() async => 0;

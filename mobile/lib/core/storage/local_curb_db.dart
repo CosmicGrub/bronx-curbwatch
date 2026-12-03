@@ -16,6 +16,7 @@ import 'pack_registry.dart';
 import 'sqlcipher_gateway.dart';
 import 'user_db_crypto.dart';
 import '../diagnostics/crash_log.dart';
+import '../activity/step_ledger.dart';
 import 'user_db_schema.dart';
 
 /// Offline curb store.
@@ -91,6 +92,9 @@ class LocalCurbDb {
       await db.execute('CREATE INDEX idx_vault_kind ON vault(kind, captured_at)');
       await db.execute('CREATE TABLE settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)');
       await db.execute(SqfliteProfileRowStore.createSql);
+      for (final q in userDbUpgradeSql(1, userDbVersion)) {
+        await db.execute(q); // a fresh install gets every later table too
+      }
     }
 
     Future<void> onUpgrade(dynamic db, int from, int to) async {
@@ -463,6 +467,30 @@ class LocalCurbDb {
   Future<List<OverlayZone>> allOverlays() async => [for (final r in await _seed.query('overlays')) OverlayZone.fromRow(r)];
 
   Future<List<TransitStop>> transitStops() async => [for (final r in await _seed.query('transit_stops')) TransitStop.fromRow(r)];
+
+  // ---- steps (activity tracking stage 1; counts only) ----------------------------------------------
+
+  Future<StepSnapshot?> lastStepSnapshot() async {
+    final r = await user.query('act_step_state', where: 'id = 1');
+    if (r.isEmpty) return null;
+    return StepSnapshot(r.first['last_total'] as int, DateTime.fromMillisecondsSinceEpoch(r.first['last_at'] as int));
+  }
+
+  /// Stores the new baseline and adds [credit] (when any) to its day, in one transaction. Also trims days older than 400.
+  Future<void> saveStepReading(StepSnapshot now, StepCredit? credit) => user.transaction((txn) async {
+        await txn.insert('act_step_state', {'id': 1, 'last_total': now.total, 'last_at': now.at.millisecondsSinceEpoch},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        if (credit != null) {
+          await txn.rawInsert(
+              'INSERT INTO act_steps_day(day, steps) VALUES(?, ?) ON CONFLICT(day) DO UPDATE SET steps = steps + excluded.steps',
+              [credit.day, credit.steps]);
+        }
+        final cutoff = StepLedger.dayKey(now.at.toLocal().subtract(const Duration(days: 400)));
+        await txn.delete('act_steps_day', where: 'day < ?', whereArgs: [cutoff]);
+      });
+
+  Future<Map<String, int>> stepsByDay() async =>
+      {for (final r in await user.query('act_steps_day', orderBy: 'day')) r['day'] as String: r['steps'] as int};
 
   // ---- sessions ------------------------------------------------------------------------------------
 

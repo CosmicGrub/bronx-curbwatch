@@ -37,11 +37,17 @@ server make none of the CurbWatch-server requests above.** With the share switch
 Location (find and judge the curb you are on; read only while the app is open on your screen, never in the background, see
 "Background location removed" below); activity recognition (opt-in detection that you stopped driving); Bluetooth (opt-in car-stereo disconnect as a
 parking cue); Wi-Fi state, change Wi-Fi state and nearby Wi-Fi devices (opt-in parking cue when your car's Wi-Fi
-disappears); camera (photograph a ticket or sign, kept in your vault); notifications and exact alarms (move-your-car and
+disappears); photos of a ticket or sign are taken with your phone's camera app and kept in your vault (the app itself holds no camera permission); notifications and exact alarms (move-your-car and
 meter reminders); vibrate (alert feel); wake lock (so a reminder or background check can finish); boot-completed (re-arm
 alarms after a restart); internet and network state (the requests above); Android Auto map templates (show the verdict in
-the car). Each location, activity, Bluetooth, Wi-Fi and camera permission can be refused; the app tells you what stops
+the car). Each location, activity, Bluetooth and Wi-Fi permission can be refused; the app tells you what stops
 working.
+
+**Step counting (off by default).** If you turn on "Count my steps", the app asks for the Physical activity permission and reads your
+phone's own step sensor each time you open the app. It stores one number per day (steps) and the last sensor reading, in the same
+encrypted on-phone database as your parking history, with no places and no times of day. Those numbers are included in "Export my
+data" and erased by "Delete all my data", and are never sent anywhere. Turning the setting off stops new readings; the numbers stay
+until you delete them.
 
 ## Children
 The app is not directed at children under 13 and does not knowingly collect their data.

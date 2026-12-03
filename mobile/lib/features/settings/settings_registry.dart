@@ -640,6 +640,21 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
           'street'
         ]),
     e(
+        'privacy.steps',
+        SettingsSection.privacy,
+        'Count my steps',
+        'Off by default. Uses the phone\'s own step sensor; the app reads it when you open it and keeps only a number per day, on this phone. Needs the Physical activity permission. Included in your export and erased with Delete all my data; never sent anywhere.',
+        (_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              sw('Count my steps', 'Uses the phone\'s own step sensor. The app reads it when you open it and keeps only a number per day, on this phone (no places, no times). It asks for the Physical activity permission. Included in your export and erased with Delete all my data; never sent anywhere. The sensor counts by itself while the app is closed; steps are added to the day you next open the app, so a day you never open it shows nothing.', env.v.countSteps, d.countSteps, (s, x) => s.copyWith(countSteps: x)),
+              if (env.v.countSteps)
+                FutureBuilder<int>(
+                    future: c.stepsToday(),
+                    builder: (context, snap) => Padding(
+                        padding: const EdgeInsets.only(left: 16, top: 2),
+                        child: Text(snap.hasData ? 'Today so far: ${snap.data} steps (updates when you open the app)' : 'Reading...', key: const ValueKey('steps-today')))),
+            ]),
+        ['steps', 'walk', 'pedometer', 'activity', 'distance']),
+    e(
         'privacy.geotag',
         SettingsSection.privacy,
         'Remember where photos were taken',

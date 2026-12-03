@@ -144,6 +144,7 @@ class MainActivity : FlutterActivity() {
         }
 
         MethodChannel(messenger, "com.bronxcurbwatch/rtt").setMethodCallHandler(WifiRttBridge(this))
+        MethodChannel(messenger, "com.bronxcurbwatch/steps").setMethodCallHandler(StepCounterBridge(this))
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

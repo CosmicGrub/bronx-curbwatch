@@ -15,6 +15,9 @@ abstract class PrivacySource {
   /// The locked vehicle profile as JSON (plate and dimensions), or null when none is locked. Never includes the MAC.
   Future<Map<String, Object?>?> vehicleProfile();
 
+  /// Steps per local day (empty when step counting was never on). Part of "Export my data".
+  Future<Map<String, int>> stepsByDay() async => const {};
+
   /// Delete the vault, parking history, the saved profile row and every setting (the pack revision marker is kept
   /// so the bundled curb pack is not re-copied on the next start).
   Future<void> wipeUserData();
@@ -47,10 +50,13 @@ class DbPrivacySource implements PrivacySource {
   Future<Map<String, String>> settings() async => {for (final r in await db.user.query('settings')) r['k'] as String: r['v'] as String};
 
   @override
+  Future<Map<String, int>> stepsByDay() => db.stepsByDay();
+
+  @override
   Future<Map<String, Object?>?> vehicleProfile() async => await profiles.isLocked() ? (await profiles.load()).toJson() : null;
 
   /// Tables holding user data, and where the rows live.
-  static const userTables = ['vault', 'sessions', 'user_profile'];
+  static const userTables = ['vault', 'sessions', 'user_profile', 'act_steps_day', 'act_step_state'];
 
   @override
   Future<void> wipeUserData() async {

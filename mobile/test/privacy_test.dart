@@ -53,6 +53,8 @@ class FakeSource implements PrivacySource {
   @override
   Future<Map<String, Object?>?> vehicleProfile() async => {'licensePlate': 'ABC1234', 'vehicleClass': 'civilianPov'};
   @override
+  Future<Map<String, int>> stepsByDay() async => const {};
+  @override
   Future<void> wipeUserData() async {
     wiped = true;
     entries = [];

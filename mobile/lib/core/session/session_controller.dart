@@ -44,6 +44,8 @@ import '../sync/nyc_open_data.dart';
 import '../transit/transit_context.dart';
 import '../transit/transit_models.dart';
 import '../transit/transit_pack.dart';
+import '../activity/step_counter_service.dart';
+import '../activity/step_ledger.dart';
 import 'arrival_plan.dart';
 import 'closures_service.dart';
 import 'community_reports_service.dart';
@@ -191,6 +193,7 @@ class SessionController extends ChangeNotifier {
   /// [_onSettingsChanged]. Persisted as namespaced `s1.*` rows in the existing settings table.
   late final SettingsController settings = SettingsController(
       store: FnSettingsStore(read: db.getSetting, write: db.setSetting));
+  final StepCounterService steps = StepCounterService();
   AppearanceNotifier? appearanceTarget;
   AppSettings _appliedSettings = AppSettings.defaults;
 
@@ -231,6 +234,9 @@ class SessionController extends ChangeNotifier {
     if (changed.contains('defaultArrivalMin'))
       arrival.setOffset(now.defaultArrivalMin);
     if (changed.contains('vehicleLengthOverrideFt')) unawaited(refreshNearby());
+    if (changed.contains('countSteps') && now.countSteps) {
+      unawaited(_stepCountingTurnedOn().catchError((Object e, StackTrace st) => CrashLog.recordError('step counting on', e, st)));
+    }
     const alarmFields = {
       'meterWarnLeadMin',
       'quietHoursEnabled',
@@ -1076,9 +1082,33 @@ class SessionController extends ChangeNotifier {
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
   }
 
+  /// Reads the step sensor and credits the steps since the last reading. Does nothing unless "Count my steps" is on and the
+  /// permission is granted. Foreground only: called from app start and resume.
+  Future<void> recordSteps() async {
+    if (_disposed || !settings.value.countSteps) return;
+    if (!await steps.hasPermission()) return;
+    final total = await steps.readTotal();
+    if (total == null) return;
+    final now = StepSnapshot(total, DateTime.now());
+    final last = await db.lastStepSnapshot();
+    await db.saveStepReading(now, StepLedger.credit(last: last, now: now));
+  }
+
+  /// Steps counted today (0 when none yet).
+  Future<int> stepsToday() async => (await db.stepsByDay())[StepLedger.dayKey(DateTime.now())] ?? 0;
+
+  Future<void> _stepCountingTurnedOn() async {
+    if (!await steps.isSupported() || !await steps.ensurePermission()) {
+      await settings.update((s) => s.copyWith(countSteps: false)); // no sensor or no permission: switch back off, honestly
+      return;
+    }
+    await recordSteps();
+  }
+
   /// Called when the app returns to the foreground (and after start-up). Resolves a pending cue with a FOREGROUND fix.
   Future<void> onAppResumed() async {
     await resolvePendingCarStop();
+    unawaited(recordSteps().catchError((Object e, StackTrace st) => CrashLog.recordError('record steps', e, st)));
     if (!_disposed && session == null) {
       unawaited(refreshNearby(notify: true).catchError((Object e, StackTrace st) => CrashLog.recordError('resume refresh', e, st)));
     }
