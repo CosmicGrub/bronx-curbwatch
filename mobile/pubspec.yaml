@@ -31,9 +31,9 @@ dependencies:
   permission_handler: ">=11.3.1 <13.0.0"
 
   # Notifications / time
-  flutter_local_notifications: ^18.0.1
+  flutter_local_notifications: ^23.0.4
   workmanager: ^0.10.10            # background plate watch (R10); needs Flutter >= 3.38
-  timezone: ^0.10.0
+  timezone: ^0.11.2
 
   # OCR + documents
   google_mlkit_text_recognition: ^0.15.0
