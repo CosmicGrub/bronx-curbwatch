@@ -675,3 +675,9 @@ The app must function equally on the owner's two Android devices: **Galaxy Z Fol
 - Two-pane navigation built (left pane on windows 600 dp and wider, next-four-turns list on tall windows; rules unit-tested, screen not widget-tested).
 - Not yet built: Fold tabletop/posture handling, S Pen and keyboard shortcuts, split-screen/multi-window testing on hardware. Nothing has run on either device.
 - Android Auto is unaffected (separate car screens).
+
+## 40. Beyond-the-box ideas (2026-12-03, research only, nothing built)
+Full list with effort, blockers and rationale: `research/IDEAS_BEYOND_THE_BOX.md` (+PDF). Top ten, in order: arrive-and-park mode; zero-permission auto-park (Samsung Routines, NFC, shortcuts); network ledger plus offline basemap; verdict receipts; temporary no-parking sources (film, events, snow, flood); rules-engine property and mutation tests; park-until planner and 7-day strip; vault biometric lock with hardware key; Fold and Tab features (Flex mode, S Pen, DeX, Edge panel); open curb-data export.
+Checked in code today: New York clock is used regardless of phone timezone; backup is off; secure-screen exists; no biometric lock; no network ledger; basemap tiles come from tiles.openfreemap.org (each pan reveals the viewed area). Written design principle added: never rank or route by crime or enforcement-demographic data.
+Owner decisions this list waits on: OSM/ODbL (offline basemap), backend yes/no and manifest signing key (anonymous contributions, transparency log), pack/page hosting, open-spec licence check.
+
