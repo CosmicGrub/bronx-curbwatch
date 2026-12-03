@@ -12,7 +12,7 @@ Effective date: [date of first Play release]. Contact: [your support email]. Ope
 - Your plate is sent to **NYC Open Data** (data.cityofnewyork.us), the City's public site, only when you ask for a ticket
   lookup or turn on the ticket watch, because that is how an open-violation lookup works.
 - Your phone's location is used on the phone to judge a curb. Coordinates are sent only in the cases listed in the table
-  (map tiles, address search, and the parking-garage links you tap). Nothing is sent to a CurbWatch server unless the build
+  (map tiles, and the garage, directions and report links you tap). Address search sends only the text you type. Nothing is sent to a CurbWatch server unless the build
   you installed has one configured.
 
 ## What stays on your phone
@@ -25,9 +25,10 @@ shows which applies. **Settings > Privacy** lets you export a copy or delete eve
 | To | What | When |
 |---|---|---|
 | OpenFreeMap (tiles.openfreemap.org) | Map tile requests: the tile coordinates being viewed and your IP address (inherent to any web request) | Whenever the map is shown |
-| NYC Open Data (data.cityofnewyork.us) | Your plate and state, to read the City's open-violation records. Your 311 service-request number, if you look one up. Public datasets (street work, meters) with no personal data | When you look up tickets, enable the ticket watch, check a 311 request, or turn on extra layers |
+| NYC Open Data (data.cityofnewyork.us) | Your plate and state, to read the City's open-violation records. Your 311 service-request number, if you look one up. Street-closure records, with no personal data (parking-meter locations come bundled in the app's data pack, not fetched) | When you look up tickets, enable the ticket watch, check a 311 request, or turn on extra layers |
 | NYC Planning Labs Geosearch (geosearch.planninglabs.nyc) | The destination text you type in search | When you search for an address or place |
 | SpotHero / ParkWhiz (their websites) | A link that contains the latitude and longitude of the place you are looking at; you leave the app when you tap it | Only when you tap a reservation link |
+| ParkNYC, Google Maps, Apple Maps, 311 (their apps or websites) | Only when you tap the matching button, you leave CurbWatch and the receiving app or site gets what the link carries: the car's or block's latitude and longitude for Google/Apple Maps directions; nothing for ParkNYC beyond opening it. The app also copies to your clipboard, so you can paste it yourself, the parking-zone number (ParkNYC) or the street and block position (311 report). Other apps on the phone can read the clipboard until it is replaced | Only when you tap those buttons |
 | CurbWatch server [your hosted address; omit this row if the build has no server] | Requests for the data pack and live overrides (the server sees your IP address for rate limiting). **Only if you turn on Settings > Privacy > Help other drivers (share departures), which is off by default:** when a parking session ends the app sends a departure ping (an opaque curb-segment id, nothing else), and when you inspect a curb it asks for that segment's recent reports, so the server learns which segment id you looked at. Wrong-verdict report, only when you send one: a segment id, a fixed category and a random install id, no free text | Update checks; when you report; and, only if you opt in, each curb inspection and each time a session ends |
 
 The app does not send your photos, tickets or any free text you write to a CurbWatch server. **Builds without a configured
@@ -39,7 +40,7 @@ Location (find and judge the curb you are on; read only while the app is open on
 parking cue); Wi-Fi state, change Wi-Fi state and nearby Wi-Fi devices (opt-in parking cue when your car's Wi-Fi
 disappears); photos of a ticket or sign are taken with your phone's camera app and kept in your vault (the app itself holds no camera permission); notifications and exact alarms (move-your-car and
 meter reminders); vibrate (alert feel); wake lock (so a reminder or background check can finish); boot-completed (re-arm
-alarms after a restart); internet and network state (the requests above); Android Auto map templates (show the verdict in
+alarms after a restart); foreground service and foreground-service location (Android's labels for a visible, short task such as the car screen or a parking check; the app does not track you in the background); schedule exact alarms (the reminders above); read steps in Health Connect (only if you turn on "Include my watch", below); internet and network state (the requests above); Android Auto map templates (show the verdict in
 the car). Each location, activity, Bluetooth and Wi-Fi permission can be refused; the app tells you what stops
 working.
 
@@ -54,6 +55,12 @@ Android shows its own one-time sheet asking whether the app may read your steps 
 steps from your Galaxy Watch and phone. The app reads only the step totals for today and the previous two days, only while it is
 open, only on your phone, and keeps them as the same one-number-per-day record. It asks for no other Health Connect data, writes
 nothing back, and sends nothing anywhere. You can withdraw the permission at any time in Health Connect settings.
+
+## Car screens (Android Auto)
+So the car screen works while the phone app is closed, the app keeps a small hand-off copy on the phone: the nearby curbs it last showed, your last position, and the spot you parked at. This copy is stored in the app's private storage, **not** in the encrypted database. The nearby curbs and your last position are forgotten automatically after 2 hours; the parked spot is kept until your parking session ends. "Delete all my data" clears all three. Actions you take on the car screen while the phone app is not running wait in a queue for at most 30 minutes. Apple CarPlay is not part of the released app; its hand-off copy would be in standard iOS app storage, which iCloud or computer backups can include.
+
+## The car stereo you choose (Bluetooth)
+If you turn on the car-stereo parking cue, the app stores the Bluetooth address of the one device you picked, in the app's private storage (not in the encrypted database), so it can recognise that device when it disconnects. It is erased by "Delete all my data" or by choosing no device.
 
 ## Children
 The app is not directed at children under 13 and does not knowingly collect their data.

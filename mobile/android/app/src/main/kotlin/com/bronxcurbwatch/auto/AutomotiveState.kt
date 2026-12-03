@@ -102,6 +102,8 @@ object AutomotiveState {
     private const val K_PENDING = "pending"
     private const val MAX_PENDING = 50
     private const val MAX_PENDING_AGE_MS = 30 * 60_000L
+    /** Nearby curbs and the last user position are throw-away hand-off data: they are forgotten after this long. */
+    private const val MAX_CURB_AGE_MS = 2 * 60 * 60_000L
 
     @Volatile var curbs: List<CurbItem> = emptyList(); private set
     @Volatile var curbsAtMs: Long = 0L; private set      // when the phone last pushed curbs (0 = never); shown as data age in the car
@@ -123,15 +125,21 @@ object AutomotiveState {
             curbs = (0 until arr.length()).mapNotNull { CurbItem.fromJson(arr.getJSONObject(it)) }
         }
         curbsAtMs = p.getLong(K_AT, 0L)
+        if (curbsAtMs > 0L && System.currentTimeMillis() - curbsAtMs > MAX_CURB_AGE_MS) {
+            // Stale hand-off data: drop it from memory and from disk instead of keeping a location trail on the phone.
+            curbs = emptyList(); curbsAtMs = 0L
+            p.edit().remove(K_CURBS).remove(K_USER).remove(K_AT).apply()
+        } else {
+            runCatching {
+                p.getString(K_USER, null)?.let { u ->
+                    val o = JSONObject(u); userLat = o.getDouble("lat"); userLng = o.getDouble("lng")
+                }
+            }
+        }
         runCatching {
             p.getString(K_SESSION, null)?.let { s ->
                 val o = JSONObject(s)
                 session = ParkedSession.fromMap(o.keys().asSequence().associateWith { k -> if (o.isNull(k)) null else o.get(k) })
-            }
-        }
-        runCatching {
-            p.getString(K_USER, null)?.let { u ->
-                val o = JSONObject(u); userLat = o.getDouble("lat"); userLng = o.getDouble("lng")
             }
         }
         loaded = true
@@ -149,7 +157,7 @@ object AutomotiveState {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         p.putString(K_CURBS, JSONArray(items.map { it.toJson() }).toString())
         p.putLong(K_AT, curbsAtMs)
-        if (lat != null && lng != null) p.putString(K_USER, JSONObject().put("lat", lat).put("lng", lng).toString())
+        if (lat != null && lng != null) p.putString(K_USER, JSONObject().put("lat", lat).put("lng", lng).toString()) else p.remove(K_USER)
         p.apply()
         notifyChanged()
     }
