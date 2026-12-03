@@ -16,8 +16,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 RUN groupadd --system --gid 10001 app \
  && useradd  --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app \

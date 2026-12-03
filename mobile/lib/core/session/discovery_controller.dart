@@ -55,8 +55,9 @@ class DiscoveryService {
 
   /// Evaluate [seg] at [arrival]. Pass [knownNow] to reuse an already computed verdict when arrival is the present.
   Future<ArrivalEstimate> estimate(CurbSegment seg, DateTime arrival, {CurbVerdict? knownNow, int ruleCount = -1, Map<String, List<SignRule>>? tempRules}) async {
-    final verdict = knownNow ?? await c.evaluateSegment(seg, nowWall: arrival, tempRules: tempRules);
+    // One permits read serves both the verdict and the active-permit count (it used to be read twice per curb).
     final permits = await c.db.permitsFor(seg.segmentId, endingAfter: arrival);
+    final verdict = knownNow ?? await c.evaluateSegment(seg, nowWall: arrival, tempRules: tempRules, permits: permits);
     final active = permits.where((p) => !p.start.isAfter(arrival)).length;
     final closures = c.closures.isEmpty
         ? const <NycClosure>[]

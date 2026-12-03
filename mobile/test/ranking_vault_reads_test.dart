@@ -31,13 +31,27 @@ DiscoveryController _wired(CountingDb db, {List<CurbSegment>? visible, int count
 }
 
 void main() {
-  test('control: evaluating 30 curbs one by one costs 30 vault reads (the old behaviour)', () async {
+  test('evaluating 30 curbs one by one now reads the vault once (cached while nothing changes)', () async {
     final db = CountingDb();
     final svc = DiscoveryService(fakeSession(db: db));
     for (var i = 0; i < 30; i++) {
       await svc.estimate(seg(id: 'S$i'), wed(12));
     }
-    expect(db.vaultReads, 30);
+    expect(db.vaultReads, 1);
+  });
+
+  test('a vault write invalidates the cached paper-sign rules; a different minute does too', () async {
+    final db = CountingDb();
+    final c = fakeSession(db: db);
+    final h = c.mission.horizon;
+    await c.buildTempRules(wed(12), h);
+    await c.buildTempRules(wed(12), h);
+    expect(db.vaultReads, 1);
+    db.vaultRevision++; // what putVault / deleteVault do
+    await c.buildTempRules(wed(12), h);
+    expect(db.vaultReads, 2);
+    await c.buildTempRules(wed(12).add(const Duration(minutes: 5)), h);
+    expect(db.vaultReads, 3);
   });
 
   test('a destination search over 30 candidate curbs reads the vault exactly once', () async {

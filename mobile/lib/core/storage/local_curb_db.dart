@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -516,15 +518,31 @@ class LocalCurbDb {
 
   // ---- vault -----------------------------------------------------------------------------------------
 
-  Future<void> putVault(VaultEntry e) => user.insert('vault', e.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+  /// Bumped on every vault write or delete; lets callers cache anything derived from the vault (paper-sign rules) safely.
+  int vaultRevision = 0;
 
-  Future<List<VaultEntry>> listVault({Set<VaultKind>? kinds}) async {
-    final rows = await user.query('vault', orderBy: 'captured_at DESC');
-    final all = [for (final r in rows) VaultEntry.fromRow(r)];
-    return kinds == null ? all : all.where((e) => kinds.contains(e.kind)).toList();
+  Future<void> putVault(VaultEntry e) async {
+    await user.insert('vault', e.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+    vaultRevision++;
   }
 
-  Future<void> deleteVault(String id) => user.delete('vault', where: 'id = ?', whereArgs: [id]);
+  /// WHERE clause for a vault kind filter (null = everything), so SQLite does the filtering with its (kind, captured_at) index
+  /// instead of loading every photo path, raw text and JSON blob just to throw most of them away.
+  @visibleForTesting
+  static (String?, List<Object?>) vaultKindFilter(Set<VaultKind>? kinds) => kinds == null || kinds.isEmpty
+      ? (null, const [])
+      : ('kind IN (${List.filled(kinds.length, '?').join(',')})', [for (final k in kinds) k.name]);
+
+  Future<List<VaultEntry>> listVault({Set<VaultKind>? kinds}) async {
+    final f = vaultKindFilter(kinds);
+    final rows = await user.query('vault', where: f.$1, whereArgs: f.$1 == null ? null : f.$2, orderBy: 'captured_at DESC');
+    return [for (final r in rows) VaultEntry.fromRow(r)];
+  }
+
+  Future<void> deleteVault(String id) async {
+    await user.delete('vault', where: 'id = ?', whereArgs: [id]);
+    vaultRevision++;
+  }
 
   // ---- settings --------------------------------------------------------------------------------------
 

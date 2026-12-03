@@ -16,6 +16,9 @@ class CountingDb implements LocalCurbDb {
   int ruleReads = 0;
 
   @override
+  int vaultRevision = 0;
+
+  @override
   Future<List<VaultEntry>> listVault({Set<VaultKind>? kinds}) async {
     vaultReads++;
     return const [];

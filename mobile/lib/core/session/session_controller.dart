@@ -543,10 +543,18 @@ class SessionController extends ChangeNotifier {
   /// Reads the vault ONCE and returns the dated paper-sign rules in force at [wallNow] (per segment id).
   /// Callers that evaluate many curbs at the same time (destination ranking, likelihood layer) build this once and
   /// pass it to [evaluateSegment] as `tempRules`, instead of re-reading the vault for every curb.
-  Future<Map<String, List<SignRule>>> buildTempRules(
-          DateTime wallNow, Duration horizon) async =>
-      PaperSignRules.build(
-          await db.listVault(kinds: {VaultKind.paperSign}), wallNow, horizon);
+  Future<Map<String, List<SignRule>>> buildTempRules(DateTime wallNow, Duration horizon) async {
+    // The 60 s nearby tick asks for this every minute, nearly always with an unchanged vault. Reuse the answer while the vault
+    // revision, the minute and the horizon are the same; any vault write or delete changes the revision.
+    final key = (db.vaultRevision, wallNow.millisecondsSinceEpoch ~/ 60000, horizon.inMinutes);
+    final hit = _tempRulesCache;
+    if (hit != null && hit.$1 == key) return hit.$2;
+    final built = PaperSignRules.build(await db.listVault(kinds: {VaultKind.paperSign}), wallNow, horizon);
+    _tempRulesCache = (key, built);
+    return built;
+  }
+
+  ((int, int, int), Map<String, List<SignRule>>)? _tempRulesCache;
 
   List<OverlayZone> _overlaysAt(double lat, double lng) =>
       _overlays.where((o) => o.contains(lat, lng)).toList();
@@ -560,7 +568,8 @@ class SessionController extends ChangeNotifier {
       DateTime? parkedSinceWall,
       DateTime? nowWall,
       bool sideUnconfirmed = false,
-      Map<String, List<SignRule>>? tempRules}) async {
+      Map<String, List<SignRule>>? tempRules,
+      List<ConstructionPermit>? permits}) async {
     final now = nowWall ?? NycClock.nowWall();
     // Local, never shared: a shared map was overwritten by concurrent evaluations at a different time (a later arrival),
     // so a map refresh could mix paper-sign rules computed for another moment.
@@ -571,7 +580,7 @@ class SessionController extends ChangeNotifier {
     ];
     final meter = await db.meterForSegment(seg.segmentId);
     final unreadable = (await db.unreadableSignsForSegments([seg.segmentId]))[seg.segmentId] ?? 0;
-    final permits = await db.permitsFor(seg.segmentId, endingAfter: now);
+    final permitList = permits ?? await db.permitsFor(seg.segmentId, endingAfter: now);
     double? hydrant;
     if (pinLat != null && pinLng != null)
       hydrant = await db.nearestHydrantFt(pinLat, pinLng);
@@ -585,7 +594,7 @@ class SessionController extends ChangeNotifier {
       overlays: _overlaysAt(seg.lat, seg.lng),
       hydrantDistanceFt: hydrant,
       meter: meter,
-      permits: permits,
+      permits: permitList,
       parkedSince: parkedSinceWall,
       packBuiltAt: _packBuiltAt(),
       unreadableSigns: unreadable,
