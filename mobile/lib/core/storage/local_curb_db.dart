@@ -32,7 +32,7 @@ class LocalCurbDb {
   static const expectedSchemaVersion = 3;
 
   /// Bump when the bundled seed asset is replaced so existing installs pick up the new data.
-  static const bundledSeedRevision = '7-sign-notices-2026-12-02';
+  static const bundledSeedRevision = '8-flood-flags-2026-12-03';
 
   Database _seed;
   Database get seed => _seed;
