@@ -1,5 +1,7 @@
 # Beyond the box: strong ideas, buildable concepts and protection layers
 
+> **Superseded in part (2026-12-03):** the Security Council reviewed this list. Read `research/COUNCIL_REVIEW.md` for the corrected verdicts and the new order. Corrections to this page: the rule "only k>=5 aggregates leave the phone" is not true of today's app (plate watch, address search and reservation links send user-initiated requests); idea C10's premise was wrong (the mock-location flag exists only on navigation fixes); D1(a) is dropped; ranks 2 and 4 were re-scoped.
+
 Written 2026-12-03 against the code as it stands (app 0.11.0+15 plus unreleased waves 3a to 3i; nothing device-tested). Every idea obeys the standing rules: free and ungated data only, no paid services (donations welcome), only anonymous k>=5 aggregates ever leave the phone, never the plate or summons datasets `nc67-uf89` and `qmh3-uvgq`, never `kj7g-u4gp`, eye comfort everywhere, and informational only (the street sign always rules).
 
 How to read the tables: **Effort** S (days), M (a wave), L (several waves). **Blocked** names an owner decision that must come first. Ideas marked **(verify)** rest on an external dataset or specification whose exact identifier or current terms must be checked before any code is written.
