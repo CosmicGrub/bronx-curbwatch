@@ -37,8 +37,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- OCR capture -->
-    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Photos are taken through the system camera app (image_picker), which needs no camera permission here. Declaring one
+         without ever asking at run time makes the system camera intent fail on Android 6 and later. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Android Auto: POI (and legacy PARKING/CHARGING) category apps may use PlaceListMapTemplate -->

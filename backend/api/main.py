@@ -445,10 +445,9 @@ async def download(boro: str, request: Request) -> FileResponse:
     if p.stat().st_size > MAX_PACK_BYTES:
         print(f"[api] refusing to serve {p.name}: {p.stat().st_size} bytes exceeds CURBWATCH_MAX_PACK_BYTES")
         raise HTTPException(503, "pack temporarily unavailable")
-    # Durable per-network daily cap (survives restarts). A resumed transfer (Range start > 0) is not counted again.
-    rng = request.headers.get("range", "").replace(" ", "")
-    resumed = rng.startswith("bytes=") and not rng.startswith("bytes=0-")
-    if GUARD.downloads_per_ip_daily > 0 and GUARD.configured and not resumed:
+    # Durable per-network daily cap (survives restarts). Every request counts, ranged or not: exempting "resumed" transfers let
+    # `Range: bytes=1-` fetch the whole file with no count at all. A genuine resume costs one more hit of the daily allowance.
+    if GUARD.downloads_per_ip_daily > 0 and GUARD.configured:
         hs = request.app.state.hardening
         ip = hardening.client_ip(request.scope, hs["settings"])
 

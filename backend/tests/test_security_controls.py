@@ -296,11 +296,20 @@ def test_download_daily_cap_and_resume_and_size_cap(tmp_path, monkeypatch):
     _pack(tmp_path)
     with client as c:
         assert [c.get("/v1/packs/download/B").status_code for _ in range(5)] == [200, 200, 200, 429, 429]
-        # a resumed transfer (Range start > 0) is not counted and not blocked by... the count only applies to fresh requests
-        r = c.get("/v1/packs/download/B", headers={"Range": "bytes=1024-"})
-        assert r.status_code == 206 and len(r.content) == 1024
+        # ranged requests count too: exempting "resumed" ones let `Range: bytes=1-` fetch the whole file past the cap
+        for rng in ("bytes=1024-", "bytes=1-", " bytes = 1-"):
+            assert c.get("/v1/packs/download/B", headers={"Range": rng}).status_code == 429, rng
         monkeypatch.setattr(m, "MAX_PACK_BYTES", 100)
-        assert c.get("/v1/packs/download/B", headers={"Range": "bytes=1-"}).status_code == 503
+        assert c.get("/v1/packs/download/B").status_code == 503
+
+
+def test_resume_within_the_allowance_still_works(tmp_path, monkeypatch):
+    _m, client = boot(tmp_path, monkeypatch, "dl2.db", downloads_per_ip_daily=3)
+    _pack(tmp_path)
+    with client as c:
+        assert c.get("/v1/packs/download/B").status_code == 200
+        r = c.get("/v1/packs/download/B", headers={"Range": "bytes=1024-"})  # an interrupted transfer picks up where it stopped
+        assert r.status_code == 206 and len(r.content) == 1024
 
 
 def test_download_cap_is_durable_across_restart(tmp_path, monkeypatch):

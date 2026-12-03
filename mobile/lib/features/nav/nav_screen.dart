@@ -11,6 +11,7 @@ import '../../core/l10n/curb_l10n.dart';
 import '../../core/nav/foreground_location.dart';
 import '../../core/nav/geocoder.dart';
 import '../../core/nav/keep_awake.dart';
+import '../../core/nav/router.dart' show RoutePlan;
 import '../../core/nav/maneuvers.dart';
 import '../../core/nav/nav_strings.dart';
 import '../../core/nav/tolls.dart';
@@ -77,6 +78,8 @@ class _NavScreenState extends State<NavScreen> {
   bool _voiceMissing = false;
   MapLibreMapController? _map;
   bool _styleReady = false;
+  RoutePlan? _drawnPlan;
+  bool _drawnOnce = false;
   final _query = TextEditingController();
   Timer? _debounce;
   static const _src = 'nav-route', _dst = 'nav-dest';
@@ -132,6 +135,8 @@ class _NavScreenState extends State<NavScreen> {
     final m = _map;
     if (m == null || !_styleReady) return;
     final plan = c.shownPlan;
+    // The route only changes on a new plan or a restyle; a GPS fix (once a second) used to rebuild and resend the whole line.
+    if (!fit && _drawnOnce && identical(plan, _drawnPlan)) return;
     final line = plan == null
         ? <String, Object?>{'type': 'FeatureCollection', 'features': <Object>[]}
         : {
@@ -162,6 +167,8 @@ class _NavScreenState extends State<NavScreen> {
     try {
       await m.setGeoJsonSource(_src, line);
       await m.setGeoJsonSource(_dst, dest);
+      _drawnPlan = plan;
+      _drawnOnce = true;
       if (fit && plan != null) {
         final lats = plan.geometry.map((p) => p.lat), lngs = plan.geometry.map((p) => p.lng);
         await m.moveCamera(CameraUpdate.newLatLngBounds(
@@ -198,6 +205,7 @@ class _NavScreenState extends State<NavScreen> {
           _dst, 'nav-dest-dot', const CircleLayerProperties(circleColor: '#E5484D', circleRadius: 9.0, circleStrokeColor: '#ECECEC', circleStrokeWidth: 3.0),
           enableInteraction: false);
       _styleReady = true;
+      _drawnOnce = false; // a new style has empty sources: draw again
       await _drawRoute();
     } catch (e, st) {
       CrashLog.recordError('nav style layers', e, st);

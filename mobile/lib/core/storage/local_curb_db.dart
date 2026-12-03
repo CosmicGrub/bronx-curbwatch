@@ -69,6 +69,7 @@ class LocalCurbDb {
         needCopy = true;
       }
     }
+    final copiedNow = needCopy; // a fresh install copies the 33 MB seed once, not twice (the revision check below skips a second copy)
     if (needCopy) {
       final data = await rootBundle.load(seedAsset);
       await File(seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
@@ -99,10 +100,12 @@ class LocalCurbDb {
     var seedDb = seed;
     final rev = await user.query('settings', where: 'k = ?', whereArgs: ['seed_rev']);
     if (rev.isEmpty || rev.first['v'] != bundledSeedRevision) {
-      await seedDb.close();
-      final data = await rootBundle.load(seedAsset);
-      await File(seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
-      seedDb = await openDatabase(seedPath, singleInstance: false);
+      if (!copiedNow) {
+        await seedDb.close();
+        final data = await rootBundle.load(seedAsset);
+        await File(seedPath).writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+        seedDb = await openDatabase(seedPath, singleInstance: false);
+      }
       await user.insert('settings', {'k': 'seed_rev', 'v': bundledSeedRevision}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     return LocalCurbDb._(seedDb, user, seedPath, dir, plan.mode, plan.resetNotice);
