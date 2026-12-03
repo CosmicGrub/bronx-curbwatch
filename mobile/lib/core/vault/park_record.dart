@@ -42,6 +42,9 @@ class ParkRecord {
         if (segment != null) 'side': segment.sideName,
         if (verdict != null) ...{
           'verdict': verdict.verdict.name,
+          // An 'allowed' reading on thin or old data is saved as such, so a later reader sees how sure the app was.
+          if (verdict.uncertainty != null) 'uncertainty': verdict.uncertainty!.name,
+          if (verdict.packAgeDays != null) 'packAgeDays': verdict.packAgeDays,
           'headline': verdict.headline,
           if (verdict.governing != null) 'governing': verdict.governing!.title,
           if (verdict.moveBy != null) 'moveBy': verdict.moveBy!.toIso8601String(),

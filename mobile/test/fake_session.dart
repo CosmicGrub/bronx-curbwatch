@@ -45,6 +45,9 @@ class CountingDb implements LocalCurbDb {
   Future<MeterZone?> meterForSegment(String segmentId) async => null;
 
   @override
+  Future<Map<String, MeterZone>> metersForSegments(Iterable<String> ids) async => const {};
+
+  @override
   Future<List<ConstructionPermit>> permitsFor(String segmentId, {DateTime? endingAfter}) async => const [];
 
   @override

@@ -191,7 +191,10 @@ class NavData {
     final closuresDone = feeds.closures().then((c) {
       if (c != null) conditions.closedSegs = RouteConditions.matchClosures(graph, c);
     });
-    final weatherDone = feeds.weather(borough).then((w) => conditions.weather = w);
+    final weatherDone = feeds.weatherOrNull(borough).then((w) {
+      conditions.weatherUnchecked = w == null;
+      conditions.weather = w ?? WeatherKind.clear;
+    });
     try {
       await Future.wait([closuresDone, weatherDone]).timeout(liveBudget);
     } on TimeoutException {

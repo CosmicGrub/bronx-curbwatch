@@ -559,6 +559,37 @@ class SessionController extends ChangeNotifier {
   List<OverlayZone> _overlaysAt(double lat, double lng) =>
       _overlays.where((o) => o.contains(lat, lng)).toList();
 
+  /// The single place an [EvalInput] is assembled. The map list ([refreshNearby]) and the park-time verdict
+  /// ([evaluateSegment]) both go through it, so the same curb can never get two different readings because one path
+  /// forgot an input (the map list used to leave out the meter).
+  EvalInput _evalInput(
+    CurbSegment seg, {
+    required DateTime now,
+    required List<SignRule> rules,
+    required MeterZone? meter,
+    required int unreadable,
+    required List<ConstructionPermit> permits,
+    double? hydrantFt,
+    DateTime? parkedSince,
+    bool sideUnconfirmed = false,
+  }) =>
+      EvalInput(
+        segment: seg,
+        rules: rules,
+        profile: effectiveProfile,
+        mission: mission,
+        now: now,
+        overrides: overrides,
+        overlays: _overlaysAt(seg.lat, seg.lng),
+        hydrantDistanceFt: hydrantFt,
+        meter: meter,
+        permits: permits,
+        parkedSince: parkedSince,
+        packBuiltAt: _packBuiltAt(),
+        unreadableSigns: unreadable,
+        sideUnconfirmed: sideUnconfirmed,
+      );
+
   /// Evaluate one curb. Pass a pin for hydrant-distance and 7-day/commercial-cap timing.
   ///
   /// Pass [tempRules] (from [buildTempRules]) to skip the per-call vault read when evaluating many curbs at one time.
@@ -584,22 +615,15 @@ class SessionController extends ChangeNotifier {
     double? hydrant;
     if (pinLat != null && pinLng != null)
       hydrant = await db.nearestHydrantFt(pinLat, pinLng);
-    return RuleEvaluator.evaluate(EvalInput(
-      segment: seg,
-      rules: rules,
-      profile: effectiveProfile,
-      mission: mission,
-      now: now,
-      overrides: overrides,
-      overlays: _overlaysAt(seg.lat, seg.lng),
-      hydrantDistanceFt: hydrant,
-      meter: meter,
-      permits: permitList,
-      parkedSince: parkedSinceWall,
-      packBuiltAt: _packBuiltAt(),
-      unreadableSigns: unreadable,
-      sideUnconfirmed: sideUnconfirmed,
-    ));
+    return RuleEvaluator.evaluate(_evalInput(seg,
+        now: now,
+        rules: rules,
+        meter: meter,
+        unreadable: unreadable,
+        permits: permitList,
+        hydrantFt: hydrant,
+        parkedSince: parkedSinceWall,
+        sideUnconfirmed: sideUnconfirmed));
   }
 
   int _nearbyGen = 0;
@@ -617,21 +641,16 @@ class SessionController extends ChangeNotifier {
     final rules = await db.rulesForSegments(ids);
     final unreadable = await db.unreadableSignsForSegments(ids);
     final permits = await db.permitsForSegments(ids, now);
+    final meters = await db.metersForSegments(ids);
     final out = <CurbEval>[];
     for (final n in near) {
       final s = n.segment;
-      final v = RuleEvaluator.evaluate(EvalInput(
-        segment: s,
-        rules: [...?rules[s.segmentId], ...?tempRules[s.segmentId]],
-        profile: effectiveProfile,
-        mission: mission,
-        now: now,
-        overrides: overrides,
-        overlays: _overlaysAt(s.lat, s.lng),
-        permits: permits[s.segmentId] ?? const [],
-        packBuiltAt: _packBuiltAt(),
-        unreadableSigns: unreadable[s.segmentId] ?? 0,
-      ));
+      final v = RuleEvaluator.evaluate(_evalInput(s,
+          now: now,
+          rules: [...?rules[s.segmentId], ...?tempRules[s.segmentId]],
+          meter: meters[s.segmentId],
+          unreadable: unreadable[s.segmentId] ?? 0,
+          permits: permits[s.segmentId] ?? const []));
       out.add(CurbEval(
         segment: s,
         distanceM: n.distanceM,

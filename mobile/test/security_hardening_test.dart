@@ -70,6 +70,7 @@ class _ScriptApi implements CurbWatchApi {
 class _Clock {
   DateTime t = DateTime.utc(2026, 12, 2, 12);
   DateTime call() => t;
+  void advance(Duration d) => t = t.add(d);
 }
 
 http.Response _r(int s, {String body = '{}'}) => http.Response(body, s);
@@ -173,6 +174,35 @@ void main() {
       final id = await s.installId();
       expect(secrets.m[CommunityReportsService.storageEntry], '$id|tok-1');
       expect(db.settings.values.any((v) => v.contains('tok-1')), isFalse, reason: 'the token must not be in SQLite');
+    });
+
+    test('the install id rotates after 30 days, registers fresh, and the old token is never sent with the new id', () async {
+      final api = _ScriptApi();
+      final s = svc(api);
+      expect(await s.report('S1', 'sign_missing'), 'accepted');
+      final first = await s.installId();
+      expect(await s.installId(), first, reason: 'stable inside the window');
+      clock.advance(const Duration(days: 29, hours: 23));
+      expect(await s.installId(), first);
+      clock.advance(const Duration(hours: 2));
+      final second = await s.installId();
+      expect(second, isNot(first));
+      expect(await s.report('S2', 'rule_wrong'), 'accepted');
+      expect(api.registerCalls, 2, reason: 'a new id needs its own token');
+      expect(api.posts.last.token, 'tok-2');
+      expect(secrets.m[CommunityReportsService.storageEntry], '$second|tok-2');
+    });
+
+    test('an id from before rotation existed gets a start time now, and a clock that moved backwards does not freeze rotation', () async {
+      final api = _ScriptApi();
+      final s = svc(api);
+      await db.setSetting(CommunityReportsService.installIdKey, 'legacy-id-12345');
+      expect(await s.installId(), 'legacy-id-12345');
+      expect(db.settings[CommunityReportsService.installIdBornKey], isNotNull);
+      clock.advance(const Duration(days: -3));
+      expect(await s.installId(), 'legacy-id-12345');
+      clock.advance(const Duration(days: 31));
+      expect(await s.installId(), isNot('legacy-id-12345'));
     });
 
     test('a 401 re-registers exactly once and retries exactly once', () async {

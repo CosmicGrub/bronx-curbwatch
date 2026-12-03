@@ -393,6 +393,20 @@ class LocalCurbDb {
     return r.isEmpty ? null : MeterZone.fromRow(r.first);
   }
 
+  /// Meter zones for many segments in one query (the map list uses this so it sees the same meters as the park-time verdict).
+  Future<Map<String, MeterZone>> metersForSegments(Iterable<String> ids) async {
+    final list = ids.toSet().toList();
+    final out = <String, MeterZone>{};
+    for (var i = 0; i < list.length; i += 400) {
+      final chunk = list.sublist(i, i + 400 > list.length ? list.length : i + 400);
+      final rows = await _seed.query('meter_zones', where: 'segment_id IN (${List.filled(chunk.length, '?').join(',')})', whereArgs: chunk);
+      for (final r in rows) {
+        out.putIfAbsent(r['segment_id'] as String, () => MeterZone.fromRow(r));
+      }
+    }
+    return out;
+  }
+
   /// Paid-meter zones near a point (used by the optional "meters" map layer).
   Future<List<MeterZone>> metersNear(double lat, double lng, {double radiusM = 400, int limit = 60}) async {
     final b = bboxAround(lat, lng, radiusM);

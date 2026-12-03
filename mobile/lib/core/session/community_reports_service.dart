@@ -51,12 +51,27 @@ class CommunityReportsService {
     return r;
   }
 
-  /// Random per-install id for community-report dedupe (created on first use).
+  /// When the current id was made (ms since epoch, UTC). Lives next to the id and goes with it on a wipe.
+  static const installIdBornKey = 'install_id_born';
+
+  /// How long one id lives. After this the app starts a new random id (and registers it for a new token), so reports sent
+  /// months apart cannot be tied to one install by the id they carry. The server needs no change: tokens are derived per
+  /// id, and registrations are already capped per network address per day.
+  static const rotateAfter = Duration(days: 30);
+
+  /// Random per-install id for community-report dedupe (created on first use, replaced every [rotateAfter]).
   Future<String> installId() async {
     var id = await db.getSetting(installIdKey);
-    if (id == null || id.length < 8) {
+    final nowMs = _now().toUtc().millisecondsSinceEpoch;
+    final born = int.tryParse(await db.getSetting(installIdBornKey) ?? '');
+    final tooOld = born != null && nowMs - born >= rotateAfter.inMilliseconds;
+    if (id == null || id.length < 8 || tooOld) {
       id = _uuid.v4();
       await db.setSetting(installIdKey, id);
+      await db.setSetting(installIdBornKey, '$nowMs');
+    } else if (born == null || born > nowMs) {
+      // An id from before rotation existed, or a clock that moved backwards: start its clock now rather than never rotating.
+      await db.setSetting(installIdBornKey, '$nowMs');
     }
     return id;
   }

@@ -61,6 +61,17 @@ void main() {
     hang.complete(http.Response('[]', 200)); // let the dangling requests finish
   });
 
+  test('an unreachable forecast is shown as "weather not checked", never as clear', () async {
+    final offline = NavData(RoadGraph.fromBytes(File('assets/nav/nyc_roads.cwg').readAsBytesSync()),
+        feeds: LiveFeeds(client: MockClient((_) async => throw const SocketException('offline'))));
+    expect(offline.conditions.weatherUnchecked, isFalse, reason: 'unknown until a refresh has been attempted');
+    await offline.refreshLive(2);
+    expect(offline.conditions.weatherUnchecked, isTrue);
+    expect(offline.conditions.describe(DateTime.utc(2026, 12, 3, 15)), contains('weather not checked'));
+    offline.conditions.weatherUnchecked = false;
+    expect(offline.conditions.describe(DateTime.utc(2026, 12, 3, 15)), isNot(contains('weather not checked')));
+  });
+
   test('a stream error shows a message instead of freezing, and the next fix clears it', () async {
     final pos = FakePositions(const NavFix(40.8183, -73.9262, speedMps: 8));
     final said = <String>[];

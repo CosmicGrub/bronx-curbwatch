@@ -119,6 +119,10 @@ class RouteConditions {
   final TollPrefs tollPrefs = TollPrefs();
 
   WeatherKind weather = WeatherKind.clear;
+
+  /// True when the forecast could not be fetched. The route then carries no weather adjustment, and the preview says so
+  /// instead of implying the weather is clear.
+  bool weatherUnchecked = false;
   bool useTraffic = true;
 
   /// The vehicle being routed. A car (default) leaves every cost and rule exactly as it was; a truck adds the truck-network
@@ -357,7 +361,11 @@ class RouteConditions {
   String describe(DateTime when) {
     final parts = <String>[];
     if (useTraffic && !traffic.isEmpty) parts.add('typical traffic for this hour');
-    if (weather != WeatherKind.clear) parts.add(_weatherName(weather));
+    if (weatherUnchecked) {
+      parts.add('weather not checked');
+    } else if (weather != WeatherKind.clear) {
+      parts.add(_weatherName(weather));
+    }
     if (closedSegs.isNotEmpty) parts.add('${closedSegs.length} closed blocks avoided');
     if (tolls != null && tollPrefs.mode == TollMode.avoid) parts.add('avoiding tolls where possible');
     if (vehicle.isTruck) parts.add('${vehicle.label()}: truck routes, known low bridges avoided');
