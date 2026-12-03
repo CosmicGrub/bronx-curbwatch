@@ -51,9 +51,9 @@ class NativeRfProbe implements RfProbe {
               mc: (m['mc'] as bool?) ?? false,
             ),
       ];
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('positioning fusion engine', e, st);
       return const [];
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return const [];
     }
   }
@@ -72,9 +72,9 @@ class NativeRfProbe implements RfProbe {
               rssi: (m['rssi'] as num?)?.toInt() ?? -70,
             ),
       ];
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('positioning fusion engine', e, st);
       return const [];
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return const [];
     }
   }

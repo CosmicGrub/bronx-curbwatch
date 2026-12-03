@@ -48,7 +48,7 @@ class ActivityRecognitionService {
   Future<bool> isSupported() async {
     try {
       return await _c.invokeMethod<bool>('isSupported') ?? false;
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return false;
     } on PlatformException catch (e, st) {
       unawaited(CrashLog.record('activity recognition', 'isSupported failed: $e', st));
@@ -61,7 +61,7 @@ class ActivityRecognitionService {
     _listen();
     try {
       return await _c.invokeMethod<bool>('start') ?? false;
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return false;
     } on PlatformException catch (e, st) {
       unawaited(CrashLog.record('activity recognition', 'start failed: $e', st));
@@ -72,7 +72,7 @@ class ActivityRecognitionService {
   Future<void> stop() async {
     try {
       await _c.invokeMethod<void>('stop');
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       // not on Android
     } on PlatformException catch (e, st) {
       unawaited(CrashLog.record('activity recognition', 'stop failed: $e', st));
@@ -93,7 +93,7 @@ class ActivityRecognitionService {
         }
       }
       return n;
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return 0;
     } on PlatformException catch (e, st) {
       unawaited(CrashLog.record('activity recognition', 'drain failed: $e', st));

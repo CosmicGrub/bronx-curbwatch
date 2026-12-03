@@ -57,7 +57,7 @@ class SettingsRepository {
       if (text == null) continue; // missing key: default
       try {
         raw[f] = jsonDecode(text);
-      } on FormatException {
+      } on FormatException { /* silent-ok: unparseable optional input falls back to the default */
         problems.add('$f: stored value is not valid JSON');
       }
     }

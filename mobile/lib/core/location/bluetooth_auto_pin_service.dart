@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../diagnostics/crash_log.dart';
 
 class BtDevice {
   const BtDevice({required this.name, required this.address, required this.isCarAudio});
@@ -64,9 +65,9 @@ class BluetoothAutoPinService {
         for (final m in r)
           BtDevice(name: m['name'] as String? ?? 'Unknown', address: m['address'] as String, isCarAudio: (m['isCarAudio'] as bool?) ?? false),
       ];
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return const [];
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('bluetooth auto pin service', e, st);
       return const [];
     }
   }
@@ -74,7 +75,7 @@ class BluetoothAutoPinService {
   Future<void> setTarget(String? address) async {
     try {
       await _c.invokeMethod<void>('setTargetDevice', {'address': address});
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       // not on Android
     }
   }
@@ -82,7 +83,7 @@ class BluetoothAutoPinService {
   Future<String?> target() async {
     try {
       return await _c.invokeMethod<String>('getTargetDevice');
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return null;
     }
   }
@@ -103,7 +104,7 @@ class BluetoothAutoPinService {
         final e = BtEvent.fromMap(m);
         if (e != null) _events.add(e);
       }
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       // not on Android
     }
   }

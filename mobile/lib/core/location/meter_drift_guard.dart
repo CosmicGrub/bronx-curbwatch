@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 
+import '../diagnostics/crash_log.dart';
 import '../engine/rule_evaluator.dart';
 import '../notifications/alarm_scheduler.dart';
 import 'geo_utils.dart';
@@ -37,7 +38,7 @@ class GeoFencedMeterDriftGuard {
           'A meter receipt is valid only where it was bought. Re-pay at your new block. ${Citations.meterDrift}',
         );
       }
-    }, onError: (_) {});
+    }, onError: (Object e, StackTrace st) => CrashLog.recordError('meter drift guard', e, st));
   }
 
   Future<void> disarm() async {

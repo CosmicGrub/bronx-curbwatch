@@ -97,7 +97,7 @@ class DataExporter {
     if (rawSr != null) {
       try {
         sr311 = jsonDecode(rawSr);
-      } on FormatException {
+      } on FormatException { /* silent-ok: unparseable optional input falls back to the default */
         sr311 = rawSr; // keep the raw text rather than lose the user's saved request numbers
       }
     }

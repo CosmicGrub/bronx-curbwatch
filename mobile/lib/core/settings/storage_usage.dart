@@ -28,12 +28,12 @@ Future<int> directorySize(Directory dir) async {
       if (e is File) {
         try {
           total += await e.length();
-        } on FileSystemException {
+        } on FileSystemException { /* silent-ok: best-effort file operation; the file may already be gone */
           continue; // file vanished while measuring
         }
       }
     }
-  } on FileSystemException {
+  } on FileSystemException { /* silent-ok: best-effort file operation; the file may already be gone */
     return total;
   }
   return total;
@@ -47,11 +47,11 @@ Future<int> clearDirectory(Directory dir) async {
     await for (final e in dir.list(followLinks: false)) {
       try {
         await e.delete(recursive: true);
-      } on FileSystemException {
+      } on FileSystemException { /* silent-ok: best-effort file operation; the file may already be gone */
         continue; // in use: leave it
       }
     }
-  } on FileSystemException {
+  } on FileSystemException { /* silent-ok: best-effort file operation; the file may already be gone */
     // listing failed: report what is left below
   }
   return before - await directorySize(dir);

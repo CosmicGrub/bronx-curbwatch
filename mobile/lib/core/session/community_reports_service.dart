@@ -189,7 +189,7 @@ class CommunityReportsService {
         for (final e in j)
           if (e is Map && e['s'] is String && e['k'] is String && e['t'] is int && (e['t'] as int) >= cutoff) _Queued(e['s'] as String, e['k'] as String, e['t'] as int),
       ];
-    } on FormatException {
+    } on FormatException { /* silent-ok: unparseable optional input falls back to the default */
       return []; // a damaged queue is dropped rather than blocking reports
     }
   }

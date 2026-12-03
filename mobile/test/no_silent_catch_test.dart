@@ -19,7 +19,15 @@ class CatchViolation {
 List<CatchViolation> findSilentCatches(String file, String source) {
   final out = <CatchViolation>[];
   final re = RegExp(r'\bcatch\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:,\s*([A-Za-z_][A-Za-z0-9_]*)\s*)?\)\s*\{');
-  for (final m in re.allMatches(source)) {
+  // `on SomeType { ... }` handlers have no variable at all, so they can never use the error: they must log or be documented.
+  final onRe = RegExp(r'\bon\s+[A-Za-z_][A-Za-z0-9_<>?.]*\s*\{');
+  final onMatches = onRe.allMatches(source).where((m) {
+    final ls = source.lastIndexOf('\n', m.start) + 1;
+    final before = source.substring(ls, m.start);
+    return !RegExp(r'\b(extension|mixin)\b').hasMatch(before) && !before.contains('//');
+  });
+  for (final m in [...re.allMatches(source), ...onMatches]) {
+    final isOn = m.groupCount == 0;
     final line = '\n'.allMatches(source.substring(0, m.start)).length + 1;
     final bodyStart = m.end;
     var depth = 1, i = bodyStart;
@@ -53,6 +61,8 @@ List<CatchViolation> findSilentCatches(String file, String source) {
     if (documented || handles) continue;
     if (code.isEmpty) {
       out.add(CatchViolation(file, line, 'empty catch block (log with CrashLog.recordError or add "// silent-ok: reason")'));
+    } else if (isOn) {
+      out.add(CatchViolation(file, line, '`on Type { ... }` handler never sees the error; log it with CrashLog.recordError or add "// silent-ok: reason"'));
     } else if (m.group(1) == '_') {
       out.add(CatchViolation(file, line, 'catch (_) discards the error (use catch (e, st) + CrashLog.recordError, or "// silent-ok: reason")'));
     } else if (![m.group(1), m.group(2)].whereType<String>().any((v) => RegExp('\\b$v\\b').hasMatch(code))) {

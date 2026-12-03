@@ -78,11 +78,11 @@ class GeoSearchClient {
       if (r.statusCode != 200) return const GeoSearchResult.failed(GeoSearchError.server);
       final places = parse(r.body);
       return places == null ? const GeoSearchResult.failed(GeoSearchError.badResponse) : GeoSearchResult.ok(places);
-    } on TimeoutException {
+    } on TimeoutException { /* silent-ok: a slow network is an expected outcome; the caller falls back */
       return const GeoSearchResult.failed(GeoSearchError.timeout);
-    } on SocketException {
+    } on SocketException { /* silent-ok: offline is an expected outcome; the caller falls back */
       return const GeoSearchResult.failed(GeoSearchError.offline);
-    } on http.ClientException {
+    } on http.ClientException { /* silent-ok: network failure is an expected outcome; the caller falls back */
       return const GeoSearchResult.failed(GeoSearchError.offline);
     } catch (e, st) {
       CrashLog.recordError('destination search', e, st);
@@ -95,7 +95,7 @@ class GeoSearchClient {
     final Object? j;
     try {
       j = jsonDecode(body);
-    } on FormatException {
+    } on FormatException { /* silent-ok: unparseable optional input falls back to the default */
       return null;
     }
     if (j is! Map || j['features'] is! List) return null;

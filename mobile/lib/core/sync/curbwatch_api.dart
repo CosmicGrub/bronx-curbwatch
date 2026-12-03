@@ -281,7 +281,7 @@ class CurbWatchApi {
   Future<void> _deleteQuietly(File f) async {
     try {
       if (await f.exists()) await f.delete();
-    } on FileSystemException {
+    } on FileSystemException { /* silent-ok: best-effort file operation; the file may already be gone */
       // nothing more we can do; the next download overwrites it
     }
   }

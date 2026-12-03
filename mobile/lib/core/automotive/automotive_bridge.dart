@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../diagnostics/crash_log.dart';
 
 /// Payload keys are the contract shared with Kotlin (`AutomotiveState.kt`) and Swift (`CarPlaySceneDelegate.swift`).
 class CarCurbPayload {
@@ -143,9 +144,9 @@ class AutomotiveBridge {
   Future<bool> ping() async {
     try {
       return await _c.invokeMethod<String>('ping') == 'ok';
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return false;
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('automotive bridge', e, st);
       return false;
     }
   }
@@ -157,9 +158,9 @@ class AutomotiveBridge {
         if (userLat != null) 'userLat': userLat,
         if (userLng != null) 'userLng': userLng,
       });
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       // platform without a car surface (tests, desktop)
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('automotive bridge', e, st);
       // the car UI is best-effort
     }
   }
@@ -167,9 +168,9 @@ class AutomotiveBridge {
   Future<void> pushSession(CarSessionPayload? s) async {
     try {
       await _c.invokeMethod<void>('updateSession', s?.toMap() ?? {'active': false});
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       // ignore
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('automotive bridge', e, st);
       // ignore
     }
   }
@@ -184,9 +185,9 @@ class AutomotiveBridge {
   Future<bool> wipeNativeData() async {
     try {
       return await _c.invokeMethod<bool>('wipeLocalData') == true;
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return !_hasNativeSide();
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('automotive bridge', e, st);
       return false;
     }
   }
@@ -201,9 +202,9 @@ class AutomotiveBridge {
         if (method != null) await _handle(method, args);
       }
       return r.length;
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       return 0;
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('automotive bridge', e, st);
       return 0;
     }
   }

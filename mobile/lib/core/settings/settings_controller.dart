@@ -114,7 +114,7 @@ class SettingsController extends ChangeNotifier {
     Object? decoded;
     try {
       decoded = jsonDecode(text);
-    } on FormatException {
+    } on FormatException { /* silent-ok: unparseable optional input falls back to the default */
       return const ImportReport(ok: false, message: 'That is not a settings file (could not read it). Nothing was changed.');
     }
     if (decoded is! Map || decoded['app'] != exportApp || decoded['settings'] is! Map) {

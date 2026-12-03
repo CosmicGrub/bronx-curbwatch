@@ -142,7 +142,7 @@ class ManifestVerifier {
         final raw = base64.decode(t);
         if (raw.length != 32) continue;
         out[hash.sha256.convert(raw).toString().substring(0, 16)] = Uint8List.fromList(raw);
-      } on FormatException {
+      } on FormatException { /* silent-ok: unparseable optional input falls back to the default */
         // an unusable pinned key is ignored; if none remain, verification is disabled
       }
     }

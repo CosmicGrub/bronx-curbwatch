@@ -61,7 +61,7 @@ int? packAgeDays(String? builtAt, DateTime nowUtc) {
 }
 
 /// Packs older than this get the "may be out of date" wording.
-const int kPackOldDays = 60;
+const int kPackOldDays = 45; // must equal packStaleAfter.inDays (rule_evaluator.dart); a test enforces it
 
 /// "2026-12-02 14:05" in the phone's local time: language-neutral, unambiguous, no locale date data needed.
 String stampLocal(DateTime t) {

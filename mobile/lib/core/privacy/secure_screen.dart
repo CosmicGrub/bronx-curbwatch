@@ -2,6 +2,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../diagnostics/crash_log.dart';
 
 /// Android `FLAG_SECURE` for screens that show plates, tickets, photos or saved places: while one is on screen the system
 /// blocks screenshots and screen recording and shows a blank thumbnail in the recents list. Reference counted, so nested
@@ -38,9 +39,9 @@ class ScreenSecurity {
     if (!_supported()) return;
     try {
       await _c.invokeMethod<void>('setSecure', {'secure': secure});
-    } on MissingPluginException {
+    } on MissingPluginException { /* silent-ok: plugin absent on this platform or in tests; the feature is optional */
       // no native half (older embedding): the screen simply is not protected
-    } on PlatformException {
+    } on PlatformException catch (e, st) { CrashLog.recordError('secure screen', e, st);
       // best effort; never block the screen
     }
   }
