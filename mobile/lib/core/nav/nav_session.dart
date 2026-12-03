@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'maneuvers.dart';
 import 'nav_geo.dart';
 import 'nav_strings.dart';
+import 'reroute_governor.dart';
 import 'road_graph.dart';
 import 'router.dart';
 
@@ -71,7 +72,8 @@ class NavSession extends ChangeNotifier {
   int rerouteCount = 0;
   Snap? _dest;
   int _geomHint = 0;
-  int _offCount = 0;
+  late final RerouteGovernor _governor =
+      RerouteGovernor(baseM: profile.offRouteM, hardM: profile.hardOffRouteM, stoppedBelowMps: profile.walking ? 0.3 : 2.0);
   DateTime? _lastReroute;
   final Set<int> _farSaid = {}, _nearSaid = {};
   bool _departSaid = false;
@@ -130,7 +132,7 @@ class NavSession extends ChangeNotifier {
     alongM = 0;
     crossM = 0;
     _geomHint = 0;
-    _offCount = 0;
+    _governor.reset();
     _farSaid.clear();
     _nearSaid.clear();
     currentStreet = steps.isEmpty ? '' : steps.first.street;
@@ -173,15 +175,9 @@ class NavSession extends ChangeNotifier {
     }
 
     // off route?
-    final limit = math.max(profile.offRouteM, accuracyM * 1.5);
-    if (accuracyM <= 60 && (crossM > limit)) {
-      _offCount++;
-      if (_offCount >= 2 || crossM > profile.hardOffRouteM) {
-        _reroute(lat, lng, heading);
-        return;
-      }
-    } else {
-      _offCount = 0;
+    if (_governor.offRoute(now: _clock(), crossM: crossM, accuracyM: accuracyM, speedMps: speedMps)) {
+      _reroute(lat, lng, heading);
+      return;
     }
 
     // advance the next-instruction pointer
@@ -214,7 +210,7 @@ class NavSession extends ChangeNotifier {
 
   void _reroute(double lat, double lng, double? heading) {
     final now = _clock();
-    if (_lastReroute != null && now.difference(_lastReroute!) < const Duration(seconds: 8)) return;
+    if (_lastReroute != null && now.difference(_lastReroute!) < const Duration(seconds: 4)) return; // belt and braces; the governor decides
     _lastReroute = now;
     final here = graph.snap(lat, lng, maxM: 120);
     if (here == null) {
@@ -234,6 +230,7 @@ class NavSession extends ChangeNotifier {
     }
     _adopt(p);
     rerouteCount++;
+    _governor.rerouted(now);
     state = NavState.active;
     notice = null;
     _departSaid = true;
