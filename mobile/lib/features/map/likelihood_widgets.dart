@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/engine/spot_likelihood.dart';
 import '../../core/models/override_state.dart';
 import '../../core/session/arrival_plan.dart';
@@ -154,7 +155,7 @@ class _LikelihoodCardState extends State<LikelihoodCard> {
               Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('• $r', style: theme.textTheme.bodyMedium)),
           ],
           const SizedBox(height: 6),
-          Text(SpotLikelihood.disclaimer, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54)),
+          Text(SpotLikelihood.disclaimer, style: theme.textTheme.bodySmall?.copyWith(color: CurbColors.ink.withValues(alpha: .78))),
         ]),
       ),
     );

@@ -176,9 +176,13 @@ def test_community_reports(pack, monkeypatch):
         c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0000"})
         r = c.get("/v1/reports", params={"segment_id": seg}).json()
         assert r["confirmed"] == [] and r["pending"] is True
-        c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0002"})
+        for i in (2, 3):
+            c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": f"install-000{i}"})
         r = c.get("/v1/reports", params={"segment_id": seg}).json()
-        assert r["confirmed"][0]["kind"] == "hydrant_blocked" and r["confirmed"][0]["count"] == 3
+        assert r["confirmed"] == [], "4 reporters is still below k=5: nothing is published"
+        c.post("/v1/reports", json={"segment_id": seg, "kind": "hydrant_blocked", "reporter": "install-0004"})
+        r = c.get("/v1/reports", params={"segment_id": seg}).json()
+        assert r["confirmed"][0]["kind"] == "hydrant_blocked" and r["confirmed"][0]["count"] == 5
         # rate limit
         for i in range(m.REPORT_DAILY_LIMIT + 1):
             resp = c.post("/v1/reports", json={"segment_id": f"seg{i:05d}", "kind": "sign_missing", "reporter": "spammer-0001"})
@@ -235,8 +239,8 @@ def test_rule_wrong_kind_and_flagged_feed(pack, monkeypatch):
         assert "install-0001" not in flagged().text
         assert hashlib.sha256(b"install-0001").hexdigest()[:32] not in flagged().text
         assert m.GUARD.reporter_hash("segA0001", "install-0001") not in flagged().text
-        # public per-segment endpoint still confirms at 3 votes
-        assert c.get("/v1/reports", params={"segment_id": "segA0001"}).json()["confirmed"][0]["count"] >= 3
+        # public per-segment endpoint: no single kind here has 5 reporters (4 and 1), so nothing is published
+        assert c.get("/v1/reports", params={"segment_id": "segA0001"}).json()["confirmed"] == []
         assert flagged(params={"limit": 0}).status_code == 422
 
 

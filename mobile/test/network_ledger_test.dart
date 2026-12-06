@@ -106,7 +106,8 @@ void main() {
       h = r.headers;
       return http.Response('ok', 200);
     }));
-    await c.get(Uri.https('api.weather.gov', '/a'), headers: {'Authorization': 'x', 'Cookie': 'y', 'Accept': 'z'});
+    await c.get(Uri.https('api.weather.gov', '/a'), headers: {'Authorization': 'x', 'Cookie': 'y', 'X-Install-Token': 't', 'Accept': 'z'});
+    expect(h!.keys.map((k) => k.toLowerCase()), isNot(contains('x-install-token')));
     expect(h!.keys.map((k) => k.toLowerCase()), isNot(contains('authorization')));
     expect(h!.keys.map((k) => k.toLowerCase()), isNot(contains('cookie')));
     expect(h!['Accept'] ?? h!['accept'], 'z');

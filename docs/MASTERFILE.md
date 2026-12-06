@@ -729,3 +729,50 @@ Field check: find.stay_and_cost.
 
 ### 41h. Wave D part 1: clipboard clear for the 311 and ParkNYC hand-offs (built 2026-12-06, unreleased, not device-tested)
 **What exists:** `ClipboardGuard` copies the 311 block location or ParkNYC zone, arms a 3-minute timer, and clears the clipboard only if it still equals our text; also swept on app resume. **Limits:** Android 10+ can refuse background clipboard reads, so clearing may wait for the next time the app is in front; the 311 form itself is still the user's to submit. Field check: privacy.clipboard_clear. **Not built from Wave D:** film/event layer (B1), snow/flood (B2), Fold posture and S Pen (E), ticket explainer (F3), A1 proper, A5.
+
+### 41i. Council full-app audit (2026-12-06; research/council/full_audit.md)
+Five reviewers read the whole app and the shipped pack (no device, no runs). **Fixed now:** parked verdict always unattended; meter zone without meter signs named and "no sign data" no longer hidden by it; sure curbs rank before not-sure curbs; disclaimer contrast; Field Test button semantics; install token not forwarded on redirects; pack download size cap and borough-code check; public reports need 5 reporters; weekly refresh adds flood flags and the pack check fails without them. **Open (ranked in the audit file):** alarm re-planning beyond 24 h, "Not sure" missing on the car pane/widget/park prompt, truck routing wiring, iOS background modes, route-start origin, CarPlay staleness, photo EXIF, English-only text outside the hero, plate lookup (owner), Wi-Fi positioning disclosure, car retention enforcement, flood flags and `axis_deg`, ETL ban guard/date floor, pack duplicates, tests for session_controller and nav screen. Several earlier doc claims were found overstated: the week strip omits an unconfirmed side, "map and park-time verdicts agree on meters" held only for blocks with a meter sign, and the car/widget showed "OK" where the phone said "Not sure".
+
+### 41j. Master list of fixes and upgrades (2026-12-06; merges the council audit, the open roadmap and the owner-blocked decisions)
+**Tier 1: wrong answers or broken promises (fix first)**
+1. Alarms: plan from a 7-day look-ahead and re-plan whenever the refreshed move-by changes (a Wednesday ASP 37 h away currently gets no alarm).
+2. "Not sure" on every surface: car pane, home widget, park-here notification and prompts must show the uncertainty, not "OK" (Kotlin and Swift need a fourth state).
+3. Week strip: pass the unconfirmed side, hydrant and parked-since like the map does.
+4. Free time-limit signs ("2 HR") checked against the stay with a hard "exceeds limit" finding and a move-by.
+5. Meter hours missing from data: surface them everywhere (done as info finding), then fill them from the ETL where the city lists hours.
+6. Pack ages: missing `sign_notices` table or `built_at` becomes an uncertainty; fix the local-vs-UTC mix in `_packBuiltAt`.
+7. Hydrant test includes GPS accuracy; hydrant check on every ranked curb, not just pins.
+8. Future-arrival destination searches use the same `viewAt` as the strip (no today's snow on next week).
+9. Use or delete the server's school-in-session value; reconcile the two holiday tables (meters on Memorial/Labor/July 4) with the city source.
+10. Seasonal ("April-October") and stadium-event signs stored as year-round: parse the season; drop the 24/7 stadium rows now covered by the override.
+11. PPPD token mismatch plus bus-stop over-match: fix both together before any placard relaxation; narrow or drop the clergy/press AVO exemption; AVO signs bind for drop-off.
+12. ETL: EXCEPT day parsing (inverts days), ban guard and 2025 date floor, kj7g-u4gp in the banned list, flood flags using `axis_deg`, de-duplicate 13,665 identical rule groups, pack integrity checks in `verify_pack`.
+**Tier 2: privacy and security**
+13. Strip EXIF/GPS from photos when "remember where" is off (re-encode before the vault and before export).
+14. Declare Wi-Fi/RTT positioning in the policy or remove it; fix the `neverForLocation` flag contradiction.
+15. Enforce the car hand-off retention (purge on write and on a timer), or reword; move the saved trip into the encrypted DB; widget street name optional and in the policy.
+16. Reports and departures: fixed windows, banded counts, drop the "pending" flag, real attestation (Play Integrity) before wider release.
+17. Policy wording: crash-log scrub is best effort; name ML Kit and Play services; update version and placeholders; wearable mirroring note.
+18. Production Android Auto host allowlist; pin CI actions to commit SHAs; fail release builds with an empty manifest key; bound server JSON bodies; sensitive-content flag on the clipboard copy (API 33+); remove `debugPrint` of exceptions in release.
+19. Plate lookup: remove the nc67-uf89 query (owner) and add a no-whitelist gate for all three banned ids.
+**Tier 3: navigation and cars**
+20. Wire truck routing (vehicle profile to router, clearance asset, preview warning, reroute); wire FixRate/DeadReckoning or remove the battery claims.
+21. Start uses a fresh fix; reject old last-known fixes; failed reroutes back off; reroute prompt not repeated; spoken distance computed at speaking time (hold 2-3 s); End and mute stop speech; ignore mocked fixes; clear state on End and failure.
+22. iOS: background modes (location, audio), idle timer, or hide Drive on iOS; CarPlay staleness (2 h purge, 30 min queue age), correct units, honest toasts, flip needs a selection; replayed car actions only near the place and only for the matching session.
+23. Car pane: "Old data" prefix and disabled Park Here when stale, periodic refresh; push the real position not the map centre; "Route to curb" parity between platforms.
+**Tier 4: UI, language, devices**
+24. Translate the safety text first (planner, vault and delete dialogs, privacy section, likelihood and discovery semantics, Android Auto, widget), then settings, tour, vault; add a guard test against new hard-coded English.
+25. One vocabulary: "No restriction found", "Yes, with limits", "Not sure: read the signs" (retire "legal", "You can stay").
+26. Contrast tests for disclaimers in both themes (done for the 4 worst); manual Sun mode; fixed 118 dp caption at 1.6x text; 11-12 sp text floor; 48 dp on the demo banner; heading semantics in settings; dialog image sizes on the Tab; honour the 12/24 h setting and locale dates; Fold posture and S Pen; real TalkBack pass.
+27. Field Test: preselect the device from window size, show chosen state, require a note on Fail, record window size at mark time, scroll to the share note.
+**Tier 5: tests, CI, docs**
+28. Add tests for `session_controller` (park, flip, restore, alarms) and the nav screen; replace wall-clock waits with fake_async; inject clocks; mutation testing where possible; midnight-wrap rule test.
+29. CI: compute the README Dart count; run the emulator smoke test for the first time; raise the Dart floor; remove the stray `.whl`; fix stale docs (Masterfile line 3, SVG v0.6.0 labels, README tag text, Changelog block that mixes seed work).
+30. Machine translations get native review; `strings.xml` and Kotlin text localised.
+**Tier 6: new features still on the roadmap**
+31. A1 proper: guide to the best curb with fall-back and ordinal easy/hard bands (no minutes, nothing stored); A5 errand chain.
+32. B1 film/event layer (add-only, caution-only, pinned host, schema check, "not checked" when stale); B2 snow/flood alerts; F3 ticket explainer (council conditions); F4 311 loop (clipboard clear done).
+33. E1-E4 Fold/Tab features and DeX secure-screen check; drive recorder stage 2; exit-sign wording once exit numbers exist; batch per-curb DB reads (P7); other boroughs and pack hosting.
+**Tier 7: owner decisions that block work**
+Plate lookup, GitHub Releases pack host, backend yes/no, OSM/ODbL, Ed25519 manifest key and CI secrets, LICENSE, repo public/private, privacy-policy placeholders, Apple account/CarPlay, donation URL, NULL-county rows, k=5/CC0, RFK leg, NYSDOT/Thruway terms, 511NY key, translation reviewers, flood-layer licence, the clergy/press and holiday legal questions.
+**Device testing:** nothing above has run on the Fold 5, Tab S9 FE or a head unit; every shipped feature has a Field Test check, and the audit's untested claims need the same.

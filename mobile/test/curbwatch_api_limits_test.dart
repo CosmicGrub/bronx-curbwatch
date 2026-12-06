@@ -276,6 +276,20 @@ void main() {
       expect(out.existsSync(), isTrue);
     });
 
+    test('a server sending more than the declared size is cut off and nothing is kept', () async {
+      final declared = utf8.encode('x' * 100);
+      final f = File('${dir.path}/big.db');
+      final big = Stream<List<int>>.fromIterable([for (var i = 0; i < 5; i++) utf8.encode('x' * 100)]);
+      await expectLater(streaming(() => big).downloadPack(info(declared), f), throwsA(isA<PackIntegrityException>()));
+      expect(f.existsSync(), isFalse);
+    });
+
+    test('a borough code that is not one of the five letters never reaches the URL', () async {
+      final data = utf8.encode('abc');
+      final bad = PackInfo(boroCode: '../x', boroName: 'X', bytes: data.length, sha256: hash.sha256.convert(data).toString(), downloadPath: '/x', builtAt: null);
+      await expectLater(streaming(() => Stream.value(data)).downloadPack(bad, File('${dir.path}/b.db')), throwsA(isA<PackIntegrityException>()));
+    });
+
     test('non-200 deletes a stale partial target', () async {
       final f = File('${dir.path}/p.db')..writeAsStringSync('partial');
       await expectLater(streaming(() => const Stream.empty(), status: 500).downloadPack(info([1]), f), throwsA(isA<HttpException>()));

@@ -124,7 +124,7 @@ class LedgerClient extends http.BaseClient {
         final r = http.Request(toGet ? 'GET' : request.method, next)..followRedirects = false;
         r.headers.addAll(request.headers);
         if (next.host.toLowerCase() != host) {
-          r.headers.removeWhere((k, _) => const {'authorization', 'cookie', 'proxy-authorization'}.contains(k.toLowerCase()));
+          r.headers.removeWhere((k, _) => const {'authorization', 'cookie', 'proxy-authorization', 'x-install-token'}.contains(k.toLowerCase()));
         }
         if (!toGet && request is http.Request) r.bodyBytes = request.bodyBytes;
         return await LedgerClient(inner: _inner, ledger: _ledger, maxRedirects: maxRedirects - 1).send(r);

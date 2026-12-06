@@ -393,7 +393,7 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
-                        ?.copyWith(color: Colors.white70)),
+                        ?.copyWith(color: CurbColors.ink.withValues(alpha: .85))),
             ]),
           ),
         ]),

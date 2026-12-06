@@ -93,7 +93,7 @@ class GarageFallbackCard extends StatelessWidget {
               label: const Text('Find reservable parking'),
             ),
           ),
-          Text('Garage list is from city data: no prices or live availability.', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54)),
+          Text('Garage list is from city data: no prices or live availability.', style: theme.textTheme.bodySmall?.copyWith(color: CurbColors.ink.withValues(alpha: .78))),
         ]),
       ),
     );

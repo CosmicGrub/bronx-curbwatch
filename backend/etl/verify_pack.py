@@ -156,6 +156,14 @@ def verify(path: str, min_segments: int, min_rules: int, require_ticket_risk: bo
     r = rows.get("sign_rules", 0)
     if r < min_rules:
         problems.append(f"sign_rules={r} < {min_rules}")
+    if n >= 1000:
+        # A full Bronx build must carry the flood flags: a refresh that skips the step would quietly ship 0 flood-prone blocks.
+        if not meta.get("flood_flags_built_at"):
+            problems.append("meta.flood_flags_built_at missing (run etl.add_flood_flags)")
+        else:
+            flagged = _scalar(path, "SELECT COUNT(*) FROM curb_segments WHERE flood_prone = 1")
+            if flagged < max(1, int(n * 0.005)):
+                problems.append(f"flood_prone={flagged} of {n} blocks (< 0.5%): flood flags look empty")
     if require_ticket_risk:
         t = rows.get("ticket_risk", 0)
         if t < min_ticket_cells:

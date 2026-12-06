@@ -266,7 +266,13 @@ class _FieldTestScreenState extends State<FieldTestScreen> {
             TextField(controller: _noteFor(c.id), maxLength: FieldResult.maxNote, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'What you saw (optional)')),
             Wrap(spacing: 8, runSpacing: 4, children: [
               for (final b in const [(CheckStatus.pass, 'Pass'), (CheckStatus.fail, 'Fail'), (CheckStatus.skip, 'Skip')])
-                OutlinedButton(key: ValueKey('ft-${b.$1.name}-${c.id}'), style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)), onPressed: () => _mark(c, b.$1), child: Text(b.$2)),
+                Semantics(
+                  label: '${b.$2}: ${c.title}',
+                  excludeSemantics: true,
+                  button: true,
+                  onTap: () => _mark(c, b.$1),
+                  child: OutlinedButton(key: ValueKey('ft-${b.$1.name}-${c.id}'), style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)), onPressed: () => _mark(c, b.$1), child: Text(b.$2)),
+                ),
             ]),
           ],
         ],

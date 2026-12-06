@@ -606,11 +606,12 @@ class SessionController extends ChangeNotifier {
       bool sideUnconfirmed = false,
       Map<String, List<SignRule>>? tempRules,
       List<ConstructionPermit>? permits,
-      Duration? stay}) async {
+      Duration? stay,
+      bool unattended = false}) async {
     final now = nowWall ?? NycClock.nowWall();
     // Local, never shared: a shared map was overwritten by concurrent evaluations at a different time (a later arrival),
     // so a map refresh could mix paper-sign rules computed for another moment.
-    final temp = tempRules ?? await buildTempRules(now, stay ?? mission.horizon);
+    final temp = tempRules ?? await buildTempRules(now, stay ?? (unattended ? Mission.parkUnattended.horizon : mission.horizon));
     final rules = [
       ...await db.rulesFor(seg.segmentId),
       ...?temp[seg.segmentId]
@@ -632,7 +633,7 @@ class SessionController extends ChangeNotifier {
         sideUnconfirmed: sideUnconfirmed,
         stay: stay,
         // A planned stay is by definition unattended parking, whatever mission chip is selected for the next few minutes.
-        missionOverride: stay != null ? Mission.parkUnattended : null));
+        missionOverride: (stay != null || unattended) ? Mission.parkUnattended : null));
   }
 
   /// The seven-day strip for one curb: each hour answered by the same evaluator as the map, using this block's rules, meter,
@@ -758,7 +759,9 @@ class SessionController extends ChangeNotifier {
         pinLat: s.lat,
         pinLng: s.lng,
         parkedSinceWall: NycClock.toWall(s.startedAt),
-        sideUnconfirmed: _sideUnconfirmedFor == s.id);
+        sideUnconfirmed: _sideUnconfirmedFor == s.id,
+        // A parked car is unattended by definition, whatever mission chip is selected now (quick drop-off must not hide ASP).
+        unattended: true);
   }
 
   /// Id of the session whose curb side was a coin flip nobody has confirmed (in memory; rebuilt from the park record on restore).

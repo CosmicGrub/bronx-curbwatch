@@ -177,7 +177,7 @@ class _DiscoveryPanelState extends State<DiscoveryPanel> {
                                         child: Text(SpotLikelihood.disclaimer,
                                             style: theme.textTheme.bodySmall
                                                 ?.copyWith(
-                                                    color: Colors.white54,
+                                                    color: CurbColors.ink.withValues(alpha: .78),
                                                     fontSize: 11)),
                                       ),
                                   ],

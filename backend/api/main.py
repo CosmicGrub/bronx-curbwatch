@@ -528,7 +528,7 @@ async def get_departures(segment_id: str = Query(min_length=4, max_length=40, pa
 # --------------------------------------------------------------------------------------
 REPORT_KINDS = ("hydrant_blocked", "sign_missing", "sign_damaged", "curb_blocked", "rule_wrong")
 REPORT_TTL_S = 14 * 86400
-REPORT_CONFIRM_AT = 3          # distinct reporters needed before others see a report
+REPORT_CONFIRM_AT = 5          # distinct reporters needed before others see a report (k>=5, same as every other public aggregate)
 REPORT_DAILY_LIMIT = 20        # per reporter
 
 

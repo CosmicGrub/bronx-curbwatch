@@ -633,6 +633,17 @@ class RuleEvaluator {
       ));
     }
 
+    // A meter zone on this block but no metered sign rule: the hours and limit are not in the data. Say so (information only: it
+    // never changes the verdict) instead of leaving the meter silent.
+    final meterWithoutHours = i.meter != null && !i.rules.any((r) => r.category == RuleCategory.metered);
+    if (meterWithoutHours) {
+      add(const Finding(
+        severity: FindingSeverity.info,
+        title: 'Meter on this block, hours not in the app\'s data',
+        detail: 'The city lists a meter here but the app has no meter hours for it. Read the meter sign.',
+      ));
+    }
+
     // ---- decide -----------------------------------------------------------------------------------
     int rank(Finding f) => (f.severity == FindingSeverity.hard ? 0 : f.severity == FindingSeverity.soft ? 1 : 2) * 10 + (f.category?.priority ?? 9);
     findings.sort((a, b) => rank(a).compareTo(rank(b)));
@@ -661,7 +672,7 @@ class RuleEvaluator {
         uncertainty = Uncertainty.sideUnconfirmed;
       } else if (i.unreadableSigns > 0) {
         uncertainty = Uncertainty.unreadableSigns;
-      } else if (i.rules.isEmpty && i.meter == null) {
+      } else if (i.rules.isEmpty && (i.meter == null || meterWithoutHours)) {
         uncertainty = Uncertainty.noSignData;
       } else if (built != null && now.difference(built) > packStaleAfter) {
         uncertainty = Uncertainty.oldPack;

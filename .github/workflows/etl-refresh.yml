@@ -80,6 +80,9 @@ jobs:
           if [ -n "$ROW_LIMIT" ]; then args+=(--limit "$ROW_LIMIT"); fi
           python etl/ingest_and_parse.py "${args[@]}"
 
+      - name: Add flood flags (City stormwater map; build-time host only)
+        run: python -m etl.add_flood_flags --pack ../out/bronx_curbs_seed.db
+
       - name: Add ticket-risk statistics (about 2 minutes)
         if: env.WITH_TICKET_RISK == 'true'
         env:

@@ -61,12 +61,16 @@ class DestinationRanker {
         Verdict.forbidden => 2,
       };
 
-  /// Order: verdict (legal, then restricted, then no parking), then fits-the-stay, then higher likelihood, then shorter walk.
+  /// Order: verdict (legal, then restricted, then no parking), then sure before not-sure, then fits-the-stay, then higher likelihood, then shorter walk.
   /// Final tie-break on segment id so the order is fully deterministic. Does not mutate [items].
   static List<DestinationCandidate> rank(Iterable<DestinationCandidate> items) {
     final l = [...items];
     l.sort((a, b) {
       var c = _verdictRank(a.verdict.verdict).compareTo(_verdictRank(b.verdict.verdict));
+      if (c != 0) return c;
+      // Within a verdict, a curb the app is sure about comes before one it is not sure about (unreadable signs, no sign data,
+      // unconfirmed side, old pack): "no restriction found" is not the same as "checked".
+      c = (a.verdict.uncertainty == null ? 0 : 1).compareTo(b.verdict.uncertainty == null ? 0 : 1);
       if (c != 0) return c;
       // A curb whose meter limit is shorter than the planned stay is ranked after one that fits (within the same verdict).
       c = (a.cost?.fitsStay ?? true ? 0 : 1).compareTo(b.cost?.fitsStay ?? true ? 0 : 1);

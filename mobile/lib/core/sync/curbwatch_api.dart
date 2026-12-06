@@ -246,6 +246,8 @@ class CurbWatchApi {
   /// total-time cap, size or hash mismatch) the partial file is deleted.
   Future<File> downloadPack(PackInfo pack, File target) async {
     _guard('download');
+    // The code goes into a URL path: only the five borough letters are ever valid.
+    if (!RegExp(r'^[BMQKR]$').hasMatch(pack.boroCode)) throw PackIntegrityException('unexpected borough code');
     final req = http.Request('GET', _u('/v1/packs/download/${pack.boroCode}'));
     final res = await _http.send(req).timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) {
@@ -261,9 +263,11 @@ class CurbWatchApi {
     try {
       await for (final chunk in res.stream.timeout(_stallTimeout)) {
         if (sw.elapsed > downloadCap) throw TimeoutException('pack download exceeded ${downloadCap.inSeconds}s');
+        n += chunk.length;
+        // The size is declared in the signed manifest: stop writing the moment the server sends more than that.
+        if (n > pack.bytes) throw PackIntegrityException('pack is larger than the ${pack.bytes} bytes declared');
         sink.add(chunk);
         hasher.add(chunk);
-        n += chunk.length;
       }
     } catch (_) {
       await sink.close().catchError((Object _) {}); // silent-ok: already failing, the original error is rethrown below
