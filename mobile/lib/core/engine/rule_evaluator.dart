@@ -72,6 +72,8 @@ class MeterPlan {
     required this.maxStayMin,
     required this.rateCentsPerHour,
     required this.canPayAhead,
+    this.limitKnown = true,
+    this.isPaid = true,
   });
   final DateTime windowStart;
   final DateTime windowEnd;
@@ -80,6 +82,13 @@ class MeterPlan {
 
   /// True when the meter is not yet in effect: you may pay now and the time starts counting at [windowStart].
   final bool canPayAhead;
+
+  /// False when neither the sign nor the zone states a limit and [maxStayMin] is only a placeholder: it must not be shown as
+  /// a limit or used to rank.
+  final bool limitKnown;
+
+  /// False for a free time-limit sign (no payment due).
+  final bool isPaid;
 
   /// Time at which a purchase of [minutesPaid] made at [now] stops covering the vehicle.
   /// Pay-ahead: time bought before [windowStart] is counted from [windowStart].
@@ -689,6 +698,8 @@ class RuleEvaluator {
         maxStayMin: r.maxStayMin ?? zone?.maxMinutes ?? 120,
         rateCentsPerHour: zone?.rateCentsPerHour,
         canPayAhead: now.isBefore(w.start),
+        limitKnown: r.maxStayMin != null || zone?.maxMinutes != null,
+        isPaid: r.isPaid || zone != null,
       );
 
   // ------------------------------------------------------------------------------------------

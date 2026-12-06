@@ -196,4 +196,31 @@ void main() {
     final a = h.d.results.first;
     expect(a.walk.label, WalkEstimate.fromStraightLineM(120).label);
   });
+
+  test('choosing a stay re-ranks the open destination and attaches a cost to every result', () async {
+    final h = Harness();
+    await h.d.search('Yankee Stadium');
+    expect(h.d.results.every((r) => r.cost == null), isTrue);
+    final before = h.estimateTimes.length;
+    h.d.setStay(const Duration(hours: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(h.estimateTimes.length, greaterThan(before));
+    expect(h.d.stay, const Duration(hours: 2));
+    expect(h.d.results, isNotEmpty);
+    expect(h.d.results.every((r) => r.cost != null), isTrue);
+  });
+
+  test('clearing the stay removes the costs again; setting the same stay twice does not re-run', () async {
+    final h = Harness();
+    await h.d.search('Yankee Stadium');
+    h.d.setStay(const Duration(hours: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final n = h.estimateTimes.length;
+    h.d.setStay(const Duration(hours: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(h.estimateTimes.length, n);
+    h.d.setStay(null);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(h.d.results.every((r) => r.cost == null), isTrue);
+  });
 }

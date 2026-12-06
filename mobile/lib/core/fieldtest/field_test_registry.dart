@@ -127,6 +127,30 @@ class FieldTestRegistry {
       expect: 'The record shows the not-proof reminder. The shared text has the street, what the app read and a position rounded to about 100 m, with no exact coordinates and no photo. The shared text has no times. Shred asks first, refuses while the car is still parked, and afterwards the record, that session\'s spot photos and its saved position and plate are gone (check the data export too).',
     ),
     FieldCheck(
+      id: 'find.stay_and_cost',
+      group: 'You check these',
+      title: 'Find parking for a stay: legal for the whole time, meter cost shown',
+      kind: CheckKind.manual,
+      steps: [
+        'Search a destination that has metered curbs nearby (a commercial street). Note the order of the results.',
+        'Tap 2 h under How long will you stay?, then 8 h, then Not set.',
+        'Compare a metered result with the meter sign on the street.',
+      ],
+      expect: 'Choosing a stay re-ranks the list: curbs that are legal for the whole stay come first, and a curb whose meter limit is shorter than your stay shows that you would have to move the car and drops below ones that fit. Metered curbs show About \$x.xx with the note that the rate is from the app\'s data. Not set removes the costs. Report any price that differs from the meter.',
+    ),
+    FieldCheck(
+      id: 'find.wait_then_park',
+      group: 'You check these',
+      title: 'Legal soon: curbs that open within the hour',
+      kind: CheckKind.manual,
+      steps: [
+        'With the phone online, search a destination while a street-cleaning or no-parking window is about to end nearby (check the sign).',
+        'Look for the Legal soon list under the results.',
+        'Turn on airplane mode, wait 30 minutes, and search again.',
+      ],
+      expect: 'While alerts are fresh, curbs whose restriction ends within the hour are listed with legal in about N min, and N matches the sign. With airplane mode on for 30 minutes or more, the list does not appear. It never appears when you pick a later arrival time.',
+    ),
+    FieldCheck(
       id: 'nav.offline_weather',
       group: 'You check these',
       title: 'Offline route says "weather not checked"',

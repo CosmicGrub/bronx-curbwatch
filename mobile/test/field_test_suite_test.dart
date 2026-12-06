@@ -263,7 +263,9 @@ void main() {
       await pump(t);
       await t.tap(find.byKey(const ValueKey('ft-run-auto')));
       await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.byKey(const ValueKey('ft-share')), 300, scrollable: find.byType(Scrollable).first);
       await t.ensureVisible(find.byKey(const ValueKey('ft-share')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('ft-share')));
       await t.pumpAndSettle();
       expect(shared, isEmpty);
@@ -271,7 +273,9 @@ void main() {
 
       await t.tap(find.text('Fold 5 inner'));
       await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.byKey(const ValueKey('ft-share')), 300, scrollable: find.byType(Scrollable).first);
       await t.ensureVisible(find.byKey(const ValueKey('ft-share')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('ft-share')));
       // The report is written with real file I/O: alternate real time and fake-clock pumps until the share callback ran.
       for (var i = 0; i < 40 && shared.isEmpty; i++) {
@@ -293,7 +297,9 @@ void main() {
       await pump(t);
       await t.tap(find.byKey(const ValueKey('ft-run-auto')));
       await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.byKey(const ValueKey('ft-clear')), 300, scrollable: find.byType(Scrollable).first);
       await t.ensureVisible(find.byKey(const ValueKey('ft-clear')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('ft-clear')));
       await t.pumpAndSettle();
       await t.tap(find.text('Keep'));

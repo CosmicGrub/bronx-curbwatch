@@ -238,6 +238,17 @@ class _DiscoveryPanelState extends State<DiscoveryPanel> {
         'Near ${dest.label}${at == null ? '' : ' · arriving ${d.arrival.isNow ? 'now' : ArrivalPlan.formatArrival(at, NycClock.nowWall())}'}',
         style: theme.textTheme.titleSmall,
       ),
+      const SizedBox(height: 4),
+      Wrap(spacing: 6, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('How long will you stay?', style: theme.textTheme.bodySmall),
+        for (final o in const [(null, 'Not set'), (Duration(minutes: 30), '30 min'), (Duration(hours: 1), '1 h'), (Duration(hours: 2), '2 h'), (Duration(hours: 4), '4 h'), (Duration(hours: 8), '8 h')])
+          ChoiceChip(
+            key: ValueKey('stay-${o.$2}'),
+            label: Text(o.$2),
+            selected: d.stay == o.$1,
+            onSelected: (_) => d.setStay(o.$1),
+          ),
+      ]),
       for (final r in usable)
         Semantics(
           button: true,
@@ -250,13 +261,31 @@ class _DiscoveryPanelState extends State<DiscoveryPanel> {
                 color: CurbColors.forVerdict(r.verdict.verdict)),
             title: Text('${r.segment.displayName} · ${r.segment.sideName}'),
             // Ranking keeps using the walk estimate; only the words change on wheels (driving distance, no minutes of walking).
-            subtitle: Text(widget.controller.experience.walkingAllowed
-                ? '${CurbColors.labelForVerdict(r.verdict.verdict)} · ${r.walk.label}'
-                : CurbL10n.t.discoverDriveSubtitle(CurbColors.labelForVerdict(r.verdict.verdict), DriveText.distance(r.straightLineM))),
+            subtitle: Text([
+              widget.controller.experience.walkingAllowed
+                  ? '${CurbColors.labelForVerdict(r.verdict.verdict)} · ${r.walk.label}'
+                  : CurbL10n.t.discoverDriveSubtitle(CurbColors.labelForVerdict(r.verdict.verdict), DriveText.distance(r.straightLineM)),
+              if (r.cost?.label != null) r.cost!.label!,
+            ].join('\n')),
             trailing: LikelihoodPill(likelihood: r.likelihood),
+            isThreeLine: r.cost?.label != null,
             onTap: () => widget.onRecentre(r.segment.lat, r.segment.lng),
           ),
         ),
+      if (d.waitResults.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text('Legal soon', style: theme.textTheme.titleSmall),
+        for (final r in d.waitResults)
+          ListTile(
+            key: ValueKey('wait-${r.segment.segmentId}'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: const Icon(Icons.schedule),
+            title: Text('${r.segment.displayName} · ${r.segment.sideName}'),
+            subtitle: Text('${d.waits[r.segment.segmentId]!.label} (about ${d.waits[r.segment.segmentId]!.clock}). Alerts were fetched within 30 minutes of this search; read the signs when you get there.'),
+            onTap: () => widget.onRecentre(r.segment.lat, r.segment.lng),
+          ),
+      ],
       if (usable.isNotEmpty)
         Text(
             widget.controller.experience.walkingAllowed

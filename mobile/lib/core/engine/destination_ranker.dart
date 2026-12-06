@@ -1,6 +1,7 @@
 import '../models/curb_models.dart';
 import 'rule_evaluator.dart';
 import 'spot_likelihood.dart';
+import 'stay_cost.dart';
 
 /// Street-walk estimate from a straight-line distance. Approximate: real routes depend on the street grid.
 class WalkEstimate {
@@ -37,12 +38,16 @@ class DestinationCandidate {
     required this.likelihood,
     required this.walk,
     required this.straightLineM,
+    this.cost,
   });
   final CurbSegment segment;
   final CurbVerdict verdict;
   final SpotLikelihood likelihood;
   final WalkEstimate walk;
   final double straightLineM;
+
+  /// Meter cost of the planned stay at this curb; null when no stay was chosen.
+  final StayCost? cost;
 
   bool get usable => verdict.verdict != Verdict.forbidden;
 }
@@ -56,12 +61,15 @@ class DestinationRanker {
         Verdict.forbidden => 2,
       };
 
-  /// Order: verdict (legal, then restricted, then no parking), then higher likelihood, then shorter walk.
+  /// Order: verdict (legal, then restricted, then no parking), then fits-the-stay, then higher likelihood, then shorter walk.
   /// Final tie-break on segment id so the order is fully deterministic. Does not mutate [items].
   static List<DestinationCandidate> rank(Iterable<DestinationCandidate> items) {
     final l = [...items];
     l.sort((a, b) {
       var c = _verdictRank(a.verdict.verdict).compareTo(_verdictRank(b.verdict.verdict));
+      if (c != 0) return c;
+      // A curb whose meter limit is shorter than the planned stay is ranked after one that fits (within the same verdict).
+      c = (a.cost?.fitsStay ?? true ? 0 : 1).compareTo(b.cost?.fitsStay ?? true ? 0 : 1);
       if (c != 0) return c;
       c = b.likelihood.score.compareTo(a.likelihood.score);
       if (c != 0) return c;

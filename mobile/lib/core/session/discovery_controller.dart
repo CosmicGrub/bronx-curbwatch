@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 
 import '../diagnostics/crash_log.dart';
 import '../engine/destination_ranker.dart';
+import '../engine/stay_cost.dart';
+import '../engine/wait_then_park.dart';
 import '../engine/rule_evaluator.dart';
 import '../engine/spot_likelihood.dart';
 import '../location/geo_utils.dart';
@@ -29,13 +31,16 @@ typedef NearSegmentsFn = Future<List<({CurbSegment segment, double distanceM})>>
 
 /// Prepares one ranking pass: loads shared state (vault paper signs) ONCE for arrival time `at` and returns the
 /// estimator to use for every curb in that pass.
-typedef EstimatorFactory = Future<EstimateFn> Function(DateTime arrivalWall);
+typedef EstimatorFactory = Future<EstimateFn> Function(DateTime arrivalWall, {Duration? minHorizon});
 typedef GarageFn = Future<List<GarageFit>> Function(double lat, double lng);
 
 /// Builds [ArrivalEstimate]s from a [SessionController]'s data (profile, overrides, closures, permits, ticket stats).
 class DiscoveryService {
-  DiscoveryService(this.c);
+  DiscoveryService(this.c, {this.stayOf});
   final SessionController c;
+
+  /// The stay the person planned for this destination search (null = none chosen).
+  final Duration? Function()? stayOf;
   final Map<String, StreetRisk?> _riskCache = {};
   static const _riskCacheMax = 512;
 
@@ -48,16 +53,20 @@ class DiscoveryService {
   }
 
   /// Build an estimator for one ranking pass: ONE vault read for the whole pass, shared by every curb in it.
-  Future<EstimateFn> estimatorFor(DateTime arrival) async {
-    final temp = await c.buildTempRules(arrival, c.mission.horizon);
-    return (seg, at) => estimate(seg, at, tempRules: temp);
+  Future<EstimateFn> estimatorFor(DateTime arrival, {Duration? minHorizon}) async {
+    final stay = stayOf?.call();
+    var horizon = stay ?? c.mission.horizon;
+    // A "legal soon" re-check looks past the wait: paper signs that start later must not be missing from it.
+    if (minHorizon != null && minHorizon > horizon) horizon = minHorizon;
+    final temp = await c.buildTempRules(arrival, horizon);
+    return (seg, at) => estimate(seg, at, tempRules: temp, stay: stay);
   }
 
   /// Evaluate [seg] at [arrival]. Pass [knownNow] to reuse an already computed verdict when arrival is the present.
-  Future<ArrivalEstimate> estimate(CurbSegment seg, DateTime arrival, {CurbVerdict? knownNow, int ruleCount = -1, Map<String, List<SignRule>>? tempRules}) async {
+  Future<ArrivalEstimate> estimate(CurbSegment seg, DateTime arrival, {CurbVerdict? knownNow, int ruleCount = -1, Map<String, List<SignRule>>? tempRules, Duration? stay}) async {
     // One permits read serves both the verdict and the active-permit count (it used to be read twice per curb).
     final permits = await c.db.permitsFor(seg.segmentId, endingAfter: arrival);
-    final verdict = knownNow ?? await c.evaluateSegment(seg, nowWall: arrival, tempRules: tempRules, permits: permits);
+    final verdict = knownNow ?? await c.evaluateSegment(seg, nowWall: arrival, tempRules: tempRules, permits: permits, stay: stay);
     final active = permits.where((p) => !p.start.isAfter(arrival)).length;
     final closures = c.closures.isEmpty
         ? const <NycClosure>[]
@@ -89,14 +98,16 @@ class DiscoveryController extends ChangeNotifier {
     required this.visibleSegments,
     this.estimatorFor,
     this.walkMetersPerMinute = _defaultWalk,
+    this.overridesFresh = _never,
   }) {
     arrival.addListener(_onArrivalChanged);
   }
 
   /// Wire to the real app: SessionController data, NYC GeoSearch.
   factory DiscoveryController.forSession(SessionController c, {GeoSearchClient? geo}) {
-    final svc = DiscoveryService(c);
-    return DiscoveryController(
+    late final DiscoveryController ctl;
+    final svc = DiscoveryService(c, stayOf: () => ctl.stay);
+    ctl = DiscoveryController(
       geo: geo ?? GeoSearchClient(),
       arrival: c.arrival,
       nowWall: NycClock.nowWall,
@@ -104,12 +115,31 @@ class DiscoveryController extends ChangeNotifier {
       estimate: (seg, at) => svc.estimate(seg, at),
       estimatorFor: svc.estimatorFor,
       walkMetersPerMinute: () => c.settings.value.walkMetersPerMinute,
+      overridesFresh: () => WaitThenPark.overridesFresh(
+          fromServer: c.overrides.fromServer,
+          checkedAt: c.overridesCheckedAt,
+          refreshFailed: c.overridesRefreshFailed,
+          realNow: DateTime.now().toUtc()),
       garagesNear: (lat, lng) async => RuleEvaluator.rankGarages(c.effectiveProfile, await c.db.garagesNear(lat, lng), lat, lng, haversineM),
       visibleSegments: () => [for (final e in c.filteredNearby) e.segment],
     );
+    return ctl;
   }
 
   static double _defaultWalk() => WalkEstimate.metersPerMinute;
+  static bool _never() => false;
+
+  /// True only when the weather and suspension data was fetched recently. Without it no "legal soon" claim is made.
+  final bool Function() overridesFresh;
+
+  /// Curbs that are blocked now but confirmed legal within the hour (arrival "now" only), soonest first.
+  Map<String, WaitInfo> waits = const {};
+
+  List<DestinationCandidate> get waitResults {
+    final l = [for (final r in results) if (waits.containsKey(r.segment.segmentId)) r];
+    l.sort((a, b) => waits[a.segment.segmentId]!.minutes.compareTo(waits[b.segment.segmentId]!.minutes));
+    return l.take(4).toList();
+  }
 
   /// Walking speed for the walk-time estimates (Settings: slow 60 / normal 80 / fast 100 m per minute).
   final double Function() walkMetersPerMinute;
@@ -125,6 +155,32 @@ class DiscoveryController extends ChangeNotifier {
   /// Optional: loads shared state once per ranking pass / layer refresh (see [DiscoveryService.estimatorFor]).
   /// When null, [estimate] is used for each curb directly.
   final EstimatorFactory? estimatorFor;
+
+  /// How long the person plans to stay at the destination; null = not chosen (the usual mission horizon applies). Chosen stays
+  /// are judged as unattended parking for the whole stay, and meter costs are shown. Never stored: it lives for this search only.
+  Duration? stay;
+
+  void setStay(Duration? d) {
+    if (stay == d) return;
+    stay = d;
+    // The old stay's costs and waits must not stay on screen under the new chip.
+    waits = const {};
+    results = const [];
+    final p = destination;
+    if (p != null) {
+      // A new search is still waiting on the geocoder: it owns the generation. Only the stay changes; it is applied when it lands.
+      if (_geoGen != null && _geoGen == _searchGen) {
+        notifyListeners();
+        return;
+      }
+      final gen = ++_searchGen;
+      searching = true;
+      notifyListeners();
+      unawaited(_rankFor(p, gen));
+    } else {
+      notifyListeners();
+    }
+  }
 
   /// Curbs evaluated at the same time in one pass (bounds sqlite pressure on a phone).
   static const maxConcurrentEstimates = 4;
@@ -268,6 +324,7 @@ class DiscoveryController extends ChangeNotifier {
           likelihood: e.likelihood,
           walk: WalkEstimate.fromStraightLineM(near[i].distanceM, metersPerMinute: walkMetersPerMinute()),
           straightLineM: near[i].distanceM,
+          cost: stay == null ? null : StayCost.of(e.verdict.meterPlan, at, stay!),
         ));
       }
       try {
@@ -284,6 +341,7 @@ class DiscoveryController extends ChangeNotifier {
     if (gen != _searchGen) return;
     searching = false;
     results = DestinationRanker.rank(out);
+    waits = const {};
     destinationGarages = gar;
     resultsArrival = at;
     message = failed
@@ -294,6 +352,32 @@ class DiscoveryController extends ChangeNotifier {
                 ? 'No legal curb found near that address at that time.'
                 : '';
     notifyListeners();
+    if (arrival.isNow && overridesFresh()) {
+      try {
+        final est = estimatorFor == null ? estimate : await estimatorFor!(at, minHorizon: const Duration(minutes: WaitThenPark.maxWaitMinutes + 70));
+        final w = <String, WaitInfo>{};
+        var tried = 0;
+        for (final r in results) {
+          if (gen != _searchGen) return;
+          if (r.verdict.verdict == Verdict.allowed || tried >= 6) continue;
+          final legalAt = WaitThenPark.candidate(r.verdict, at);
+          if (legalAt == null) continue;
+          tried++;
+          // Re-check just after the restriction ends: the claim is only made if the curb really is allowed then.
+          final after = await est(r.segment, legalAt.add(const Duration(minutes: 1)));
+          if (gen != _searchGen) return;
+          final later = await est(r.segment, legalAt.add(const Duration(minutes: 6))); // past the 5-minute grace
+          final info = WaitThenPark.confirm(legalAt: legalAt, now: at, after: after.verdict, later: later.verdict);
+          if (info != null) w[r.segment.segmentId] = info;
+        }
+        if (gen != _searchGen) return;
+        waits = w;
+      } catch (e, st) {
+        unawaited(CrashLog.record('discovery wait', '$e', st)); // a wait claim is a bonus: failure means no claim
+      }
+    }
+    if (gen != _searchGen) return;
+    if (waits.isNotEmpty) notifyListeners();
   }
 
   void clearSearch() {
