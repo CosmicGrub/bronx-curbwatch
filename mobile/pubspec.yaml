@@ -49,6 +49,7 @@ dependencies:
   flutter_tts: ^4.2.5
   cryptography: ^2.9.0
   archive: ^4.0.0                  # zip for "Export my data" (already resolved transitively via image)
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:

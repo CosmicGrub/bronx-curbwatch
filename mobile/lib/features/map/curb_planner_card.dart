@@ -26,6 +26,7 @@ class _CurbPlannerCardState extends State<CurbPlannerCard> {
   DateTime? _until;
   CurbVerdict? _result;
   bool _busy = false;
+  int _seq = 0;
   bool _failed = false;
   List<StripDay>? _strip;
   bool _stripFailed = false;
@@ -35,6 +36,7 @@ class _CurbPlannerCardState extends State<CurbPlannerCard> {
   Future<void> _pick(DateTime until) async {
     final stay = StayPlanner.stayUntil(widget.nowWall(), until);
     if (stay == null) return;
+    final mine = ++_seq; // a slower earlier answer must not overwrite a later choice
     setState(() {
       _until = until;
       _busy = true;
@@ -42,14 +44,14 @@ class _CurbPlannerCardState extends State<CurbPlannerCard> {
     });
     try {
       final v = await widget.stayVerdict(stay);
-      if (!mounted) return;
+      if (!mounted || mine != _seq) return;
       setState(() {
         _result = v;
         _busy = false;
       });
     } on Object catch (e, st) {
       CrashLog.recordError('planner: park until', e, st);
-      if (!mounted) return;
+      if (!mounted || mine != _seq) return;
       setState(() {
         _result = null;
         _busy = false;
@@ -84,6 +86,7 @@ class _CurbPlannerCardState extends State<CurbPlannerCard> {
 
   String _verdictLine(CurbVerdict v) {
     final until = _until == null ? '' : ' until ${DisplayFormat.clock(_until!)}';
+    if (v.verdict == Verdict.allowed && v.uncertainty != null) return 'Not sure about this curb$until. The app has incomplete sign data here, so read the signs.';
     return switch (v.verdict) {
       Verdict.allowed => 'You can stay$until.',
       Verdict.restricted => 'Heads up if you stay$until: ${v.governing?.title ?? 'see the rules above'}.',
@@ -145,7 +148,7 @@ class _CurbPlannerCardState extends State<CurbPlannerCard> {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                        'Each hour is checked as if you parked at the start of it for an hour. Weather alerts are not predicted for future days; holidays are.',
+                        'Each hour is checked as if you parked at the start of it for an hour. Weather alerts carry forward 24 hours, then are not predicted; holidays are.',
                         style: theme.textTheme.bodySmall),
                   ),
                 ],
@@ -166,6 +169,7 @@ class _DayRow extends StatelessWidget {
 
   Color _color(StripState s) => switch (s) {
         StripState.ok => CurbColors.allowed,
+        StripState.unknown => CurbColors.restricted,
         StripState.caution => CurbColors.restricted,
         StripState.blocked => CurbColors.forbidden,
       };
@@ -190,7 +194,7 @@ class _DayRow extends StatelessWidget {
                   for (final r in day.runs)
                     Expanded(
                       flex: ((r.endHour - r.startHour) * 10).round(),
-                      child: ColoredBox(color: _color(r.state).withOpacity(r.state == StripState.ok ? 0.35 : 0.7)),
+                      child: ColoredBox(color: _color(r.state).withOpacity(r.state == StripState.ok ? 0.35 : (r.state == StripState.unknown ? 0.4 : 0.7))),
                     ),
                 ]),
               ),

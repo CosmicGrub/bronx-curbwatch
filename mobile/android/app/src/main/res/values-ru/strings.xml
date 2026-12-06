@@ -5,4 +5,7 @@
     <string name="car_stop_title">Автомагнитола отключена</string>
     <string name="car_stop_text">Откройте Bronx CurbWatch, чтобы сохранить место парковки. Местоположение считывается, только пока приложение открыто.</string>
     <string name="car_stop_channel">Подсказки о парковке</string>
+    <string name="shortcut_park_short">Сохранить место</string>
+    <string name="shortcut_park_long">Сохранить, где я припарковался</string>
+    <string name="tile_park_label">Сохранить место</string>
 </resources>

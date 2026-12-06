@@ -5,4 +5,7 @@
     <string name="car_stop_title">Estéreo del auto desconectado</string>
     <string name="car_stop_text">Abra Bronx CurbWatch para guardar dónde estacionó. Su posición se lee solo mientras la app está abierta.</string>
     <string name="car_stop_channel">Avisos de estacionamiento</string>
+    <string name="shortcut_park_short">Guardar plaza</string>
+    <string name="shortcut_park_long">Guardar dónde aparqué</string>
+    <string name="tile_park_label">Guardar plaza</string>
 </resources>

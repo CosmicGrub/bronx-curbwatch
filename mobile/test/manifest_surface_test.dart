@@ -26,12 +26,36 @@ void main() {
       for (final c in components)
         if (c.attrs.contains('android:exported="true"')) c.name
     };
-    expect(exported, {'.MainActivity', 'ViewPermissionUsageActivity', '.auto.CurbWatchCarAppService'});
+    // .ParkTileService (wave A2, council D2): the Quick Settings tile must be exported for the system to bind it; it is protected by
+    // BIND_QUICK_SETTINGS_TILE (checked below), has a fixed label, and only opens the app's own confirmation.
+    expect(exported, {'.MainActivity', 'ViewPermissionUsageActivity', '.auto.CurbWatchCarAppService', '.ParkTileService'});
   });
 
   test('the permission-usage alias is protected by the system permission', () {
     final alias = components.firstWhere((c) => c.kind == 'activity-alias');
     expect(alias.attrs.contains('android:permission="android.permission.START_VIEW_PERMISSION_USAGE"'), isTrue);
+  });
+
+  test('the Quick Settings tile can only be bound by the system and carries no state', () {
+    final tile = components.firstWhere((c) => c.name == '.ParkTileService');
+    expect(tile.attrs.contains('android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"'), isTrue);
+    final src = File('android/app/src/main/kotlin/com/bronxcurbwatch/ParkTileService.kt').readAsStringSync();
+    expect(src.contains('unlockAndRun'), isTrue, reason: 'acts only on an unlocked phone');
+    for (final banned in ['lat', 'lng', 'displayName', 'plate', 'subtitle']) {
+      expect(src.contains(banned), isFalse, reason: 'tile must not carry $banned');
+    }
+  });
+
+  test('shortcut labels name no street, plate or position', () {
+    final strings = File('android/app/src/main/res/values/strings.xml').readAsStringSync();
+    for (final k in ['shortcut_park_short', 'shortcut_park_long', 'tile_park_label']) {
+      final v = RegExp('name="$k">([^<]*)<').firstMatch(strings)!.group(1)!;
+      expect(RegExp(r'\d').hasMatch(v), isFalse, reason: k);
+      expect(RegExp(r'\b(street|st|ave|avenue|blvd|road|rd)\b', caseSensitive: false).hasMatch(v), isFalse, reason: k);
+    }
+    final sc = File('android/app/src/main/res/xml/shortcuts.xml').readAsStringSync();
+    expect(sc.contains('CONFIRM_PARK'), isTrue);
+    expect(sc.contains('targetPackage="com.bronxcurbwatch"'), isTrue);
   });
 
   test('no content provider is declared (nothing to share data through)', () {

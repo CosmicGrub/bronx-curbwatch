@@ -575,12 +575,13 @@ class SessionController extends ChangeNotifier {
     bool sideUnconfirmed = false,
     Duration? stay,
     OverrideState? overridesOverride,
+    Mission? missionOverride,
   }) =>
       EvalInput(
         segment: seg,
         rules: rules,
         profile: effectiveProfile,
-        mission: mission,
+        mission: missionOverride ?? mission,
         now: now,
         overrides: overridesOverride ?? overrides,
         stay: stay,
@@ -629,11 +630,13 @@ class SessionController extends ChangeNotifier {
         hydrantFt: hydrant,
         parkedSince: parkedSinceWall,
         sideUnconfirmed: sideUnconfirmed,
-        stay: stay));
+        stay: stay,
+        // A planned stay is by definition unattended parking, whatever mission chip is selected for the next few minutes.
+        missionOverride: stay != null ? Mission.parkUnattended : null));
   }
 
   /// The seven-day strip for one curb: each hour answered by the same evaluator as the map, using this block's rules, meter,
-  /// permits and your paper signs. Weather flags are not carried into future hours; the holiday calendar is.
+  /// permits and your paper signs, as an unattended stay. Today's weather flags are carried for 24 hours and then dropped; the holiday calendar is carried throughout.
   Future<List<StripDay>> weekStrip(CurbSegment seg, {DateTime? startWall}) async {
     final start = startWall ?? NycClock.nowWall();
     final temp = await buildTempRules(start, const Duration(days: 8));
@@ -650,7 +653,8 @@ class SessionController extends ChangeNotifier {
           unreadable: unreadable,
           permits: permits,
           stay: stay,
-          overridesOverride: t.difference(start) < const Duration(hours: 1) ? null : overrides.viewAt(t))),
+          missionOverride: Mission.parkUnattended,
+          overridesOverride: t.difference(start) < const Duration(hours: 1) ? null : overrides.viewAt(t, now: start))),
     );
   }
 

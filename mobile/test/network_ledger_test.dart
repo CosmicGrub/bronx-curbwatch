@@ -66,6 +66,61 @@ void main() {
     expect(ledger.entries.map((e) => e.host), ['api.weather.gov', 'data.cityofnewyork.us']);
   });
 
+  test('a non-default port on a declared host is refused', () async {
+    final c = clientFor(MockClient((r) async => http.Response('', 200)));
+    await expectLater(c.get(Uri.parse('https://api.weather.gov:8443/x')), throwsA(isA<UndeclaredHostException>()));
+    final ok = await c.get(Uri.parse('https://api.weather.gov:443/x'));
+    expect(ok.statusCode, 200);
+  });
+
+  test('a 307 on a POST resends the same body to the declared host', () async {
+    String? seen;
+    final c = clientFor(MockClient((r) async {
+      if (r.url.host == 'api.weather.gov') return http.Response('', 307, headers: {'location': 'https://data.cityofnewyork.us/y'});
+      seen = r.body;
+      return http.Response('ok', 200);
+    }));
+    final r = await c.post(Uri.https('api.weather.gov', '/a'), body: 'payload');
+    expect(r.body, 'ok');
+    expect(seen, 'payload');
+  });
+
+  test('a 302 on a POST becomes a GET without the body', () async {
+    String? method;
+    String? seen;
+    final c = clientFor(MockClient((r) async {
+      if (r.url.host == 'api.weather.gov') return http.Response('', 302, headers: {'location': 'https://data.cityofnewyork.us/y'});
+      method = r.method;
+      seen = r.body;
+      return http.Response('ok', 200);
+    }));
+    await c.post(Uri.https('api.weather.gov', '/a'), body: 'payload');
+    expect(method, 'GET');
+    expect(seen, '');
+  });
+
+  test('authorization and cookie headers are not carried to a different host', () async {
+    Map<String, String>? h;
+    final c = clientFor(MockClient((r) async {
+      if (r.url.host == 'api.weather.gov') return http.Response('', 302, headers: {'location': 'https://data.cityofnewyork.us/y'});
+      h = r.headers;
+      return http.Response('ok', 200);
+    }));
+    await c.get(Uri.https('api.weather.gov', '/a'), headers: {'Authorization': 'x', 'Cookie': 'y', 'Accept': 'z'});
+    expect(h!.keys.map((k) => k.toLowerCase()), isNot(contains('authorization')));
+    expect(h!.keys.map((k) => k.toLowerCase()), isNot(contains('cookie')));
+    expect(h!['Accept'] ?? h!['accept'], 'z');
+  });
+
+  test('a body read that is abandoned is still recorded', () async {
+    final c = clientFor(MockClient.streaming((r, _) async => http.StreamedResponse(Stream.fromIterable([List.filled(10, 1), List.filled(10, 1)]), 200)));
+    final res = await c.send(http.Request('GET', Uri.https('api.weather.gov', '/a')));
+    final sub = res.stream.listen((_) {});
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+    expect(ledger.entries.where((e) => e.host == 'api.weather.gov'), isNotEmpty);
+  });
+
   test('a transport failure is logged by type only and rethrown', () async {
     final c = clientFor(MockClient((r) async => throw const SocketException('secret detail 10.0.0.1')));
     await expectLater(c.get(Uri.https('api.weather.gov', '/a')), throwsA(isA<SocketException>()));

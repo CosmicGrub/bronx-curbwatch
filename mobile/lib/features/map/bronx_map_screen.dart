@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use, curly_braces_in_flow_control_structures
+import '../../core/privacy/vault_gate.dart';
+import '../vault/vault_entry.dart';
 import '../../core/settings/display_format.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -37,7 +39,6 @@ import 'car_missing_screen.dart';
 import '../onboarding/map_guide.dart';
 import '../onboarding/profile_lock_sheet.dart';
 import '../settings/settings_screen.dart';
-import '../vault/receipt_vault_screen.dart';
 import 'curb_inspector_sheet.dart';
 import 'discovery_panel.dart';
 import 'likelihood_widgets.dart';
@@ -191,7 +192,9 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
         ? null
         : SpotPhotos.latestFor(
             await c.db.listVault(kinds: {VaultKind.spotPhoto}), sid);
-    if (mounted && _spotFor == sid) setState(() => _spot = e);
+    // With the vault lock on, the spot photo is not drawn on the map card (it is a decrypted photo outside the gate).
+    final locked = await c.db.getSetting(VaultGatePolicy.settingKey) == '1';
+    if (mounted && _spotFor == sid) setState(() => _spot = locked ? null : e);
     unawaited(_maybePromptPhoto(e));
   }
 
@@ -879,11 +882,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
                     MaterialPageRoute<void>(
                         builder: (_) => SettingsScreen(controller: c))),
                 onProfile: () => showProfileLockSheet(context, c),
-                onVault: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ReceiptVaultScreen(controller: c))).then((_) =>
+                onVault: () => openVault(context, c).then((_) =>
                     _loadSpot())), // a photo deleted in the vault must leave the parked card
             const SizedBox(height: 8),
             _MissionChips(controller: c),

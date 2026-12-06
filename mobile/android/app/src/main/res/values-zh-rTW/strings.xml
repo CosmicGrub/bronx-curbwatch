@@ -5,4 +5,7 @@
     <string name="car_stop_title">車載藍牙已中斷</string>
     <string name="car_stop_text">開啟 Bronx CurbWatch 以儲存停車位置。僅在應用程式開啟時讀取您的位置。</string>
     <string name="car_stop_channel">停車提示</string>
+    <string name="shortcut_park_short">儲存停車位</string>
+    <string name="shortcut_park_long">儲存我的停車位置</string>
+    <string name="tile_park_label">儲存停車位</string>
 </resources>

@@ -5,4 +5,7 @@
     <string name="car_stop_title">Autoradio déconnecté</string>
     <string name="car_stop_text">Ouvrez Bronx CurbWatch pour enregistrer où vous êtes garé. Votre position n\'est lue que lorsque l\'appli est ouverte.</string>
     <string name="car_stop_channel">Invites de stationnement</string>
+    <string name="shortcut_park_short">Enregistrer la place</string>
+    <string name="shortcut_park_long">Enregistrer où je me suis garé</string>
+    <string name="tile_park_label">Enregistrer la place</string>
 </resources>

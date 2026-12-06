@@ -18,6 +18,20 @@ CurbVerdict _eval(DateTime now, List<SignRule> rules, {Duration? stay}) => RuleE
       stay: stay,
     ));
 
+CurbVerdict _unsure(CurbVerdict v) => CurbVerdict(
+    verdict: v.verdict,
+    headline: v.headline,
+    findings: v.findings,
+    governing: v.governing,
+    moveBy: v.moveBy,
+    graceUntil: v.graceUntil,
+    meterPlan: v.meterPlan,
+    fits: v.fits,
+    usableFeet: v.usableFeet,
+    requiredFeet: v.requiredFeet,
+    sweeperMythLocked: v.sweeperMythLocked,
+    uncertainty: Uncertainty.noSignData);
+
 void main() {
   group('stay override in the evaluator', () {
     // 2026-12-02 is a Wednesday. No parking Wed 18:00-19:00.
@@ -95,6 +109,22 @@ void main() {
       final late = WeekStrip.build(startWall: DateTime.utc(2026, 12, 2, 15), evalAt: (t, stay) => _eval(t, [wed], stay: stay));
       expect(late.first.runs.first.startHour, 15);
     });
+    test('an allowed answer with an uncertainty is "unknown", never clear', () {
+      final days = WeekStrip.build(
+          startWall: start,
+          days: 1,
+          evalAt: (t, stay) => _unsure(_eval(t, [], stay: stay)));
+      expect(days.first.allOk, isFalse);
+      expect(days.first.runs.single.state, StripState.unknown);
+      expect(WeekStrip.describeDay(days.first), 'not sure, read the signs');
+    });
+    test('a rule that starts on the hour is not softened by grace in later slots', () {
+      final r = rule(RuleCategory.noParking, days: 0x08, start: 9 * 60, end: 10 * 60); // Thursday 09:00-10:00
+      final days = WeekStrip.build(startWall: DateTime.utc(2026, 12, 2, 0), days: 2, evalAt: (t, stay) => _eval(t, [r], stay: stay));
+      final thu = days[1];
+      final nine = thu.runs.firstWhere((x) => x.startHour <= 9 && x.endHour > 9);
+      expect(nine.state, isNot(StripState.ok));
+    });
     test('each slot is asked for the slot length', () {
       final seen = <Duration>{};
       WeekStrip.build(startWall: start, days: 1, slotMinutes: 30, evalAt: (t, stay) {
@@ -167,6 +197,24 @@ void main() {
       expect(v.tfrActive, isFalse);
       expect(v.aspSuspendedOn(DateTime.utc(2026, 12, 25)), isTrue);
       expect(v.calendar, o.calendar);
+    });
+    test('with now given, alerts carry for the next 24 hours and no further', () {
+      final now = DateTime.utc(2026, 12, 2, 10);
+      final o = OverrideState(
+        calendar: OverrideState.offlineFallback(now).calendar,
+        schoolInSessionToday: true,
+        snowAlert: true,
+        floodWarning: true,
+        stadiumLockoutStart: null,
+        stadiumLockoutEnd: null,
+        nextStadiumLockoutStart: null,
+        tfrActive: false,
+        fetchedAt: now,
+        fromServer: true,
+      );
+      expect(o.viewAt(DateTime.utc(2026, 12, 3, 8), now: now).snowAlert, isTrue);
+      expect(o.viewAt(DateTime.utc(2026, 12, 3, 8), now: now).floodWarning, isTrue);
+      expect(o.viewAt(DateTime.utc(2026, 12, 3, 10), now: now).snowAlert, isFalse);
     });
   });
 }

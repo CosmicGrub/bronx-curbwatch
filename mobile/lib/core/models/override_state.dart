@@ -105,18 +105,24 @@ class OverrideState {
 
   /// What this state can honestly say about a moment other than now: the holiday calendar and the school-day rule hold for any
   /// date, but today's snow, flood and flight-restriction flags do not, so they are switched off.
-  OverrideState viewAt(DateTime wall) => OverrideState(
+  ///
+  /// If [now] is given, today's alerts are kept for moments within the next 24 hours (an active snow emergency or flood warning is
+  /// still in force tomorrow morning), so the view is never more permissive than the map in that window.
+  OverrideState viewAt(DateTime wall, {DateTime? now}) {
+    final soon = now != null && wall.difference(now) < const Duration(hours: 24);
+    return OverrideState(
         calendar: calendar,
         schoolInSessionToday: schoolInSessionOn(wall),
-        snowAlert: false,
-        floodWarning: false,
+        snowAlert: soon && snowAlert,
+        floodWarning: soon && floodWarning,
         stadiumLockoutStart: stadiumLockoutStart,
         stadiumLockoutEnd: stadiumLockoutEnd,
         nextStadiumLockoutStart: nextStadiumLockoutStart,
-        tfrActive: false,
+        tfrActive: soon && tfrActive,
         fetchedAt: fetchedAt,
         fromServer: fromServer,
       );
+  }
 
   bool aspSuspendedOn(DateTime wall) => holidayOn(wall) != HolidayType.none;
 

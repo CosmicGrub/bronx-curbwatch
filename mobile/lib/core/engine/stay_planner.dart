@@ -31,7 +31,7 @@ class StayPlanner {
   }
 }
 
-enum StripState { ok, caution, blocked }
+enum StripState { ok, unknown, caution, blocked }
 
 /// One stretch of a day with one state, from [startHour] to [endHour] (fractions of a day in hours, 0..24).
 class StripRun {
@@ -57,8 +57,10 @@ typedef EvalAt = CurbVerdict Function(DateTime wall, Duration stay);
 class WeekStrip {
   WeekStrip._();
 
+  /// An "allowed" answer that carries an uncertainty (no sign data, old pack, unreadable signs, unconfirmed side) is "unknown", never
+  /// "ok": the strip must not say clear where the map says "Not sure".
   static StripState stateOf(CurbVerdict v) => switch (v.verdict) {
-        Verdict.allowed => StripState.ok,
+        Verdict.allowed => v.uncertainty == null ? StripState.ok : StripState.unknown,
         Verdict.restricted => StripState.caution,
         Verdict.forbidden => StripState.blocked,
       };
@@ -85,9 +87,12 @@ class WeekStrip {
       for (var h = 0; h < 24; h++) {
         final t = DateTime.utc(day.year, day.month, day.day, h);
         if (t.isBefore(first)) continue;
-        final v = evalAt(t, slot);
+        // The first slot is judged at the real start time (as the map does). Later slots are judged just after the statutory grace
+        // window, because "park at 8:00" for a rule that starts at 8:00 is a ticket at 8:05, not a soft warning.
+        final at = t == first ? startWall : t.add(const Duration(minutes: RuleEvaluator.graceMinutes + 1));
+        final v = evalAt(at, slot);
         final s = stateOf(v);
-        final r = s == StripState.ok ? null : v.governing?.title;
+        final r = s == StripState.ok ? null : (v.governing?.title ?? v.uncertainty?.name);
         if (runStart != null && s == state && r == reason) continue;
         close(h.toDouble());
         runStart = h.toDouble();
@@ -105,6 +110,12 @@ class WeekStrip {
     String h(double x) => x == x.roundToDouble() ? '${x.round()}' : x.toStringAsFixed(1);
     final bad = d.runs.where((r) => r.state != StripState.ok).toList();
     if (bad.isEmpty) return 'clear all day';
-    return bad.map((r) => '${r.state == StripState.blocked ? 'blocked' : 'caution'} ${h(r.startHour)} to ${h(r.endHour)}').join(', ');
+    if (bad.length == 1 && bad.first.state == StripState.unknown && bad.first.startHour == 0 && bad.first.endHour == 24) return 'not sure, read the signs';
+    String word(StripState s) => switch (s) {
+          StripState.blocked => 'blocked',
+          StripState.caution => 'caution',
+          _ => 'not sure',
+        };
+    return bad.map((r) => '${word(r.state)} ${h(r.startHour)} to ${h(r.endHour)}').join(', ');
   }
 }

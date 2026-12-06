@@ -5,4 +5,7 @@
     <string name="car_stop_title">Car stereo disconnected</string>
     <string name="car_stop_text">Open Bronx CurbWatch to save where you parked. Your position is read only while the app is open.</string>
     <string name="car_stop_channel">Parking prompts</string>
+    <string name="shortcut_park_short">Save parking spot</string>
+    <string name="shortcut_park_long">Save where I parked</string>
+    <string name="tile_park_label">Save parking spot</string>
 </resources>

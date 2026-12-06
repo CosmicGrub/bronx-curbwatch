@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Confirm-only: opens the app and asks first. The label never names a street, plate or position. -->
+    <shortcut
+        android:shortcutId="confirm_park"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_parking"
+        android:shortcutShortLabel="@string/shortcut_park_short"
+        android:shortcutLongLabel="@string/shortcut_park_long">
+        <intent
+            android:action="com.bronxcurbwatch.action.CONFIRM_PARK"
+            android:targetPackage="com.bronxcurbwatch"
+            android:targetClass="com.bronxcurbwatch.MainActivity" />
+    </shortcut>
+</shortcuts>

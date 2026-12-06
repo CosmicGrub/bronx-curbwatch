@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'features/map/confirm_park_listener.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,5 +60,5 @@ class _BootstrapState extends State<_Bootstrap> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => BootGate(future: _future, builder: (c) => BronxMapScreen(controller: c));
+  Widget build(BuildContext context) => BootGate(future: _future, builder: (c) => ConfirmParkListener(controller: c, child: BronxMapScreen(controller: c)));
 }

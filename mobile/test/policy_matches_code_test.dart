@@ -24,6 +24,7 @@ void main() {
       'SCHEDULE_EXACT_ALARM': 'exact alarms',
       'USE_EXACT_ALARM': 'exact alarms',
       'VIBRATE': 'vibrate',
+      'USE_BIOMETRIC': 'use biometric',
       'WAKE_LOCK': 'wake lock',
       'RECEIVE_BOOT_COMPLETED': 'boot-completed',
       'INTERNET': 'internet',

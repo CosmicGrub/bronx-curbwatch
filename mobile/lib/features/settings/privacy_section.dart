@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../../core/privacy/vault_gate.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,7 +23,7 @@ import '../../core/privacy/temp_exports.dart';
 /// Honest scope (also shown in the UI): photos are encrypted at rest by the app; text in the vault (plates, OCR text) is
 /// protected only by Android's per-app storage isolation and your screen lock.
 class PrivacySection extends StatefulWidget {
-  const PrivacySection({super.key, required this.controller, this.vault, this.source, this.shareZip, this.tempDir, this.hooks});
+  const PrivacySection({super.key, required this.controller, this.vault, this.source, this.shareZip, this.tempDir, this.hooks, this.auth});
   final SessionController controller;
 
   /// Injection points for tests; the defaults are the real services.
@@ -31,6 +32,7 @@ class PrivacySection extends StatefulWidget {
   final Future<void> Function(File zip)? shareZip;
   final Future<Directory> Function()? tempDir;
   final WipeHooks? hooks;
+  final DeviceAuth? auth;
 
   static const confirmWord = 'DELETE';
 
@@ -89,12 +91,76 @@ class _PrivacySectionState extends State<PrivacySection> {
   bool _busy = false;
   String _note = '';
   late final Future<bool> _protected = _vault.probe();
+  bool _lockOn = false;
+  String? _lockNote;
+  DeviceAuth get _auth => widget.auth ?? LocalAuthDeviceAuth();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLock();
+  }
+
+  Future<void> _loadLock() async {
+    try {
+      final v = await c.db.getSetting(VaultGatePolicy.settingKey);
+      if (mounted) setState(() => _lockOn = v == '1');
+    } on Object catch (e, st) {
+      CrashLog.recordError('vault lock: read setting', e, st);
+    }
+  }
+
+  /// Turning the lock on or off both need you to pass the phone's prompt first, so someone holding your unlocked phone cannot
+  /// switch it off. If the phone has no screen lock, it cannot be turned on, and an existing lock can be turned off.
+  Future<void> _setLock(bool on) async {
+    final a = await _auth.availability();
+    if (a == AuthAvailability.unsupported) {
+      if (mounted) setState(() => _lockNote = 'Could not check the phone\'s unlock prompt. Try again.');
+      return;
+    }
+    if (a != AuthAvailability.available) {
+      if (!on) {
+        await c.db.setSetting(VaultGatePolicy.settingKey, '0');
+        if (mounted) setState(() => _lockOn = false);
+        return;
+      }
+      if (mounted) setState(() => _lockNote = 'Set a screen lock (PIN, pattern, password or fingerprint) in Android settings first, then try again.');
+      return;
+    }
+    final ok = await _auth.authenticate(on ? 'Turn on the vault lock' : 'Turn off the vault lock');
+    if (!ok) {
+      if (mounted) setState(() => _lockNote = 'Not changed.');
+      return;
+    }
+    await c.db.setSetting(VaultGatePolicy.settingKey, on ? '1' : '0');
+    if (mounted) {
+      setState(() {
+        _lockOn = on;
+        _lockNote = on ? 'The vault now asks for your fingerprint, face or phone PIN, and again after a minute away.' : 'Vault lock is off.';
+      });
+    }
+  }
 
   SessionController get c => widget.controller;
   PhotoVault get _vault => widget.vault ?? PhotoVault.instance;
   PrivacySource get _source => widget.source ?? DbPrivacySource(c.db, c.profileRepo, userDbDir: c.db.userDbDir);
 
+  /// When the vault lock is on, anything that reads the whole vault out (the export) needs the same prompt as opening it.
+  Future<bool> _passesLock() async {
+    if (!_lockOn) return true;
+    final a = await _auth.availability();
+    if (a == AuthAvailability.noScreenLock) return true; // nothing to ask with, and the lock cannot be on without one
+    if (a == AuthAvailability.unsupported) {
+      if (mounted) setState(() => _note = 'Could not check the phone\'s unlock prompt. Try again.');
+      return false;
+    }
+    final ok = await _auth.authenticate('Export your data');
+    if (!ok && mounted) setState(() => _note = 'Export cancelled. Nothing was shared.');
+    return ok;
+  }
+
   Future<void> _export() async {
+    if (!await _passesLock()) return;
     setState(() {
       _busy = true;
       _note = 'Preparing your export...';
@@ -168,6 +234,14 @@ class _PrivacySectionState extends State<PrivacySection> {
       ),
       const SizedBox(height: 4),
       Text('This is app-level encryption for photos only. It does not replace your phone\'s screen lock, and it does not cover the text in the vault.', style: t.bodySmall),
+      SwitchListTile(
+        key: const ValueKey('vault-lock-switch'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Lock the vault'),
+        subtitle: Text(_lockNote ?? 'Ask for your fingerprint, face or phone PIN before opening the vault. Delete all my data never needs it.'),
+        value: _lockOn,
+        onChanged: _busy ? null : _setLock,
+      ),
       const SizedBox(height: 10),
       Wrap(spacing: 8, runSpacing: 8, children: [
         OutlinedButton.icon(onPressed: _busy ? null : _export, icon: const Icon(Icons.download_outlined), label: const Text('Export my data')),

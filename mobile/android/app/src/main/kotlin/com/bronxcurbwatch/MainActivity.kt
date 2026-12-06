@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 import com.bronxcurbwatch.auto.AutomotiveState
 import com.bronxcurbwatch.auto.CurbItem
 import com.bronxcurbwatch.auto.ParkedSession
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -28,7 +28,35 @@ import io.flutter.plugin.common.MethodChannel
  *   com.bronxcurbwatch/rtt         Wi-Fi scan + IEEE 802.11mc ranging
  *   com.bronxcurbwatch/screen      FLAG_SECURE on screens that show plates, tickets, photos or saved places; setKeepOn keeps the screen awake during navigation; batteryUnrestricted / openBatterySettings for the 'keep guiding with the screen off' prompt
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
+
+    companion object {
+        /** Sent by the launcher shortcut and the Quick Settings tile. It only asks the app to show its confirmation. */
+        const val ACTION_CONFIRM_PARK = "com.bronxcurbwatch.action.CONFIRM_PARK"
+    }
+
+    /** Set when a launch asked for the confirmation; read once by Dart through com.bronxcurbwatch/launch. */
+    @Volatile private var pendingConfirmPark = false
+    @Volatile private var pendingConfirmAt = 0L
+
+    private fun noteLaunch(intent: Intent?) {
+        if (intent?.action == ACTION_CONFIRM_PARK) {
+            pendingConfirmPark = true
+            pendingConfirmAt = android.os.SystemClock.elapsedRealtime()
+            intent.action = Intent.ACTION_MAIN // a recreated activity must not replay it
+        }
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        noteLaunch(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        noteLaunch(intent)
+    }
 
     private var automotive: MethodChannel? = null
     private var healthConnect: HealthConnectBridge? = null
@@ -91,6 +119,18 @@ class MainActivity : FlutterActivity() {
                 "setTargetDevice" -> { BluetoothAclReceiver.setTarget(this, call.argument<String>("address")); result.success(null) }
                 "getTargetDevice" -> result.success(BluetoothAclReceiver.target(this))
                 "drainEvents" -> result.success(BluetoothAclReceiver.drain(this))
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(messenger, "com.bronxcurbwatch/launch").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "takeConfirmPark" -> {
+                    // A request older than 45 seconds is stale (the app was slow to start, or something else asked): drop it.
+                    val v = pendingConfirmPark && android.os.SystemClock.elapsedRealtime() - pendingConfirmAt < 45_000L
+                    pendingConfirmPark = false
+                    result.success(v)
+                }
                 else -> result.notImplemented()
             }
         }

@@ -77,6 +77,32 @@ class FieldTestRegistry {
       expect: 'Only the declared hosts show requests. Blocked attempts says None. No line shows an address, a place or a plate.',
     ),
     FieldCheck(
+      id: 'vault.biometric_gate',
+      group: 'You check these',
+      title: 'Vault lock with fingerprint, face or PIN',
+      kind: CheckKind.manual,
+      needs: 'A phone with a screen lock set. Try it on the Fold 5 and the Tab S9 FE.',
+      steps: [
+        'Open Settings, Your data, and turn on Lock the vault. Pass the system prompt.',
+        'Open the vault from the map. Pass the prompt. Leave the app for over a minute and come back to the vault.',
+        'At the prompt, cancel once, then try the phone PIN instead of the fingerprint.',
+        'Open Settings and confirm Delete all my data is reachable without any prompt (do not run it).',
+      ],
+      expect: 'The system prompt appears (not a crash or a blank screen). The vault asks again after a minute away. The PIN works as a fallback. Cancel leaves the vault closed with a Go back button.',
+    ),
+    FieldCheck(
+      id: 'auto.shortcut_tile',
+      group: 'You check these',
+      title: 'Launcher shortcut and Quick Settings tile',
+      kind: CheckKind.manual,
+      steps: [
+        'Long-press the app icon and drag Save parking spot to the home screen. Tap it.',
+        'Edit your Quick Settings panel and add the Save parking spot tile. Tap it with the phone unlocked, then with it locked.',
+        'On the question that appears, tap Cancel once, then repeat and tap Save while parked on a street.',
+      ],
+      expect: 'Both open the app to Save where you parked? and save nothing until you tap Save. On a locked phone the tile asks you to unlock first and shows nothing about where you are. Cancel saves nothing. Save parks at your position. The labels show no street or position.',
+    ),
+    FieldCheck(
       id: 'nav.offline_weather',
       group: 'You check these',
       title: 'Offline route says "weather not checked"',

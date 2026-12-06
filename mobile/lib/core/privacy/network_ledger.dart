@@ -103,7 +103,7 @@ class LedgerClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final host = request.url.host.toLowerCase();
     final purpose = _ledger.purposeFor(host);
-    if (purpose == null || request.url.scheme != 'https') {
+    if (purpose == null || request.url.scheme != 'https' || (request.url.hasPort && request.url.port != 443)) {
       _ledger.record(LedgerEntry(at: _ledger.nowMinute(), host: host.isEmpty ? '(none)' : host, purpose: 'blocked: not declared', method: request.method, status: null, bytesOut: 0, bytesIn: 0, blocked: true));
       throw UndeclaredHostException(host);
     }
@@ -112,38 +112,56 @@ class LedgerClient extends http.BaseClient {
     try {
       final res = await _inner.send(request);
       final loc = res.headers['location'];
-      if (const {301, 302, 303, 307, 308}.contains(res.statusCode) && loc != null && maxRedirects > 0) {
+      final isRedirect = const {301, 302, 303, 307, 308}.contains(res.statusCode) && loc != null && maxRedirects > 0;
+      final keepsBody = res.statusCode == 307 || res.statusCode == 308;
+      // A redirect that must resend a body can only be followed when the body is in memory; otherwise it is handed back unfollowed.
+      final canFollow = isRedirect && (!keepsBody || request is http.Request || request.method == 'GET' || request.method == 'HEAD');
+      if (canFollow) {
         final next = request.url.resolve(loc);
         _ledger.record(LedgerEntry(at: _ledger.nowMinute(), host: host, purpose: purpose, method: request.method, status: res.statusCode, bytesOut: out, bytesIn: 0));
         await res.stream.drain<void>();
-        final r = http.Request(request.method == 'POST' && res.statusCode != 307 && res.statusCode != 308 ? 'GET' : request.method, next)
-          ..headers.addAll(request.headers)
-          ..followRedirects = false;
+        final toGet = !keepsBody && request.method == 'POST';
+        final r = http.Request(toGet ? 'GET' : request.method, next)..followRedirects = false;
+        r.headers.addAll(request.headers);
+        if (next.host.toLowerCase() != host) {
+          r.headers.removeWhere((k, _) => const {'authorization', 'cookie', 'proxy-authorization'}.contains(k.toLowerCase()));
+        }
+        if (!toGet && request is http.Request) r.bodyBytes = request.bodyBytes;
         return await LedgerClient(inner: _inner, ledger: _ledger, maxRedirects: maxRedirects - 1).send(r);
       }
       var counted = 0;
-      final done = Completer<void>();
+      var finished = false;
       void finish(String? err) {
-        if (done.isCompleted) return;
-        done.complete();
+        if (finished) return;
+        finished = true;
         _ledger.record(LedgerEntry(at: _ledger.nowMinute(), host: host, purpose: purpose, method: request.method, status: res.statusCode, bytesOut: out, bytesIn: counted, errorType: err));
       }
 
-      final counting = res.stream.transform(StreamTransformer<List<int>, List<int>>.fromHandlers(
-        handleData: (d, sink) {
-          counted += d.length;
-          sink.add(d);
-        },
-        handleError: (e, st, sink) {
-          finish(e.runtimeType.toString());
-          sink.addError(e, st);
-        },
-        handleDone: (sink) {
-          finish(null);
-          sink.close();
-        },
-      ));
-      return http.StreamedResponse(counting, res.statusCode,
+      late final StreamSubscription<List<int>> sub;
+      final ctl = StreamController<List<int>>(sync: true);
+      ctl.onListen = () {
+        sub = res.stream.listen(
+          (d) {
+            counted += d.length;
+            ctl.add(d);
+          },
+          onError: (Object e, StackTrace st) {
+            finish(e.runtimeType.toString());
+            ctl.addError(e, st);
+          },
+          onDone: () {
+            finish(null);
+            ctl.close();
+          },
+        );
+        ctl.onPause = sub.pause;
+        ctl.onResume = sub.resume;
+      };
+      ctl.onCancel = () {
+        finish('cancelled'); // a body read abandoned by a timeout is still traffic that happened
+        return sub.cancel();
+      };
+      return http.StreamedResponse(ctl.stream, res.statusCode,
           contentLength: res.contentLength, request: res.request, headers: res.headers, isRedirect: res.isRedirect, persistentConnection: res.persistentConnection, reasonPhrase: res.reasonPhrase);
     } on UndeclaredHostException {
       rethrow;
