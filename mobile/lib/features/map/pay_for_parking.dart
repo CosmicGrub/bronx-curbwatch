@@ -1,9 +1,9 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/models/curb_models.dart';
+import '../../core/util/clipboard_guard.dart';
 import 'report_311_sheet.dart' show UrlOpener, openExternalUrl;
 import '../../core/diagnostics/crash_log.dart';
 
@@ -34,7 +34,7 @@ class ParkNycHandoff {
   /// Copies the zone (if known), then opens the store page, falling back to the official ParkNYC site.
   static Future<bool> open({MeterZone? zone, TargetPlatform? platform, UrlOpener opener = openExternalUrl}) async {
     final z = zoneNumber(zone);
-    if (z != null) await Clipboard.setData(ClipboardData(text: z));
+    if (z != null) await ClipboardGuard.copy(z);
     final p = platform ?? defaultTargetPlatform;
     if (await opener(storeUrl(p))) return true;
     return opener(webUrl);

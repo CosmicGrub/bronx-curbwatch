@@ -1,9 +1,9 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/models/curb_models.dart';
 import '../../core/net/safe_open.dart';
+import '../../core/util/clipboard_guard.dart';
 
 typedef UrlOpener = Future<bool> Function(Uri url);
 
@@ -57,7 +57,7 @@ String _title(String s) => s
 
 /// Copies the location and opens the 311 page. Returns true when the browser was launched.
 Future<bool> handOffTo311(Report311Type type, CurbSegment seg, {UrlOpener opener = openExternalUrl}) async {
-  await Clipboard.setData(ClipboardData(text: report311ClipboardText(seg)));
+  await ClipboardGuard.copy(report311ClipboardText(seg));
   return opener(type.url);
 }
 
@@ -73,7 +73,7 @@ Future<void> showReport311Sheet(BuildContext context, CurbSegment seg, {UrlOpene
           Text('Report to 311', style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            'CurbWatch does not file the report. Pick a topic: we copy this block\'s street, cross streets and coordinates, then open the official NYC311 page where you submit it yourself. Paste the location into the form.',
+            'CurbWatch does not file the report. Pick a topic: we copy this block\'s street, cross streets and coordinates, then open the official NYC311 page where you submit it yourself. Paste the location into the form; the copy is removed from the clipboard after 3 minutes.',
             style: Theme.of(ctx).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),

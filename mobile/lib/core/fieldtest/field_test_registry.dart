@@ -151,6 +151,18 @@ class FieldTestRegistry {
       expect: 'While alerts are fresh, curbs whose restriction ends within the hour are listed with legal in about N min, and N matches the sign. With airplane mode on for 30 minutes or more, the list does not appear. It never appears when you pick a later arrival time.',
     ),
     FieldCheck(
+      id: 'privacy.clipboard_clear',
+      group: 'You check these',
+      title: 'Copied 311 location is removed from the clipboard',
+      kind: CheckKind.manual,
+      steps: [
+        'Open a curb, tap Report to 311 and pick a topic (the 311 page opens). Come back to CurbWatch.',
+        'Wait 4 minutes with CurbWatch in front, then paste into any note app.',
+        'Repeat, but this time copy a different word yourself before the 4 minutes are up.',
+      ],
+      expect: 'First time: the paste is empty. Second time: your own word pastes, never the 311 location. If the phone was locked or CurbWatch was in the background past 3 minutes, the text may still be there until you return to CurbWatch; report whether it was removed then.',
+    ),
+    FieldCheck(
       id: 'nav.offline_weather',
       group: 'You check these',
       title: 'Offline route says "weather not checked"',

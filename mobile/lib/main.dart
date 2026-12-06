@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'core/app_bootstrap.dart';
 import 'core/app_bootstrap_native.dart';
 import 'core/diagnostics/crash_log.dart';
+import 'core/util/clipboard_guard.dart';
 import 'core/session/session_controller.dart';
 import 'features/map/bronx_map_screen.dart';
 
@@ -55,6 +56,7 @@ class _BootstrapState extends State<_Bootstrap> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    unawaited(ClipboardGuard.sweep());
     final c = _controller;
     if (c != null) unawaited(c.onAppResumed().catchError((Object e, StackTrace st) => CrashLog.recordError('resume cue', e, st)));
   }

@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'package:bronx_curbwatch/core/util/clipboard_guard.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,6 +31,7 @@ void mockClipboard(void Function(String) onCopy) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  tearDown(ClipboardGuard.resetForTest);
 
   group('311 number', () {
     test('normalises portal and open-data styles', () {
@@ -201,6 +203,7 @@ void main() {
       expect(clip, contains('Street: Grant Avenue'));
       expect(opened.single.toString(), 'https://portal.311.nyc.gov/article/?kanumber=KA-02130');
       expect(find.textContaining('Location copied'), findsOneWidget);
+      ClipboardGuard.resetForTest();
     });
   });
 
@@ -238,6 +241,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(opened.single.host, 'play.google.com');
       expect(clip, '200012');
+      ClipboardGuard.resetForTest(); // the 3-minute clear timer is covered in clipboard_guard_test
     });
   });
 
