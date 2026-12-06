@@ -28,7 +28,7 @@ dependencies:
 
   # Sensors / location
   geolocator: ">=13.0.0 <15.0.0"
-  permission_handler: ">=11.3.1 <13.0.0"
+  permission_handler: ^13.0.2
 
   # Notifications / time
   flutter_local_notifications: ^18.0.1
