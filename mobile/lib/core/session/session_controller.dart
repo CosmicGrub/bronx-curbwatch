@@ -935,6 +935,8 @@ class SessionController extends ChangeNotifier {
         sideNote: flipped ? 'you flipped the side' : meta?.sideNote,
         flippedAt: flipped ? DateTime.now().toUtc() : null,
         dataRevision: await db.getSetting('seed_rev') ?? 'unknown',
+        evaluatedAt: DateTime.now().toUtc(),
+        mission: mission.name,
       );
       await db.putVault(VaultEntry(
           id: replaceId ?? _uuid.v4(),

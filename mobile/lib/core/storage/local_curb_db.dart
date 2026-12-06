@@ -553,6 +553,9 @@ class LocalCurbDb {
     return [for (final r in rows) VaultEntry.fromRow(r)];
   }
 
+  /// Removes one parking session row (its exact position and plate) from the phone.
+  Future<void> deleteSession(String id) => user.delete('sessions', where: 'id = ?', whereArgs: [id]);
+
   Future<void> deleteVault(String id) async {
     await user.delete('vault', where: 'id = ?', whereArgs: [id]);
     vaultRevision++;

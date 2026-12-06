@@ -26,9 +26,15 @@ class ParkRecord {
     required String dataRevision,
     String? sideNote,
     DateTime? flippedAt,
+    DateTime? evaluatedAt,
+    String? mission,
   }) =>
       {
         'sessionId': session.id,
+        // What is needed to replay the reading later: when it was made, for which mission, by which data and engine settings.
+        if (evaluatedAt != null) 'evaluatedAt': evaluatedAt.toUtc().toIso8601String(),
+        if (mission != null) 'mission': mission,
+        'graceMinutes': RuleEvaluator.graceMinutes,
         'source': session.source.name,
         'lat': session.lat,
         'lng': session.lng,
@@ -65,6 +71,41 @@ class ParkRecord {
     }
     return best;
   }
+
+  /// The reminder shown with every record and every shared copy. A record is the app's own reading, never proof.
+  static const disclaimer =
+      'This is what the app read when you parked, from NYC open data and the rules it knew. It is not proof of what the signs said, and it is not legal advice. Read the signs.';
+
+  /// A copy that is safe to hand to someone else: the position is rounded to about 100 m (three decimals), the street, side
+  /// and what the app read stay, and the exact fix, session id, parked-at time, move-by time and photo are left out.
+  static Map<String, Object?> shareable(Map<String, Object?> d) {
+    double? r(Object? v) => v is num ? (v.toDouble() * 1000).round() / 1000 : null;
+    return {
+      if (r(d['lat']) != null) 'approxLat': r(d['lat']),
+      if (r(d['lng']) != null) 'approxLng': r(d['lng']),
+      'positionNote': 'rounded to about 100 m',
+      for (final k in const ['street', 'side', 'verdict', 'uncertainty', 'packAgeDays', 'headline', 'governing', 'mission', 'graceMinutes', 'dataRevision', 'findings'])
+        if (d[k] != null) k: d[k],
+      'disclaimer': disclaimer,
+    };
+  }
+
+  /// Plain text of [shareable], for a share sheet.
+  static String shareText(Map<String, Object?> d) {
+    final s = shareable(d);
+    final b = StringBuffer('Bronx CurbWatch parking record\n');
+    for (final k in const ['street', 'side', 'verdict', 'headline', 'dataRevision']) {
+      if (s[k] != null) b.writeln('$k: ${s[k]}');
+    }
+    if (s['uncertainty'] != null) b.writeln('how sure: ${s['uncertainty']}');
+    if (s['approxLat'] != null) b.writeln('approximate position: ${s['approxLat']}, ${s['approxLng']} (rounded to about 100 m)');
+    b.writeln(disclaimer);
+    return b.toString();
+  }
+
+  /// Every vault entry that belongs to [sessionId] (the record and the spot photos), so one tap can shred the session.
+  static List<VaultEntry> forSession(Iterable<VaultEntry> entries, String sessionId) =>
+      [for (final e in entries) if (e.data['sessionId'] == sessionId) e];
 
   /// One-line summary for lists.
   static String summary(VaultEntry e) {

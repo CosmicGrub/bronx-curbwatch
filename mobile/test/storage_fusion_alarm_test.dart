@@ -117,6 +117,26 @@ void main() {
       expect(f.ambiguous, isTrue);
     });
 
+    test('parking-side trust: poor GPS with the other curb inside its error circle leaves the side unconfirmed', () {
+      final f = FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 30, candidates: [cand('A', 1), cand('B', 40)], anchors: const []);
+      expect(f.ambiguous, isTrue);
+    });
+    test('parking-side trust: good GPS is not second-guessed', () {
+      final f = FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 8, candidates: [cand('A', 1), cand('B', 40)], anchors: const []);
+      expect(f.ambiguous, isFalse);
+    });
+    test('parking-side trust: a mock-location fix is never trusted for the side', () {
+      final f = FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 5, candidates: [cand('A', 1), cand('B', 40)], anchors: const [], mocked: true);
+      expect(f.ambiguous, isTrue);
+    });
+    test('parking-side trust: accuracy exactly at the limit is trusted, just over is not', () {
+      expect(FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 25, candidates: [cand('A', 1), cand('B', 40)], anchors: const []).ambiguous, isFalse);
+      expect(FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 25.5, candidates: [cand('A', 1), cand('B', 40)], anchors: const []).ambiguous, isTrue);
+    });
+    test('parking-side trust: an untrusted fix never reports a confident result', () {
+      final f = FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 5, candidates: [cand('A', 1), cand('B', 40)], anchors: const [], mocked: true);
+      expect(f.confidence, lessThanOrEqualTo(0.3));
+    });
     test('no candidates yields no segment', () {
       final f = FusionMath.fuse(lat: 40.85, lng: -73.88, accuracyM: 5, candidates: const [], anchors: const []);
       expect(f.segment, isNull);

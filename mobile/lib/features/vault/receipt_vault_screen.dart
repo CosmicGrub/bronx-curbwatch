@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/privacy/secure_screen.dart';
@@ -145,6 +146,42 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
     );
   }
 
+  /// Deletes the parking record, every spot photo of one session (files first), and the session row itself with its exact
+  /// position and plate. A session that is still active is not shredded: end it first.
+  Future<void> _shredSession(VaultEntry record) async {
+    final sid = record.data['sessionId'];
+    if (sid is! String) return _delete(record);
+    if (c.session?.id == sid) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This car is still parked. End the session first, then shred it.')));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Shred this session?'),
+        content: const Text('This deletes the parking record, its spot photos, and the saved position and plate for this session from this phone. It cannot be undone.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Shred'))],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final all = await c.db.listVault();
+      final mine = ParkRecord.forSession(all, sid);
+      for (final x in mine) {
+        if (x.imagePath != null) await PhotoVault.instance.delete(x.imagePath!);
+      }
+      for (final x in mine) {
+        await c.db.deleteVault(x.id);
+      }
+      await c.db.deleteSession(sid);
+    } catch (e, st) {
+      CrashLog.recordError('shred session', e, st);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not shred everything. Try again.')));
+    } finally {
+      if (mounted) await _reload();
+    }
+  }
+
   Future<void> _delete(VaultEntry e) async {
     await c.db.deleteVault(e.id);
     if (e.imagePath != null) await PhotoVault.instance.delete(e.imagePath!); // do not leave an orphaned evidence photo behind
@@ -240,6 +277,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
       if (d['accuracyM'] is num) ('Location accuracy', 'about ${(d['accuracyM'] as num).round()} m'),
       if (t('sideNote').isNotEmpty) ('Side chosen', t('sideNote')),
       if (d['ambiguous'] == true) ('Note', 'Two curbs were equally likely when you parked'),
+      if (t('uncertainty').isNotEmpty) ('How sure', 'Not sure (${t('uncertainty')})'),
       ('Data version', t('dataRevision')),
     ];
     final findings = d['findings'] is List ? (d['findings'] as List).whereType<Map>().toList() : const <Map>[];
@@ -252,7 +290,7 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
         builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.all(20), children: [
           Text('Parking record', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text('What the app read about your spot when you parked. It is the app\'s own reading of NYC open data and posted rules at that moment, not proof that the sign said the same.', style: Theme.of(context).textTheme.bodySmall),
+          Text(ParkRecord.disclaimer, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 12),
           for (final r in rows) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text.rich(TextSpan(children: [TextSpan(text: '${r.$1}: ', style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: r.$2)]))),
           if (findings.isNotEmpty) ...[
@@ -260,6 +298,13 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
             Text('Rules in force', style: Theme.of(context).textTheme.titleSmall),
             for (final f in findings) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${f['title']}\n${f['detail']}')),
           ],
+          const SizedBox(height: 16),
+          Text('The shared copy shows the street, what the app read, and a position rounded to about 100 m. It leaves out the exact spot, the times and any photo.', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            OutlinedButton.icon(key: const ValueKey('record-share'), icon: const Icon(Icons.ios_share), label: const Text('Share rounded copy'), onPressed: () => Share.share(ParkRecord.shareText(d), subject: 'Parking record')),
+            OutlinedButton.icon(key: const ValueKey('record-shred'), icon: const Icon(Icons.delete_forever_outlined), label: const Text('Shred this session'), onPressed: () async { Navigator.pop(context); await _shredSession(e); }),
+          ]),
         ]),
       ),
     );

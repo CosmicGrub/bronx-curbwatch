@@ -32,4 +32,15 @@ void main() {
     }
     expect(seen, greaterThanOrEqualTo(4));
   });
+
+  test('the move-by notice is an ordinary private ongoing notification, never a Live Update', () {
+    final src = File('lib/core/notifications/alarm_scheduler.dart').readAsStringSync();
+    final m = RegExp(r"'curb_ongoing'[\s\S]*?\n\s*\);").firstMatch(src)!.group(0)!;
+    expect(m.contains('NotificationVisibility.private'), isTrue);
+    expect(m.contains('ongoing: true'), isTrue);
+    for (final f in files) {
+      final t = f.readAsStringSync();
+      expect(t.contains('requestPromotedOngoing') || t.contains('ProgressStyle') || t.contains('LiveUpdate'), isFalse, reason: f.path);
+    }
+  });
 }

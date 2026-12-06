@@ -85,6 +85,10 @@ abstract class GpsSource {
 }
 
 class GeolocatorGps implements GpsSource {
+  /// True when the last fix came from a mock-location provider (developer option or a spoofing app). A fix like that cannot say
+  /// which side of a street the car is on, so the side is left unconfirmed.
+  static bool lastMocked = false;
+
   @override
   Future<({double lat, double lng, double accuracyM})?> currentFix() async {
     // No background location permission is held: never read (or prompt) while the app is not on screen.
@@ -103,6 +107,7 @@ class GeolocatorGps implements GpsSource {
         // silent-ok: a GPS timeout is routine indoors/in tunnels; falling back to the last known fix is the designed behaviour.
         p = await Geolocator.getLastKnownPosition();
       }
+      lastMocked = p?.isMocked ?? false;
       return p == null ? null : (lat: p.latitude, lng: p.longitude, accuracyM: p.accuracy);
     } catch (e, st) {
       CrashLog.recordError('location fix', e, st);
@@ -146,6 +151,9 @@ class FusionMath {
   /// Free-space path loss, ref -40 dBm at 1 m, exponent 2.7 (street canyon).
   static double rssiToRangeM(int rssi) => math.pow(10, (-40 - rssi) / (10 * 2.7)).toDouble();
 
+  /// GPS accuracy (metres) beyond which the street side is not trusted without a Wi-Fi anchor.
+  static const poorGpsM = 25.0;
+
   static FusedFix fuse({
     required double lat,
     required double lng,
@@ -154,6 +162,7 @@ class FusionMath {
     required List<LinkAnchor> anchors,
     List<WifiObservation> observations = const [],
     List<RttMeasurement> rtt = const [],
+    bool mocked = false,
   }) {
     if (candidates.isEmpty) {
       return FusedFix(
@@ -226,9 +235,13 @@ class FusionMath {
     final second = ranked.length > 1 ? ranked[1] : null;
     final margin = second == null ? 5.0 : score[second.segment.segmentId]! - score[best.segment.segmentId]!;
     final oppositePair = second != null && best.segment.oppositeSegmentId == second.segment.segmentId;
-    final ambiguous = oppositePair && margin < 2.0;
+    // Parking-side trust: a street is about 15 to 20 m wide, so a GPS fix worse than [poorGpsM] with no Wi-Fi anchor to back it
+    // cannot choose a curb, and a mock-location fix cannot be trusted at all. Both leave the side unconfirmed (the Flip prompt).
+    final untrusted = mocked || (usedAnchor == null && accuracyM > poorGpsM && second != null && second.distanceM < accuracyM * 2);
+    final ambiguous = oppositePair && (margin < 2.0 || untrusted);
     var confidence = 1 - math.exp(-math.max(margin, 0) / 2.0);
     if (method == FixMethod.gpsOnly) confidence = math.min(confidence, 0.7);
+    if (untrusted) confidence = math.min(confidence, 0.3); // a caller reading confidence must not see a sure fix either
 
     return FusedFix(
       lat: lat,
@@ -258,9 +271,13 @@ class PositioningFusionEngine {
   /// One-shot fused fix. Pass [lat]/[lng] to fuse a known position (e.g. a Bluetooth-disconnect location).
   Future<FusedFix?> resolve({double? lat, double? lng, double? accuracyM}) async {
     var la = lat, ln = lng, acc = accuracyM ?? 20.0;
+    // The mock flag belongs to the fix read in THIS call; a position handed in (a Bluetooth-disconnect location) carries none.
+    var mockedNow = false;
     if (la == null || ln == null) {
+      GeolocatorGps.lastMocked = false;
       final g = await gps.currentFix();
       if (g == null) return null;
+      mockedNow = gps is GeolocatorGps && GeolocatorGps.lastMocked;
       la = g.lat;
       ln = g.lng;
       acc = g.accuracyM;
@@ -279,6 +296,7 @@ class PositioningFusionEngine {
     }
     return FusionMath.fuse(
       lat: la, lng: ln, accuracyM: acc, candidates: candidates, anchors: anchors, observations: observations, rtt: rtt,
+      mocked: mockedNow,
     );
   }
 

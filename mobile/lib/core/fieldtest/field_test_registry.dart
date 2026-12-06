@@ -103,6 +103,30 @@ class FieldTestRegistry {
       expect: 'Both open the app to Save where you parked? and save nothing until you tap Save. On a locked phone the tile asks you to unlock first and shows nothing about where you are. Cancel saves nothing. Save parks at your position. The labels show no street or position.',
     ),
     FieldCheck(
+      id: 'park.side_trust',
+      group: 'You check these',
+      title: 'Weak GPS leaves the street side unconfirmed',
+      kind: CheckKind.manual,
+      steps: [
+        'Park on a two-way street, but start the park from a spot with a weak signal (between tall buildings or just inside a doorway).',
+        'Look at the parked card and the message after you park.',
+        'Repeat in the open with a strong signal.',
+      ],
+      expect: 'With a weak signal the app says two curbs are equally likely and offers Flip, and the verdict shows Not sure until you tap Flip. In the open it picks a side without asking. If you have a mock-location app enabled, the side is never trusted.',
+    ),
+    FieldCheck(
+      id: 'vault.record_share_shred',
+      group: 'You check these',
+      title: 'Parking record: rounded share and shred',
+      kind: CheckKind.manual,
+      steps: [
+        'Turn on Save a parking record in Settings. Park, then open the vault and tap the parking record.',
+        'Tap Share rounded copy and look at the text in the share sheet.',
+        'Tap Shred this session and reopen the vault.',
+      ],
+      expect: 'The record shows the not-proof reminder. The shared text has the street, what the app read and a position rounded to about 100 m, with no exact coordinates and no photo. The shared text has no times. Shred asks first, refuses while the car is still parked, and afterwards the record, that session\'s spot photos and its saved position and plate are gone (check the data export too).',
+    ),
+    FieldCheck(
       id: 'nav.offline_weather',
       group: 'You check these',
       title: 'Offline route says "weather not checked"',
