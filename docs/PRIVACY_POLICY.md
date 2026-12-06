@@ -39,7 +39,7 @@ Location (find and judge the curb you are on; read only while the app is open on
 "Background location removed" below); activity recognition (opt-in detection that you stopped driving); Bluetooth (opt-in car-stereo disconnect as a
 parking cue); Wi-Fi state, change Wi-Fi state and nearby Wi-Fi devices (opt-in parking cue when your car's Wi-Fi
 disappears); photos of a ticket or sign are taken with your phone's camera app and kept in your vault (the app itself holds no camera permission); notifications and exact alarms (move-your-car and
-meter reminders); vibrate (alert feel); use biometric (the optional vault lock: the system's own fingerprint, face or PIN prompt, which never gives the app your fingerprint or face, only a yes or no); wake lock (so a reminder or background check can finish); boot-completed (re-arm
+meter reminders); vibrate (alert feel); use biometric and, on Android 9 and older only, use fingerprint (added by the unlock library, same single purpose; the optional vault lock: the system's own fingerprint, face or PIN prompt, which never gives the app your fingerprint or face, only a yes or no); wake lock (so a reminder or background check can finish); boot-completed (re-arm
 alarms after a restart); foreground service and foreground-service location (Android's labels for a visible, short task such as the car screen or a parking check; the app does not track you in the background); schedule exact alarms (the reminders above); read steps in Health Connect (only if you turn on "Include my watch", below); internet and network state (the requests above); Android Auto map templates (show the verdict in
 the car). Each location, activity, Bluetooth and Wi-Fi permission can be refused; the app tells you what stops
 working.
