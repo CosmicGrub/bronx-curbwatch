@@ -776,3 +776,5 @@ Five reviewers read the whole app and the shipped pack (no device, no runs). **F
 **Tier 7: owner decisions that block work**
 Plate lookup, GitHub Releases pack host, backend yes/no, OSM/ODbL, Ed25519 manifest key and CI secrets, LICENSE, repo public/private, privacy-policy placeholders, Apple account/CarPlay, donation URL, NULL-county rows, k=5/CC0, RFK leg, NYSDOT/Thruway terms, 511NY key, translation reviewers, flood-layer licence, the clergy/press and holiday legal questions.
 **Device testing:** nothing above has run on the Fold 5, Tab S9 FE or a head unit; every shipped feature has a Field Test check, and the audit's untested claims need the same.
+
+**Status after wave F (2026-12-07):** done in code, not device-tested: item 1 (alarm look-ahead and re-plan), item 2 (Not sure on car, widget line and notification; Kotlin and Swift show a yellow Not sure state), item 3 (week strip and planner use the parked car's context), item 4 (free time-limit signs vs stay), item 13 (photo GPS and XMP removal). Still open from tier 1: items 5-12 (data and ETL work). Open from tier 2: items 14-19.

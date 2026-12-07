@@ -92,6 +92,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
     private fun labelFor(verdict: String): String = when (verdict) {
         "allowed" -> "OK to park"
         "forbidden" -> "Do not park"
+        "unsure" -> "Not sure"
         else -> "Restricted"
     }
 

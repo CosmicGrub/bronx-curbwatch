@@ -271,6 +271,7 @@ void main() {
       expect(shared, isEmpty);
       expect((t.widget(find.byKey(const ValueKey('ft-note'))) as Text).data, contains('Choose which screen'));
 
+      await t.scrollUntilVisible(find.text('Fold 5 inner'), -300, scrollable: find.byType(Scrollable).first);
       await t.tap(find.text('Fold 5 inner'));
       await t.pumpAndSettle();
       await t.scrollUntilVisible(find.byKey(const ValueKey('ft-share')), 300, scrollable: find.byType(Scrollable).first);

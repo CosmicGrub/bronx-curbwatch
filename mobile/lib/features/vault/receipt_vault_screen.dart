@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../../core/privacy/exif_stripper.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -72,6 +73,8 @@ class _ReceiptVaultScreenState extends State<ReceiptVaultScreen> with SingleTick
   Future<void> _scan(ImageSource src) async {
     final x = await _picker.pickImage(source: src, maxWidth: 2400, imageQuality: 90);
     if (x == null) return;
+    // The file may carry the camera's own GPS position. The app keeps its own encrypted geotag only when you allow it.
+    await ExifStripper.cleanFile(x.path);
     if (mounted) setState(() => _busy = true);
     String? keptPath;
     var entryWritten = false;

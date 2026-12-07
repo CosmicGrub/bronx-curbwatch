@@ -18,7 +18,7 @@ data class CurbItem(
     val lat: Double,
     val lng: Double,
     val distanceM: Double,
-    val verdict: String,          // "allowed" | "restricted" | "forbidden"
+    val verdict: String,          // "allowed" | "unsure" | "restricted" | "forbidden"
     val sideName: String,
     val oppositeSideName: String,
 ) {

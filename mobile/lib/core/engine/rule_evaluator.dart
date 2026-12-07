@@ -173,6 +173,13 @@ class CurbVerdict {
 
   /// Set only when [verdict] is allowed but the data behind it is thin or old.
   final Uncertainty? uncertainty;
+
+  /// The word the car screens, widget and notifications receive. A curb that looks fine but could not be checked is 'unsure',
+  /// never 'allowed' (the Kotlin and Swift sides treat an unknown word as the cautious yellow state).
+  /// One line for surfaces with no room for the full explanation: leads with "Not sure" when the check was incomplete.
+  String get carLine => verdict == Verdict.allowed && uncertainty != null ? '${CurbL10n.t.verdictAnswerUnsure}: $headline' : headline;
+
+  String get wireName => verdict == Verdict.allowed && uncertainty != null ? 'unsure' : verdict.name;
   final int? packAgeDays;
 
   final Verdict verdict;
@@ -492,6 +499,47 @@ class RuleEvaluator {
               endsAt: active.end,
               rule: r,
             ));
+            // A free time-limit sign ("2 HR") is checked against how long you will stay (or have stayed).
+            if (!r.isPaid && r.maxStayMin != null && r.maxStayMin! > 0) {
+              final limit = Duration(minutes: r.maxStayMin!);
+              final left = active.end.difference(now);
+              if (i.stay != null) {
+                final eff = i.stay! < left ? i.stay! : left;
+                if (eff > limit) {
+                  add(Finding(
+                    severity: FindingSeverity.hard,
+                    category: r.category,
+                    title: CurbL10n.t.ruleOverStayLimitTitle(_stay(r.maxStayMin)),
+                    detail: CurbL10n.t.ruleOverStayLimitDetail(_stay(r.maxStayMin), _hm(active.end), r.rawText),
+                    endsAt: active.end,
+                    rule: r,
+                  ));
+                }
+              } else if (i.parkedSince != null) {
+                final since = i.parkedSince!.isAfter(active.start) ? i.parkedSince! : active.start;
+                final leaveBy = since.add(limit);
+                if (!leaveBy.isAfter(now)) {
+                  add(Finding(
+                    severity: FindingSeverity.hard,
+                    category: r.category,
+                    title: CurbL10n.t.ruleOverStayLimitTitle(_stay(r.maxStayMin)),
+                    detail: CurbL10n.t.ruleOverStayLimitDetail(_stay(r.maxStayMin), _hm(active.end), r.rawText),
+                    endsAt: active.end,
+                    rule: r,
+                  ));
+                } else if (leaveBy.isBefore(active.end)) {
+                  // No category: this is the car's own move-by time, which the alarms and the clock above the map use.
+                  add(Finding(
+                    severity: FindingSeverity.soft,
+                    title: CurbL10n.t.ruleStayMoveByTitle(_hm(leaveBy), _stay(r.maxStayMin)),
+                    detail: '"${r.rawText}"',
+                    startsAt: leaveBy,
+                    endsAt: active.end,
+                    rule: r,
+                  ));
+                }
+              }
+            }
           case RuleCategory.commercialLoadingOnly:
             add(Finding(
               severity: FindingSeverity.hard,

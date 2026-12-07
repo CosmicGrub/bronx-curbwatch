@@ -163,6 +163,50 @@ class FieldTestRegistry {
       expect: 'First time: the paste is empty. Second time: your own word pastes, never the 311 location. If the phone was locked or CurbWatch was in the background past 3 minutes, the text may still be there until you return to CurbWatch; report whether it was removed then.',
     ),
     FieldCheck(
+      id: 'alarms.week_ahead',
+      group: 'You check these',
+      title: 'Alarms warn about a rule days away',
+      kind: CheckKind.manual,
+      steps: [
+        'Park on a block whose sign has a street-cleaning day later this week (not today or tomorrow).',
+        'Open the phone settings for CurbWatch notifications, or wait for the evening before.',
+      ],
+      expect: 'You get a reminder the evening before and one an hour before the cleaning starts, and the clock above the map shows that move-by time.',
+    ),
+    FieldCheck(
+      id: 'car.not_sure',
+      group: 'You check these',
+      title: 'Android Auto shows "Not sure" for a block with no sign data',
+      kind: CheckKind.manual,
+      steps: [
+        'Only when parked, or with a passenger: open CurbWatch on Android Auto.',
+        'Pick a block that the phone shows as "Not sure" (no sign data).',
+      ],
+      expect: 'The list row and the detail screen say "Not sure", never "OK to park".',
+    ),
+    FieldCheck(
+      id: 'privacy.photo_no_gps',
+      group: 'You check these',
+      title: 'Spot photos carry no GPS position',
+      kind: CheckKind.manual,
+      steps: [
+        'Turn on location tags in your camera app, then take a spot photo in CurbWatch.',
+        'Export your data from Settings > Privacy and open the photo in a metadata viewer on a computer.',
+      ],
+      expect: 'The exported photo shows no GPS latitude or longitude.',
+    ),
+    FieldCheck(
+      id: 'find.time_limit_sign',
+      group: 'You check these',
+      title: 'A 2-hour sign warns when you plan a longer stay',
+      kind: CheckKind.manual,
+      steps: [
+        'Open a block with a free time-limit sign (for example 2 HR PARKING) during the sign hours.',
+        'In the planner, choose a 3 hour stay.',
+      ],
+      expect: 'The answer turns to "Do not park" for that stay and names the limit. A 1 hour stay does not.',
+    ),
+    FieldCheck(
       id: 'nav.offline_weather',
       group: 'You check these',
       title: 'Offline route says "weather not checked"',

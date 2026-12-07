@@ -67,7 +67,7 @@ class PromptText {
   static ({String title, String body}) parkHere({
     required String street,
     required String side,
-    required String verdict, // allowed | restricted | forbidden
+    required String verdict, // allowed | unsure | restricted | forbidden
     required String headline,
     String? moveByLabel,
     bool ambiguousSide = false,
@@ -79,7 +79,7 @@ class PromptText {
     if (moveByLabel != null) b.write(' ${l.promptMoveBy(moveByLabel)}');
     if (ambiguousSide) b.write(' ${l.promptSideUncertain}');
     if (extraLine != null && extraLine.isNotEmpty) b.write(' $extraLine');
-    return (title: l.promptParkHereTitle(verdict == 'allowed' || verdict == 'restricted' ? verdict : 'forbidden'), body: b.toString());
+    return (title: l.promptParkHereTitle(verdict == 'allowed' || verdict == 'restricted' || verdict == 'unsure' ? verdict : 'forbidden'), body: b.toString());
   }
 
   /// English text, kept for callers that compare it; the spoken/written note comes from [CurbL10n].

@@ -609,6 +609,16 @@ class SessionController extends ChangeNotifier {
       Duration? stay,
       bool unattended = false}) async {
     final now = nowWall ?? NycClock.nowWall();
+    // The curb the car is parked on is judged with what we know about the car: its pin (hydrant distance), when it parked
+    // (7-day and commercial caps) and whether the side was a coin flip. Callers that did not pass a pin get this for free,
+    // so the planner and the week strip agree with the verdict on the map.
+    final ps = session;
+    if (ps != null && ps.segmentId == seg.segmentId && pinLat == null && pinLng == null) {
+      pinLat = ps.lat;
+      pinLng = ps.lng;
+      parkedSinceWall ??= NycClock.toWall(ps.startedAt);
+      sideUnconfirmed = sideUnconfirmed || _sideUnconfirmedFor == ps.id;
+    }
     // Local, never shared: a shared map was overwritten by concurrent evaluations at a different time (a later arrival),
     // so a map refresh could mix paper-sign rules computed for another moment.
     final temp = tempRules ?? await buildTempRules(now, stay ?? (unattended ? Mission.parkUnattended.horizon : mission.horizon));
@@ -645,6 +655,10 @@ class SessionController extends ChangeNotifier {
     final meter = await db.meterForSegment(seg.segmentId);
     final unreadable = (await db.unreadableSignsForSegments([seg.segmentId]))[seg.segmentId] ?? 0;
     final permits = await db.permitsFor(seg.segmentId, endingAfter: start);
+    final ps = session;
+    final isParked = ps != null && ps.segmentId == seg.segmentId;
+    final hydrant = isParked ? await db.nearestHydrantFt(ps.lat, ps.lng) : null;
+    final unconfirmed = isParked && _sideUnconfirmedFor == ps.id;
     return WeekStrip.build(
       startWall: start,
       evalAt: (t, stay) => RuleEvaluator.evaluate(_evalInput(seg,
@@ -653,6 +667,8 @@ class SessionController extends ChangeNotifier {
           meter: meter,
           unreadable: unreadable,
           permits: permits,
+          hydrantFt: hydrant,
+          sideUnconfirmed: unconfirmed,
           stay: stay,
           missionOverride: Mission.parkUnattended,
           overridesOverride: t.difference(start) < const Duration(hours: 1) ? null : overrides.viewAt(t, now: start))),
@@ -702,7 +718,10 @@ class SessionController extends ChangeNotifier {
     if (gen != _nearbyGen)
       return; // a newer refresh (map moved, settings changed) started: never overwrite it with stale data
     nearby = out;
-    if (session != null) await _refreshSessionVerdict();
+    if (session != null) {
+      await _refreshSessionVerdict();
+      await _replanIfMoveByChanged();
+    }
     unawaited(_pushCar());
     if (notify) _notify();
   }
@@ -747,6 +766,31 @@ class SessionController extends ChangeNotifier {
 
   /// Re-plan alarms for the active session (settings or lead times changed).
   Future<void> _replan() => _exclusive(_afterSessionChange);
+
+  /// The move-by time the alarms were last planned for; a refresh that finds a different one re-plans them.
+  DateTime? _plannedMoveBy;
+
+  static const Duration alarmLookahead = Duration(days: 7);
+
+  Future<CurbVerdict> _alarmVerdict(CurbSegment seg, ParkingSession s) => evaluateSegment(seg,
+      pinLat: s.lat,
+      pinLng: s.lng,
+      parkedSinceWall: NycClock.toWall(s.startedAt),
+      sideUnconfirmed: _sideUnconfirmedFor == s.id,
+      stay: alarmLookahead);
+
+  /// Re-plan alarms when fresh data (new alerts, a new permit, a moved holiday) changed the first restriction start.
+  Future<void> _replanIfMoveByChanged() async {
+    final s = session;
+    final seg = sessionSegment;
+    if (s == null || seg == null) return;
+    try {
+      final mb = (await _alarmVerdict(seg, s)).moveBy;
+      if (mb != _plannedMoveBy) await _replan();
+    } catch (e, st) {
+      CrashLog.recordError('replan check', e, st);
+    }
+  }
 
   Future<void> _refreshSessionVerdict() async {
     final s = session;
@@ -962,9 +1006,13 @@ class SessionController extends ChangeNotifier {
     if (seg != null && v != null) {
       final permits =
           await db.permitsFor(s.segmentId, endingAfter: NycClock.nowWall());
+      // Alarms look a full week ahead (a Wednesday street-cleaning rule must warn even though the on-screen verdict only
+      // looks 24 h out); the on-screen verdict keeps its own horizon.
+      final alarmV = await _alarmVerdict(seg, s);
+      _plannedMoveBy = alarmV.moveBy;
       final plan = quietHours.apply(AlarmPlanner.plan(
           session: s,
-          verdict: v,
+          verdict: alarmV,
           permits: permits,
           wallNow: NycClock.nowWall(),
           streetName: seg.displayName,
@@ -1312,11 +1360,11 @@ class SessionController extends ChangeNotifier {
           oppositeSegmentId: e.segment.oppositeSegmentId,
           title: e.segment.displayName,
           subtitle: '${e.segment.sideName} curb',
-          detail: e.verdict.headline,
+          detail: e.verdict.carLine,
           lat: e.segment.lat,
           lng: e.segment.lng,
           distanceM: e.distanceM,
-          verdict: e.verdict.verdict.name,
+          verdict: e.verdict.wireName,
           sideName: e.segment.sideName,
           oppositeSideName: e.segment.oppositeSideName,
         ),
@@ -1330,7 +1378,7 @@ class SessionController extends ChangeNotifier {
         title: seg.displayName,
         sideName: seg.sideName,
         oppositeSideName: seg.oppositeSideName,
-        statusLine: v?.headline ?? '',
+        statusLine: v?.carLine ?? '',
         lat: s.lat,
         lng: s.lng,
         expiresAtMs: sessionDeadline(

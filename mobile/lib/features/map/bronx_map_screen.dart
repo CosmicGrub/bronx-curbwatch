@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use, curly_braces_in_flow_control_structures
+import '../../core/privacy/exif_stripper.dart';
 import '../../core/privacy/vault_gate.dart';
 import '../vault/vault_entry.dart';
 import '../../core/settings/display_format.dart';
@@ -230,6 +231,8 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     final x = await _picker.pickImage(
         source: ImageSource.camera, maxWidth: 1600, imageQuality: 85);
     if (x == null) return;
+    // The file may carry the camera's own GPS position. The app keeps its own encrypted geotag only when you allow it.
+    await ExifStripper.cleanFile(x.path);
     try {
       final garage = await _readGarage(x.path);
       final saved = await SpotPhotos.save(c, x.path, garage: garage);

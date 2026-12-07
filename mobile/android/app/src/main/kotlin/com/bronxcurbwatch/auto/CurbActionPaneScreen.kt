@@ -59,6 +59,7 @@ class CurbActionPaneScreen(
                 session != null -> "Parked · ${session.statusLine.ifBlank { "monitoring" }}"
                 verdict == "allowed" -> "OK to park here"
                 verdict == "forbidden" -> "Do not park here"
+                verdict == "unsure" -> "Not sure — read the signs"
                 else -> "Restricted — read the rule"
             }
             val detailText = curb?.let { c -> c.detail.ifBlank { c.subtitle } }.orEmpty().ifBlank { "No extra detail" }

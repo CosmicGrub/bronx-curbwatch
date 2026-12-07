@@ -18,7 +18,7 @@ struct CarCurb {
     let lat: Double
     let lng: Double
     let distanceM: Double
-    let verdict: String          // allowed | restricted | forbidden
+    let verdict: String          // allowed | unsure | restricted | forbidden
     let sideName: String
     let oppositeSideName: String
 
@@ -300,6 +300,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         switch verdict {
         case "allowed": return "OK to park"
         case "forbidden": return "Do not park"
+        case "unsure": return "Not sure"
         default: return "Restricted"
         }
     }

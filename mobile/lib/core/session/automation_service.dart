@@ -405,7 +405,7 @@ class AutomationService extends ChangeNotifier {
     final t = PromptText.parkHere(
       street: seg.displayName,
       side: seg.sideName,
-      verdict: v.verdict.name,
+      verdict: v.wireName,
       headline: v.headline,
       moveByLabel: mb == null ? null : _hm(mb),
       ambiguousSide: fix.ambiguous,

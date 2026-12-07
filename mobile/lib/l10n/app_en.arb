@@ -297,7 +297,7 @@
     },
     "x-safety": true
   },
-  "promptParkHereTitle": "{verdict, select, allowed{Park here? Parking looks OK here} restricted{Park here? Parking here has limits} other{Park here? No parking here}}",
+  "promptParkHereTitle": "{verdict, select, unsure{Park here? Not sure: read the signs} allowed{Park here? Parking looks OK here} restricted{Park here? Parking here has limits} other{Park here? No parking here}}",
   "@promptParkHereTitle": {
     "placeholders": {
       "verdict": {
@@ -746,6 +746,12 @@
   "@rulePayToParkTitle": {
     "x-safety": true
   },
+  "ruleOverStayLimitTitle": "Your stay is over the {stay} limit",
+  "ruleOverStayLimitDetail": "The sign allows {stay} here until {end}. You would have to move the car. \"{raw}\"",
+  "ruleStayMoveByTitle": "Move the car by {time} ({stay} limit)",
+  "@ruleOverStayLimitTitle": {"placeholders": {"stay": {"type": "String"}}, "x-safety": true},
+  "@ruleOverStayLimitDetail": {"placeholders": {"stay": {"type": "String"}, "end": {"type": "String"}, "raw": {"type": "String"}}, "x-safety": true},
+  "@ruleStayMoveByTitle": {"placeholders": {"time": {"type": "String"}, "stay": {"type": "String"}}, "x-safety": true},
   "ruleStayLimitTitle": "{stay} limit in effect",
   "@ruleStayLimitTitle": {
     "placeholders": {
