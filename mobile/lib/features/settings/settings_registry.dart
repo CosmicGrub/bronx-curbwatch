@@ -412,6 +412,39 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
             d.listDensity,
             (s, x) => s.copyWith(listDensity: x)),
         ['compact', 'comfortable', 'rows', 'spacing']),
+    e(
+        'map.answer_pill',
+        SettingsSection.map,
+        'Answer pill',
+        'Shows the nearest curb\'s answer above the map when no car is parked.',
+        (_) => sw('Answer pill', 'Shows the nearest curb\'s answer above the map when no car is parked. Tap it for the full sheet. Never changes a verdict.', env.v.answerPill, d.answerPill, (s, x) => s.copyWith(answerPill: x)),
+        ['pill', 'answer', 'nearest', 'banner']),
+    e(
+        'map.answer_size',
+        SettingsSection.map,
+        'Answer size',
+        'How big the Yes / No word is on the sheet.',
+        (_) => choice<AnswerSize>(
+            'Answer size',
+            'How big the Yes / No word is on the sheet. Huge helps in glare or on a dash mount.',
+            [for (final l in AnswerSize.values) (l, l.label)],
+            env.v.answerSize,
+            d.answerSize,
+            (s, x) => s.copyWith(answerSize: x)),
+        ['big', 'large', 'huge', 'font', 'word', 'glare']),
+    e(
+        'map.action_side',
+        SettingsSection.map,
+        'Map buttons side',
+        'Put the map buttons where your thumb reaches.',
+        (_) => choice<ActionSide>(
+            'Map buttons side',
+            'Put the map buttons where your thumb reaches. Left suits left-handed use and wide phones held in the left hand.',
+            [for (final l in ActionSide.values) (l, l.label)],
+            env.v.actionSide,
+            d.actionSide,
+            (s, x) => s.copyWith(actionSide: x)),
+        ['left', 'right', 'hand', 'thumb', 'buttons', 'one hand']),
 
     // ---------------- Accessibility ----------------
     e(

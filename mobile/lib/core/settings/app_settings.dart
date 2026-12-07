@@ -142,6 +142,28 @@ enum TimeFormat {
   final String label;
 }
 
+/// How big the one-word answer is on the sheet and the pill. "Huge" is for glare, a dash mount or tired eyes.
+enum AnswerSize {
+  standard('Standard'),
+  large('Large'),
+  huge('Huge');
+
+  const AnswerSize(this.label);
+  final String label;
+
+  /// Font size of the big word on the sheet (the pill uses roughly half).
+  double get heroSp => switch (this) { standard => 38, large => 46, huge => 56 };
+}
+
+/// Which side the map buttons sit on, so the thumb of either hand reaches them.
+enum ActionSide {
+  right('Right'),
+  left('Left');
+
+  const ActionSide(this.label);
+  final String label;
+}
+
 enum ListDensity {
   comfortable('Comfortable'),
   compact('Compact');
@@ -194,6 +216,9 @@ class AppSettings {
     this.units = UnitSystem.standard,
     this.timeFormat = TimeFormat.h12,
     this.listDensity = ListDensity.comfortable,
+    this.answerPill = true,
+    this.answerSize = AnswerSize.standard,
+    this.actionSide = ActionSide.right,
     this.themeMode = AppThemeMode.dark,
     this.highContrast = false,
     this.colorBlindSafe = false,
@@ -260,6 +285,11 @@ class AppSettings {
   final TimeFormat timeFormat;
   final ListDensity listDensity;
 
+  /// Show the nearest curb's answer above the map while no car is parked.
+  final bool answerPill;
+  final AnswerSize answerSize;
+  final ActionSide actionSide;
+
   // ---- accessibility ----
   /// Dark is the long-standing look, so it is the default; "Match phone" is opt-in.
   final AppThemeMode themeMode;
@@ -311,6 +341,9 @@ class AppSettings {
       'units',
       'timeFormat',
       'listDensity',
+      'answerPill',
+      'answerSize',
+      'actionSide',
       'langOverride'
     ],
     SettingsSection.privacy: ['shareDepartures', 'geotagPhotos', 'parkRecord', 'countSteps', 'stepsFromWatch'],
@@ -371,6 +404,9 @@ class AppSettings {
     UnitSystem? units,
     TimeFormat? timeFormat,
     ListDensity? listDensity,
+    bool? answerPill,
+    AnswerSize? answerSize,
+    ActionSide? actionSide,
     AppThemeMode? themeMode,
     bool? highContrast,
     bool? colorBlindSafe,
@@ -417,6 +453,9 @@ class AppSettings {
         units: units ?? this.units,
         timeFormat: timeFormat ?? this.timeFormat,
         listDensity: listDensity ?? this.listDensity,
+        answerPill: answerPill ?? this.answerPill,
+        answerSize: answerSize ?? this.answerSize,
+        actionSide: actionSide ?? this.actionSide,
         themeMode: themeMode ?? this.themeMode,
         highContrast: highContrast ?? this.highContrast,
         colorBlindSafe: colorBlindSafe ?? this.colorBlindSafe,
@@ -462,6 +501,9 @@ class AppSettings {
         units: units,
         timeFormat: timeFormat,
         listDensity: listDensity,
+        answerPill: answerPill,
+        answerSize: answerSize,
+        actionSide: actionSide,
         themeMode: themeMode,
         highContrast: highContrast,
         colorBlindSafe: colorBlindSafe,
@@ -524,6 +566,9 @@ class AppSettings {
         'units': units.name,
         'timeFormat': timeFormat.name,
         'listDensity': listDensity.name,
+        'answerPill': answerPill,
+        'answerSize': answerSize.name,
+        'actionSide': actionSide.name,
         'themeMode': themeMode.name,
         'highContrast': highContrast,
         'colorBlindSafe': colorBlindSafe,
@@ -633,6 +678,9 @@ class AppSettings {
       units: e('units', UnitSystem.values, base.units),
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),
       listDensity: e('listDensity', ListDensity.values, base.listDensity),
+      answerPill: b('answerPill', base.answerPill),
+      answerSize: e('answerSize', AnswerSize.values, base.answerSize),
+      actionSide: e('actionSide', ActionSide.values, base.actionSide),
       themeMode: e('themeMode', AppThemeMode.values, base.themeMode),
       highContrast: b('highContrast', base.highContrast),
       colorBlindSafe: b('colorBlindSafe', base.colorBlindSafe),

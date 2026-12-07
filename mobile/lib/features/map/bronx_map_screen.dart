@@ -879,6 +879,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
           trackCameraPosition: true,
         ),
         MapOverlayLayout(
+          actionsOnLeft: c.settings.value.actionSide == ActionSide.left,
           hud: Column(children: [
             _Hud(
                 controller: c,

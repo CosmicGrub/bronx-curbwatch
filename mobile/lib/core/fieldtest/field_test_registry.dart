@@ -217,6 +217,17 @@ class FieldTestRegistry {
       expect: 'The big word, the time line and the why text are all fully visible with no cut-off words.',
     ),
     FieldCheck(
+      id: 'ux.custom_layout',
+      group: 'You check these',
+      title: 'Answer size, answer pill and map-button side take effect',
+      kind: CheckKind.manual,
+      steps: [
+        'Settings > Map: set Answer size to Huge, Map buttons side to Left, and turn the Answer pill off.',
+        'Go back to the map and open a curb sheet. Repeat on the Fold 5 cover and inner screens and on the Tab S9 FE, portrait and landscape.',
+      ],
+      expect: 'The Yes / No word is bigger and fully visible, the buttons sit at the left with nothing overlapping, and the pill is gone. Turning them back restores the old layout.',
+    ),
+    FieldCheck(
       id: 'privacy.photo_no_gps',
       group: 'You check these',
       title: 'Spot photos carry no GPS position',

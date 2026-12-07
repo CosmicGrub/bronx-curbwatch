@@ -20,6 +20,7 @@ class MapOverlayLayout extends StatelessWidget {
     required this.actions,
     this.hudMaxFraction = 0.5,
     this.panelMaxFraction = 0.42,
+    this.actionsOnLeft = false,
   });
 
   /// Keys so tests and tools can measure the two regions.
@@ -32,6 +33,9 @@ class MapOverlayLayout extends StatelessWidget {
   final Widget actions;
   final double hudMaxFraction;
   final double panelMaxFraction;
+
+  /// Swap the sides: buttons at the left, panel at the right (left-handed use).
+  final bool actionsOnLeft;
 
   @override
   Widget build(BuildContext context) {
@@ -54,23 +58,23 @@ class MapOverlayLayout extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(builder: (context, bottom) {
                 final panelMax = math.max(0.0, math.min(bottom.maxHeight, h * panelMaxFraction));
-                return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: ConstrainedBox(
-                        key: panelKey,
-                        constraints: BoxConstraints(maxHeight: panelMax, maxWidth: kOverlayCardMaxWidth),
-                        child: panel,
-                      ),
+                final panelW = Expanded(
+                  child: Align(
+                    alignment: actionsOnLeft ? Alignment.bottomRight : Alignment.bottomLeft,
+                    child: ConstrainedBox(
+                      key: panelKey,
+                      constraints: BoxConstraints(maxHeight: panelMax, maxWidth: kOverlayCardMaxWidth),
+                      child: panel,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  // Actions scroll (anchored to the bottom) if the space left under the HUD is too short for all of them.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: bottom.maxHeight),
-                    child: SingleChildScrollView(key: actionsKey, reverse: true, child: actions),
-                  ),
+                );
+                // Actions scroll (anchored to the bottom) if the space left under the HUD is too short for all of them.
+                final actionsW = ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: bottom.maxHeight),
+                  child: SingleChildScrollView(key: actionsKey, reverse: true, child: actions),
+                );
+                return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  if (actionsOnLeft) ...[actionsW, const SizedBox(width: 8), panelW] else ...[panelW, const SizedBox(width: 8), actionsW],
                 ]);
               }),
             ),

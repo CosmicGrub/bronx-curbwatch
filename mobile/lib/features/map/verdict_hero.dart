@@ -90,9 +90,12 @@ class VerdictSummary {
 
 /// The inspector's lead card: a large Yes / No / Until time, an icon and word (never colour alone) and a "Why" line.
 class VerdictHero extends StatelessWidget {
-  const VerdictHero({super.key, required this.verdict, this.nowWall, this.notes = const []});
+  const VerdictHero({super.key, required this.verdict, this.nowWall, this.notes = const [], this.answerSp = 38});
   final CurbVerdict verdict;
   final DateTime? nowWall;
+
+  /// Font size of the big word (the Answer size setting: 38, 46 or 56).
+  final double answerSp;
 
   /// Extra secondary lines (move-by, grace period) shown under the reason.
   final List<String> notes;
@@ -126,7 +129,7 @@ class VerdictHero extends StatelessWidget {
               child: Icon(CurbColors.iconForAnswer(s.kind), color: text, size: 36),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(s.answer, key: const ValueKey('verdict-answer'), style: TextStyle(color: text, fontSize: 38, height: 1.1, fontWeight: FontWeight.w900))),
+            Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(s.answer, key: const ValueKey('verdict-answer'), style: TextStyle(color: text, fontSize: answerSp, height: 1.1, fontWeight: FontWeight.w900)))),
           ]),
           if (time != null) ...[
             const SizedBox(height: 8),

@@ -28,7 +28,7 @@ class AnswerPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = nearest(controller.nearby);
-    if (e == null || controller.session != null) return const SizedBox.shrink();
+    if (e == null || controller.session != null || !controller.settings.value.answerPill) return const SizedBox.shrink();
     final s = VerdictSummary.from(e.verdict);
     final base = CurbColors.colorForAnswer(s.kind);
     final text = CurbColors.textForAnswer(s.kind);
@@ -63,7 +63,7 @@ class AnswerPill extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.answer, style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w900, height: 1.1)),
+                      Text(s.answer, style: TextStyle(color: text, fontSize: controller.settings.value.answerSize.heroSp / 2, fontWeight: FontWeight.w900, height: 1.1)),
                       Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                     ]),
                   ),

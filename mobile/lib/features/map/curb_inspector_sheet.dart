@@ -217,6 +217,7 @@ class _CurbInspectorSheetState extends State<CurbInspectorSheet> {
         const SizedBox(height: 12),
         VerdictHero(
           verdict: v,
+          answerSp: widget.controller.settings.value.answerSize.heroSp,
           notes: [
             if (v.moveBy != null) CurbL10n.t.inspectorMoveBy(_fmt(v.moveBy!)),
             if (v.graceUntil != null)
