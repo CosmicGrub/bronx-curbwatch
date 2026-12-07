@@ -125,12 +125,14 @@ void main() {
       expect(s.reason, endsWith('.'));
     });
 
-    test('restricted with a move-by time: "Until 4:00 PM" on the same day', () {
+    test('restricted with a move-by time: "Yes, but" with the move-by clock (4 h away, so no countdown)', () {
       final v = eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60, text: 'NO PARKING 4PM-6PM')]);
       expect(v.verdict, Verdict.restricted);
       expect(v.moveBy, isNotNull);
       final s = VerdictSummary.from(v, nowWall: wed(12));
-      expect(s.answer, 'Until 4:00 PM');
+      expect(s.answer, 'Yes, but');
+      expect(s.kind, Answer.limits);
+      expect(s.timeLine, 'Move by 4:00 PM');
       expect(s.reason, contains('No Parking'));
     });
 
@@ -138,14 +140,17 @@ void main() {
       final v = eval([rule(RuleCategory.noParking, start: 8 * 60, end: 10 * 60, days: 1 << 3, text: 'NO PARKING 8AM-10AM THU')]); // Thursday only
       expect(v.verdict, Verdict.restricted);
       final s = VerdictSummary.from(v, nowWall: wed(12));
-      expect(s.answer, 'Until Thu 8:00 AM');
+      expect(s.answer, 'Yes, but');
+      expect(s.timeLine, 'Move by Thu 8:00 AM');
     });
 
     test('restricted without a move-by time (meter only): "Yes, with limits"', () {
       final v = eval([rule(RuleCategory.metered, paid: true, maxStay: 120, text: 'METER')]);
       expect(v.verdict, Verdict.restricted);
       expect(v.moveBy, isNull);
-      expect(VerdictSummary.from(v, nowWall: wed(12)).answer, 'Yes, with limits');
+      final s = VerdictSummary.from(v, nowWall: wed(12));
+      expect(s.answer, 'Yes, but');
+      expect(s.timeLine, isNull);
     });
 
     test('the summary never changes the verdict: every input verdict maps to its own colour and answer family', () {
@@ -160,11 +165,12 @@ void main() {
       }
     });
 
-    test('reason is one plain sentence, de-duplicated and capped', () {
+    test('reason is at most two sentences and never cut with an ellipsis', () {
       final v = eval([rule(RuleCategory.noStopping)]);
       final r = VerdictSummary.from(v, nowWall: wed(12)).reason;
-      expect(r.length, lessThanOrEqualTo(VerdictSummary.maxReasonChars));
-      expect(r.split('. ').length, lessThanOrEqualTo(2));
+      expect(r.contains('…'), isFalse);
+      expect(r.endsWith('.'), isTrue);
+      expect(RegExp(r'[.!?](\s|$)').allMatches(r).length, lessThanOrEqualTo(2));
     });
 
     test('formatTime', () {
@@ -180,16 +186,25 @@ void main() {
           child: MaterialApp(theme: buildAppTheme(), home: Scaffold(body: SingleChildScrollView(child: w))),
         );
 
+    testWidgets('hero at 1.6x has the answer first for TalkBack and no overflow', (t) async {
+      final h = t.ensureSemantics();
+      await t.pumpWidget(host(VerdictHero(verdict: eval([rule(RuleCategory.noStopping)]), nowWall: wed(12)), scale: 1.6));
+      expect(t.takeException(), isNull);
+      expect(find.bySemanticsLabel(RegExp(r'^No\. ')), findsOneWidget);
+      h.dispose();
+    });
+
     testWidgets('shows a large answer, the verdict word and a Why line', (t) async {
       final v = eval([rule(RuleCategory.noParking, start: 16 * 60, end: 18 * 60)]);
       await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12), notes: const ['Move by Wed 4:00 PM'])));
       expect(find.byKey(const ValueKey('verdict-answer')), findsOneWidget);
-      expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).data, 'Until 4:00 PM');
-      expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).style!.fontSize, greaterThanOrEqualTo(40));
+      expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).data, 'Yes, but');
+      expect(t.widget<Text>(find.byKey(const ValueKey('verdict-answer'))).style!.fontSize, greaterThanOrEqualTo(36));
       expect(find.textContaining('Why:', findRichText: true), findsOneWidget);
-      expect(find.textContaining('Restricted soon'), findsOneWidget);
+      expect(find.text('Can I park here?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('verdict-time')), findsOneWidget);
       expect(find.text('Move by Wed 4:00 PM'), findsOneWidget);
-      expect(find.byIcon(Icons.schedule), findsOneWidget);
+      expect(find.byIcon(Icons.hourglass_bottom), findsOneWidget);
     });
 
     for (final e in {Verdict.allowed: 'Yes', Verdict.forbidden: 'No'}.entries) {
@@ -221,5 +236,30 @@ void main() {
       await t.pumpWidget(host(VerdictHero(verdict: v, nowWall: wed(12)), scale: 1.6));
       expect(t.takeException(), isNull);
     });
+  });
+
+  group('wave G: four answers, one time rule', () {
+    test('every answer has its own icon shape and word', () {
+      final icons = {for (final a in Answer.values) CurbColors.iconForAnswer(a)};
+      final words = {for (final a in Answer.values) CurbColors.wordForAnswer(a)};
+      expect(icons.length, Answer.values.length);
+      expect(words.length, Answer.values.length);
+    });
+
+    test('time rule: countdown under 3 h, weekday clock beyond, plain "now" once passed', () {
+      final now = wed(12);
+      expect(VerdictSummary.moveLine(now.add(const Duration(minutes: 42)), now), 'Move in 42 min (12:42 PM)');
+      expect(VerdictSummary.moveLine(now.add(const Duration(hours: 4)), now), 'Move by 4:00 PM');
+      expect(VerdictSummary.moveLine(now.add(const Duration(days: 1, hours: 2)), now), 'Move by Thu 2:00 PM');
+      expect(VerdictSummary.moveLine(now.subtract(const Duration(minutes: 5)), now), 'Move now. It was 11:55 AM.');
+    });
+
+    test('no reason is ever cut with an ellipsis', () {
+      for (final c in RuleCategory.values) {
+        final r = VerdictSummary.from(eval([rule(c)]), nowWall: wed(12)).reason;
+        expect(r.contains('…'), isFalse, reason: c.name);
+      }
+    });
+
   });
 }

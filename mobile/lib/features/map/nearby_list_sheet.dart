@@ -44,13 +44,13 @@ class NearbyCurbsList extends StatelessWidget {
             return Semantics(
               button: true,
               onTap: () => onOpen(e), // excludeSemantics drops the ListTile's own tap action, so the row must carry one itself
-              label: '${e.segment.displayName}, ${e.segment.sideName} side, ${DisplayFormat.distanceSpoken(e.distanceM)}. Parking: ${s.answer}. ${s.reason}',
+              label: '${e.segment.displayName}, ${e.segment.sideName} side, ${DisplayFormat.distanceSpoken(e.distanceM)}. Parking: ${s.answer}. ${s.timeLine == null ? '' : '${s.timeLine}. '}${s.reason}',
               excludeSemantics: true,
               child: ListTile(
                 minVerticalPadding: 8,
-                leading: Icon(CurbColors.iconForVerdict(e.verdict.verdict), color: CurbColors.textForVerdict(e.verdict.verdict)), // text-grade colour: the base amber is 2:1 on a light sheet
+                leading: Icon(CurbColors.iconForAnswer(s.kind), color: CurbColors.textForAnswer(s.kind)), // text-grade colour: the base amber is 2:1 on a light sheet
                 title: Text('${e.segment.displayName} · ${e.segment.sideName}'),
-                subtitle: Text('${s.answer}. ${s.reason}'),
+                subtitle: Text('${s.answer}. ${s.timeLine == null ? '' : '${s.timeLine}. '}${s.reason}'),
                 trailing: Text(DisplayFormat.distance(e.distanceM)),
                 onTap: () => onOpen(e),
               ),

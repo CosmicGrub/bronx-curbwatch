@@ -18,6 +18,10 @@ enum Verdict { allowed, restricted, forbidden }
 /// Why an "allowed" answer should not be trusted blindly. Never changes [Verdict] itself, only how the answer is worded.
 enum Uncertainty { sideUnconfirmed, unreadableSigns, noSignData, oldPack }
 
+/// The four answers a person sees. [Verdict] stays three-valued for rules and the map; "Not sure" is an allowed verdict that
+/// could not be checked fully, shown with its own icon and word so it is never mistaken for "Yes, but".
+enum Answer { yes, limits, unsure, no }
+
 /// A pack older than this is called out under an "allowed" answer.
 const packStaleAfter = Duration(days: 45);
 
@@ -173,6 +177,13 @@ class CurbVerdict {
 
   /// Set only when [verdict] is allowed but the data behind it is thin or old.
   final Uncertainty? uncertainty;
+
+  /// The answer shown to a person: yes, yes with limits, not sure, or no.
+  Answer get answer => switch (verdict) {
+        Verdict.forbidden => Answer.no,
+        Verdict.restricted => Answer.limits,
+        Verdict.allowed => uncertainty != null ? Answer.unsure : Answer.yes,
+      };
 
   /// The word the car screens, widget and notifications receive. A curb that looks fine but could not be checked is 'unsure',
   /// never 'allowed' (the Kotlin and Swift sides treat an unknown word as the cautious yellow state).

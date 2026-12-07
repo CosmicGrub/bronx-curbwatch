@@ -185,6 +185,38 @@ class FieldTestRegistry {
       expect: 'The list row and the detail screen say "Not sure", never "OK to park".',
     ),
     FieldCheck(
+      id: 'ux.four_answers',
+      group: 'You check these',
+      title: 'One answer in one word, in the same words everywhere',
+      kind: CheckKind.manual,
+      steps: [
+        'With no car parked, look at the pill above the map, then tap it to open the sheet.',
+        'Park the car and compare the parked card with the sheet.',
+      ],
+      expect: 'Both say the same word (Yes, Yes but, Not sure or No), each with its own icon shape. Not sure is grey, not amber.',
+    ),
+    FieldCheck(
+      id: 'ux.move_time_line',
+      group: 'You check these',
+      title: 'The move time reads "Move in 42 min (4:30 PM)" or "Move by Thu 4:30 PM"',
+      kind: CheckKind.manual,
+      steps: [
+        'Pick a curb with a sweeping or no-parking window later today, then one on another day.',
+        'Read the line under the big word on the sheet and on the parked card.',
+      ],
+      expect: 'Under 3 hours shows a countdown with the clock; later shows the weekday and clock; never the word "Until".',
+    ),
+    FieldCheck(
+      id: 'ux.big_text_fold_tab',
+      group: 'You check these',
+      title: 'The answer fits at the largest font size on the Fold 5 and the Tab S9 FE',
+      kind: CheckKind.manual,
+      steps: [
+        'Set Settings > Display > Font size to the largest. Open the sheet on the cover screen, the inner screen and the tablet.',
+      ],
+      expect: 'The big word, the time line and the why text are all fully visible with no cut-off words.',
+    ),
+    FieldCheck(
       id: 'privacy.photo_no_gps',
       group: 'You check these',
       title: 'Spot photos carry no GPS position',

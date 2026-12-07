@@ -136,7 +136,7 @@ void main() {
         addTearDown(() => CurbColors.palette = CurbPalette.dark);
         final c = fakeSession()..nearby = [_eval(Verdict.restricted)];
         await t.pumpWidget(_host(NearbyCurbsList(controller: c, onOpen: (_) {}, nowWall: wed(12))));
-        final icon = t.widget<Icon>(find.byIcon(CurbColors.iconForVerdict(Verdict.restricted)));
+        final icon = t.widget<Icon>(find.byIcon(CurbColors.iconForAnswer(Answer.limits)));
         expect(_ratio(icon.color!, p.surface), greaterThanOrEqualTo(4.5), reason: 'restricted icon on ${p.brightness}');
       }
     });

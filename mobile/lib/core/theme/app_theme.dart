@@ -144,6 +144,48 @@ class CurbColors {
     return '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   }
 
+  // ---- The four answers a person sees (yes, yes but, not sure, no) --------------------------------
+  // Each has its own icon SHAPE and its own word; colour is the third cue. "Not sure" is neutral, never the caution amber.
+  static Color get unsure => Color.lerp(palette.onSurface, palette.surface, 0.3)!;
+  static Color get unsureText => palette.onSurface;
+
+  static Color colorForAnswer(Answer a) => switch (a) {
+        Answer.yes => allowed,
+        Answer.limits => restricted,
+        Answer.unsure => unsure,
+        Answer.no => forbidden,
+      };
+
+  static Color textForAnswer(Answer a) => switch (a) {
+        Answer.yes => allowedText,
+        Answer.limits => restrictedText,
+        Answer.unsure => unsureText,
+        Answer.no => forbiddenText,
+      };
+
+  static IconData iconForAnswer(Answer a) => switch (a) {
+        Answer.yes => Icons.check_circle,
+        Answer.limits => Icons.hourglass_bottom,
+        Answer.unsure => Icons.help,
+        Answer.no => Icons.block,
+      };
+
+  /// The big word: Yes, Yes but, Not sure, No.
+  static String wordForAnswer(Answer a) => switch (a) {
+        Answer.yes => CurbL10n.t.verdictAnswerYes,
+        Answer.limits => CurbL10n.t.verdictAnswerYesBut,
+        Answer.unsure => CurbL10n.t.verdictAnswerUnsure,
+        Answer.no => CurbL10n.t.verdictAnswerNo,
+      };
+
+  /// The same vocabulary as a label for lists and spoken text (Yes, Yes with limits, Not sure, No).
+  static String labelForAnswer(Answer a) => switch (a) {
+        Answer.yes => CurbL10n.t.verdictLabelAllowed,
+        Answer.limits => CurbL10n.t.verdictLabelRestricted,
+        Answer.unsure => CurbL10n.t.verdictLabelUnsure,
+        Answer.no => CurbL10n.t.verdictLabelForbidden,
+      };
+
   static IconData iconForVerdict(Verdict v) => switch (v) {
         Verdict.allowed => Icons.check_circle,
         Verdict.restricted => Icons.schedule,

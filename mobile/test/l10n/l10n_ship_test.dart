@@ -102,9 +102,9 @@ void main() {
   group('English default is unchanged', () {
     test('no setting means English text', () {
       expect(CurbL10n.current.tag, 'en');
-      expect(CurbColors.labelForVerdict(Verdict.allowed), 'No restriction found');
-      expect(CurbColors.labelForVerdict(Verdict.restricted), 'Restricted soon');
-      expect(CurbColors.labelForVerdict(Verdict.forbidden), 'No parking');
+      expect(CurbColors.labelForVerdict(Verdict.allowed), 'Yes');
+      expect(CurbColors.labelForVerdict(Verdict.restricted), 'Yes, with limits');
+      expect(CurbColors.labelForVerdict(Verdict.forbidden), 'No');
       expect(RuleCategory.noStanding.label, 'No Standing');
       expect(DisputeStageProbe.paid, 'Paid');
       expect(Citations.grace, '34 RCNY § 4-08 (5-minute grace)');

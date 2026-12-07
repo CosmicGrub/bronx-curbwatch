@@ -808,7 +808,7 @@ Three reviewers (flow and clutter, driving and large screens, accessibility and 
 12. Errors always give the Not sure shape plus a Retry; never a bare Error, never Yes when data is missing.
 
 #### Build order (comprehension gain per effort)
-- Wave G (words and answer): one vocabulary and a fourth verdict state with its own icon; time rule; why template; session card uses the same summary as the sheet; idle nearest-curb pill; rename Park mission and the Drive map view; l10n for the hard-coded strings; tests for icon uniqueness, 1.6x overflow, no ellipsis in reasons, TalkBack order.
+- Wave G (words and answer) [BUILT 2026-12-07, unreleased, not device-tested; remaining from this wave: hard-coded English in lists/planner moved to l10n, tracked for wave H]: one vocabulary and a fourth verdict state with its own icon; time rule; why template; session card uses the same summary as the sheet; idle nearest-curb pill; rename Park mission and the Drive map view; l10n for the hard-coded strings; tests for icon uniqueness, 1.6x overflow, no ellipsis in reasons, TalkBack order.
 - Wave H (layout): Locate plus Layers; Car menu on the parked card; banner row; three-height sheet; 3-card first run.
 - Wave I (driving): automatic driving mode, car list caps, trimmed Android Auto pane, End behind long press, voice "park here".
 - Wave J (large screens): two-pane, half-folded, Tab landscape.

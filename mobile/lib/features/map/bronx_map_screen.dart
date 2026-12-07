@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use, curly_braces_in_flow_control_structures
+import 'answer_pill.dart';
+import 'verdict_hero.dart';
 import '../../core/privacy/exif_stripper.dart';
 import '../../core/privacy/vault_gate.dart';
 import '../vault/vault_entry.dart';
@@ -890,6 +892,8 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
             const SizedBox(height: 8),
             _MissionChips(controller: c),
             const SizedBox(height: 8),
+            AnswerPill(controller: c, onOpen: (e) => showCurbInspector(context, c, e)),
+            const SizedBox(height: 8),
             _AlertsFreshnessBanner(controller: c),
             _OverrideBanner(controller: c),
             if (c.showAce || c.transitOnly)
@@ -1321,8 +1325,8 @@ class _SessionCard extends StatelessWidget {
     final v = controller.sessionVerdict;
     final color = v == null
         ? CurbColors.accent
-        : CurbColors.textForVerdict(
-            v.verdict); // text-safe variant (AA on the card)
+        : CurbColors.textForAnswer(
+            v.answer); // text-safe variant (AA on the card); the same four answers as the sheet
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -1338,11 +1342,11 @@ class _SessionCard extends StatelessWidget {
               Icon(
                   v == null
                       ? Icons.local_parking
-                      : CurbColors.iconForVerdict(v.verdict),
+                      : CurbColors.iconForAnswer(v.answer),
                   color: color,
                   semanticLabel: v == null
                       ? CurbL10n.t.hudParked
-                      : CurbColors.labelForVerdict(v.verdict)),
+                      : CurbColors.labelForAnswer(v.answer)),
               const SizedBox(width: 8),
               Expanded(
                   child: Text(
@@ -1354,8 +1358,9 @@ class _SessionCard extends StatelessWidget {
             ]),
             if (v != null)
               Text(
+                  // Same words and same reason as the sheet, so the card can never say green while the sheet says Not sure.
                   CurbL10n.t.hudVerdictLine(
-                      CurbColors.labelForVerdict(v.verdict), v.headline),
+                      CurbColors.labelForAnswer(v.answer), VerdictSummary.from(v).reason),
                   style: TextStyle(
                       fontSize: controller.drivingMode ? 20 : null,
                       fontWeight:

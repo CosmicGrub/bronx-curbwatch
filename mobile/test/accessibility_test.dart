@@ -135,7 +135,7 @@ void main() {
           ..sessionVerdict = _verdictFor(v);
         await t.pumpWidget(_host(SingleChildScrollView(child: SessionCardForTest(controller: c, onEnd: () {})), scale: 1.6));
         expect(t.takeException(), isNull);
-        expect(find.textContaining(CurbColors.labelForVerdict(v)), findsWidgets);
+        expect(find.textContaining(CurbColors.labelForAnswer(_verdictFor(v).answer)), findsWidgets);
         await _guidelines(t);
         h.dispose();
       });
@@ -171,7 +171,7 @@ void main() {
     testWidgets('screen reader gets one clear sentence for the verdict', (t) async {
       final h = t.ensureSemantics();
       await pumpSheet(t, Verdict.forbidden, 1.0);
-      expect(find.bySemanticsLabel(RegExp(r'^Can I park here\? No\. No parking\. Why: ')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^No\. Why: ')), findsOneWidget);
       h.dispose();
     });
 
@@ -194,7 +194,7 @@ void main() {
       await t.pumpWidget(_host(NearbyCurbsList(controller: c, onOpen: (e) => opened = e, nowWall: wed(12)), scale: 1.6));
       expect(t.takeException(), isNull);
       expect(find.bySemanticsLabel(RegExp(r'Parking: No\.')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'Parking: Until 4:00 PM\.')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'Parking: Yes, but\.')), findsOneWidget);
       await t.tap(find.textContaining('Test Ave').first);
       expect(opened, isNotNull);
       await _guidelines(t);

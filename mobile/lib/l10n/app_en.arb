@@ -430,15 +430,15 @@
     },
     "x-safety": true
   },
-  "verdictLabelAllowed": "No restriction found",
+  "verdictLabelAllowed": "Yes",
   "@verdictLabelAllowed": {
     "x-safety": true
   },
-  "verdictLabelRestricted": "Restricted soon",
+  "verdictLabelRestricted": "Yes, with limits",
   "@verdictLabelRestricted": {
     "x-safety": true
   },
-  "verdictLabelForbidden": "No parking",
+  "verdictLabelForbidden": "No",
   "@verdictLabelForbidden": {
     "x-safety": true
   },
@@ -463,6 +463,14 @@
   "@verdictAnswerYesLimits": {
     "x-safety": true
   },
+  "verdictAnswerYesBut": "Yes, but",
+  "verdictLabelUnsure": "Not sure",
+  "verdictMoveIn": "Move in {minutes} min ({time})",
+  "verdictMoveBy": "Move by {time}",
+  "verdictMoveNow": "Move now. It was {time}.",
+  "@verdictMoveIn": {"placeholders": {"minutes": {"type": "String"}, "time": {"type": "String"}}, "x-safety": true},
+  "@verdictMoveBy": {"placeholders": {"time": {"type": "String"}}, "x-safety": true},
+  "@verdictMoveNow": {"placeholders": {"time": {"type": "String"}}, "x-safety": true},
   "verdictQuestion": "Can I park here?",
   "@verdictQuestion": {
     "x-safety": true
@@ -556,7 +564,7 @@
   "@sideOpposite": {
     "x-safety": true
   },
-  "missionPark": "Park",
+  "missionPark": "Leave the car",
   "missionLoad": "Load",
   "missionDropOff": "Drop-off",
   "missionSpotSniper": "Spot sniper",
@@ -1616,7 +1624,7 @@
   },
   "hudMapViewFlat": "flat",
   "hudMapViewTilt": "tilted",
-  "hudMapViewDrive": "driving",
+  "hudMapViewDrive": "3D follow",
   "hudTooltipCarMore": "Other ways to get to the car",
   "hudActionFollow": "Keep the map on my position",
   "inspectorSignsRule": "The street sign always rules. If a sign and this app disagree, follow the sign.",
