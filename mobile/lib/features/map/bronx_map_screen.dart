@@ -704,12 +704,20 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     if (mounted) setState(() => _view = next);
   }
 
+  /// The first-run tour is marked seen only after it has been shown and closed. A crash or back-press mid-tour cannot trap
+  /// anyone: it is offered at most twice in total (a start counter is bumped before it opens).
   Future<void> _maybeShowGuide() async {
     final seen = await c.db.getSetting('guide_seen');
     if (seen == '1' || !mounted) return;
-    await c.db.setSetting('guide_seen',
-        '1'); // marked up front so a crash or back-press never traps someone in the tour
-    if (mounted) await showMapGuide(context);
+    final starts = int.tryParse(await c.db.getSetting('guide_starts') ?? '') ?? 0;
+    if (starts >= 2) {
+      await c.db.setSetting('guide_seen', '1');
+      return;
+    }
+    await c.db.setSetting('guide_starts', '${starts + 1}');
+    if (!mounted) return;
+    await showMapGuide(context);
+    await c.db.setSetting('guide_seen', '1');
   }
 
   void _onMapCreated(MapLibreMapController ctl) {
@@ -1363,14 +1371,14 @@ class _SessionCard extends StatelessWidget {
                   CurbL10n.t.hudVerdictLine(
                       CurbColors.labelForAnswer(v.answer), VerdictSummary.from(v).reason),
                   style: TextStyle(
-                      fontSize: controller.drivingMode ? 20 : null,
+                      fontSize: controller.driving ? 20 : null,
                       fontWeight:
-                          controller.drivingMode ? FontWeight.w700 : null)),
+                          controller.driving ? FontWeight.w700 : null)),
             if (v?.moveBy != null)
               _Countdown(
                   target: v!.moveBy!,
                   color: color,
-                  big: controller.drivingMode),
+                  big: controller.driving),
             if (controller.session != null)
               TransitNotesView(
                   controller: controller,

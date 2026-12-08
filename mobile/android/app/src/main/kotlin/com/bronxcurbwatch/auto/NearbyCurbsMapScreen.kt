@@ -37,7 +37,7 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     override fun onGetTemplate(): Template {
-        val curbs = AutomotiveState.curbs.take(placeListLimit())
+        val curbs = AutomotiveState.curbs.take(minOf(placeListLimit(), MAX_ROWS))
         val list = ItemList.Builder()
         if (curbs.isEmpty()) {
             list.setNoItemsMessage("Open Bronx CurbWatch on your phone to load nearby curbs. Street signs always rule.")
@@ -121,6 +121,8 @@ class NearbyCurbsMapScreen(carContext: CarContext) : Screen(carContext) {
             carContext.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
+        /** Glanceable list: at most three rows on the car screen (the host limit can be higher). */
+        const val MAX_ROWS = 3
         const val DEFAULT_MAX_ITEMS = 6
     }
 }

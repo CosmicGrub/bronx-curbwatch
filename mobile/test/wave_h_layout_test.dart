@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:io';
+
 import 'package:bronx_curbwatch/core/engine/rule_evaluator.dart';
 import 'package:bronx_curbwatch/core/models/curb_models.dart';
 import 'package:bronx_curbwatch/core/models/vehicle_profile.dart';
@@ -49,11 +51,13 @@ void main() {
       expect(d.answerPill, isTrue);
       expect(d.answerSize, AnswerSize.standard);
       expect(d.actionSide, ActionSide.right);
-      final s = d.copyWith(answerPill: false, answerSize: AnswerSize.huge, actionSide: ActionSide.left);
+      expect(d.driveInCar, isTrue);
+      final s = d.copyWith(driveInCar: false, answerPill: false, answerSize: AnswerSize.huge, actionSide: ActionSide.left);
       final back = AppSettings.parse(s.toJson()).settings;
       expect(back.answerPill, isFalse);
       expect(back.answerSize, AnswerSize.huge);
       expect(back.actionSide, ActionSide.left);
+      expect(back.driveInCar, isFalse);
       final bad = AppSettings.parse({...s.toJson(), 'answerSize': 'enormous', 'actionSide': 7}).settings;
       expect(bad.answerSize, AnswerSize.standard);
       expect(bad.actionSide, ActionSide.right);
@@ -62,6 +66,27 @@ void main() {
     test('answer sizes grow', () {
       expect(AnswerSize.standard.heroSp, lessThan(AnswerSize.large.heroSp));
       expect(AnswerSize.large.heroSp, lessThan(AnswerSize.huge.heroSp));
+    });
+  });
+
+  group('car lists stay glanceable', () {
+    test('Android Auto lists at most 3 rows and CarPlay at most 5', () {
+      final kt = File('android/app/src/main/kotlin/com/bronxcurbwatch/auto/NearbyCurbsMapScreen.kt').readAsStringSync();
+      expect(kt, contains('const val MAX_ROWS = 3'));
+      expect(kt, contains('minOf(placeListLimit(), MAX_ROWS)'));
+      final sw = File('ios/Runner/CarPlay/CarPlaySceneDelegate.swift').readAsStringSync();
+      expect(sw, contains('maxRows = 5'));
+      expect(sw, isNot(contains('prefix(12)')));
+    });
+  });
+
+  group('first-run tour', () {
+    test('is marked seen only after it was shown, and offered at most twice', () {
+      final src = File('lib/features/map/bronx_map_screen.dart').readAsStringSync();
+      final i = src.indexOf('Future<void> _maybeShowGuide()');
+      final body = src.substring(i, src.indexOf('void _onMapCreated', i));
+      expect(body.indexOf('await showMapGuide(context)'), lessThan(body.lastIndexOf("setSetting('guide_seen', '1')")));
+      expect(body, contains('starts >= 2'));
     });
   });
 

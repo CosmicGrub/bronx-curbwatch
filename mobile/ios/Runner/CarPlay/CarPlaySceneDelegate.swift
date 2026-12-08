@@ -166,6 +166,8 @@ final class AutomotiveStore {
 // MARK: - CarPlay scene (Parking category: POI + Information templates)
 
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPPointOfInterestTemplateDelegate {
+  /// Glanceable list: at most five places on the CarPlay screen.
+  private static let maxRows = 5
 
     private var interfaceController: CPInterfaceController?
     private var poiTemplate: CPPointOfInterestTemplate?
@@ -215,7 +217,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func pois() -> [CPPointOfInterest] {
-        store.curbs.prefix(12).enumerated().map { i, c in
+        store.curbs.prefix(Self.maxRows).enumerated().map { i, c in
             let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lng)))
             item.name = c.title
             let poi = CPPointOfInterest(
@@ -248,7 +250,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func flipSelected() {
         guard let t = poiTemplate else { return }
-        let curbs = Array(store.curbs.prefix(12))
+        let curbs = Array(store.curbs.prefix(Self.maxRows))
         let current = selectedSegmentId.flatMap { id in curbs.first { $0.segmentId == id } } ?? curbs.first
         guard let c = current else { return }
         var flipArgs: [String: Any] = ["segmentId": c.segmentId, "mode": "preview"]

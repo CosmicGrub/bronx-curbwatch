@@ -420,6 +420,13 @@ List<SettingEntry> buildSettingEntries(HubEnv env) {
         (_) => sw('Answer pill', 'Shows the nearest curb\'s answer above the map when no car is parked. Tap it for the full sheet. Never changes a verdict.', env.v.answerPill, d.answerPill, (s, x) => s.copyWith(answerPill: x)),
         ['pill', 'answer', 'nearest', 'banner']),
     e(
+        'map.auto_driving',
+        SettingsSection.map,
+        'Driving layout in the car',
+        'Use the big driving layout automatically while Android Auto or CarPlay is connected.',
+        (_) => sw('Driving layout in the car', 'Use the big driving layout automatically while Android Auto or CarPlay is connected. Uses no extra GPS. The manual Driving mode switch still works on its own.', env.v.driveInCar, d.driveInCar, (s, x) => s.copyWith(driveInCar: x)),
+        ['driving', 'car', 'auto', 'android auto', 'carplay', 'big']),
+    e(
         'map.answer_size',
         SettingsSection.map,
         'Answer size',

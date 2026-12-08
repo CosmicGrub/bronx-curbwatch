@@ -168,6 +168,18 @@ void main() {
       });
     });
 
+    test('driving layout follows the car unless Auto driving is off; the manual switch always works', () async {
+      final s = fakeSession();
+      expect(s.driving, isFalse);
+      s.experience.carConnected(true);
+      expect(s.driving, isTrue);
+      await s.settings.update((v) => v.copyWith(driveInCar: false));
+      expect(s.driving, isFalse);
+      await s.setDrivingMode(true);
+      expect(s.driving, isTrue);
+      s.dispose();
+    });
+
     test('SessionController owns an experience controller and disposes it', () {
       final s = fakeSession();
       expect(s.experience.walkingAllowed, isTrue);

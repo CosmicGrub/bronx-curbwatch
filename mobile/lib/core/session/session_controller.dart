@@ -174,6 +174,9 @@ class SessionController extends ChangeNotifier {
   bool transitOnly = false;
   bool showAce = false;
   bool drivingMode = false;
+
+  /// The big driving layout is on: the manual switch, or (when allowed in Settings) the phone is connected to a car.
+  bool get driving => drivingMode || (settings.value.driveInCar && !experience.walkingAllowed);
   bool voiceEnabled = false;
   bool plateLookupConsent = false;
 

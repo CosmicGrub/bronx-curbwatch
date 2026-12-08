@@ -228,6 +228,17 @@ class FieldTestRegistry {
       expect: 'The Yes / No word is bigger and fully visible, the buttons sit at the left with nothing overlapping, and the pill is gone. Turning them back restores the old layout.',
     ),
     FieldCheck(
+      id: 'car.short_lists',
+      group: 'You check these',
+      title: 'Car lists are short and the app goes big when the car connects',
+      kind: CheckKind.manual,
+      steps: [
+        'Parked or with a passenger, connect to Android Auto (or CarPlay) near several curbs.',
+        'Count the rows on the car screen, then look at the phone.',
+      ],
+      expect: 'Android Auto shows at most 3 rows and CarPlay at most 5. The phone switches to the big driving layout while connected and back after the car disconnects. Settings > Map > Driving layout in the car turns this off.',
+    ),
+    FieldCheck(
       id: 'privacy.photo_no_gps',
       group: 'You check these',
       title: 'Spot photos carry no GPS position',

@@ -217,6 +217,7 @@ class AppSettings {
     this.timeFormat = TimeFormat.h12,
     this.listDensity = ListDensity.comfortable,
     this.answerPill = true,
+    this.driveInCar = true,
     this.answerSize = AnswerSize.standard,
     this.actionSide = ActionSide.right,
     this.themeMode = AppThemeMode.dark,
@@ -287,6 +288,9 @@ class AppSettings {
 
   /// Show the nearest curb's answer above the map while no car is parked.
   final bool answerPill;
+
+  /// Switch to the big driving layout by itself while Android Auto / CarPlay is connected. No extra GPS is used.
+  final bool driveInCar;
   final AnswerSize answerSize;
   final ActionSide actionSide;
 
@@ -342,6 +346,7 @@ class AppSettings {
       'timeFormat',
       'listDensity',
       'answerPill',
+      'driveInCar',
       'answerSize',
       'actionSide',
       'langOverride'
@@ -405,6 +410,7 @@ class AppSettings {
     TimeFormat? timeFormat,
     ListDensity? listDensity,
     bool? answerPill,
+    bool? driveInCar,
     AnswerSize? answerSize,
     ActionSide? actionSide,
     AppThemeMode? themeMode,
@@ -454,6 +460,7 @@ class AppSettings {
         timeFormat: timeFormat ?? this.timeFormat,
         listDensity: listDensity ?? this.listDensity,
         answerPill: answerPill ?? this.answerPill,
+        driveInCar: driveInCar ?? this.driveInCar,
         answerSize: answerSize ?? this.answerSize,
         actionSide: actionSide ?? this.actionSide,
         themeMode: themeMode ?? this.themeMode,
@@ -502,6 +509,7 @@ class AppSettings {
         timeFormat: timeFormat,
         listDensity: listDensity,
         answerPill: answerPill,
+        driveInCar: driveInCar,
         answerSize: answerSize,
         actionSide: actionSide,
         themeMode: themeMode,
@@ -567,6 +575,7 @@ class AppSettings {
         'timeFormat': timeFormat.name,
         'listDensity': listDensity.name,
         'answerPill': answerPill,
+        'driveInCar': driveInCar,
         'answerSize': answerSize.name,
         'actionSide': actionSide.name,
         'themeMode': themeMode.name,
@@ -679,6 +688,7 @@ class AppSettings {
       timeFormat: e('timeFormat', TimeFormat.values, base.timeFormat),
       listDensity: e('listDensity', ListDensity.values, base.listDensity),
       answerPill: b('answerPill', base.answerPill),
+      driveInCar: b('driveInCar', base.driveInCar),
       answerSize: e('answerSize', AnswerSize.values, base.answerSize),
       actionSide: e('actionSide', ActionSide.values, base.actionSide),
       themeMode: e('themeMode', AppThemeMode.values, base.themeMode),
