@@ -15,7 +15,12 @@ import 'core/location/pinpoint_engine.dart';
 import 'core/models/curb_models.dart';
 import 'core/models/override_state.dart';
 import 'core/models/vehicle_profile.dart';
+import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
+import 'features/map/answer_pill.dart';
+import 'features/map/map_overlay_layout.dart';
+import 'features/map/verdict_hero.dart';
+import 'web/iphone_frame.dart';
 import 'features/map/experience/accuracy_ring_layer.dart';
 
 void main() => runApp(const WebPreviewApp());
@@ -23,7 +28,7 @@ void main() => runApp(const WebPreviewApp());
 class WebPreviewApp extends StatelessWidget {
   const WebPreviewApp({super.key});
   @override
-  Widget build(BuildContext context) => const CurbWatchMaterialApp(title: 'Bronx CurbWatch (web preview)', home: PreviewScreen());
+  Widget build(BuildContext context) => const CurbWatchMaterialApp(title: 'Bronx CurbWatch (web preview)', home: IphoneFrame(child: PreviewScreen()));
 }
 
 class _Seed {
@@ -64,6 +69,7 @@ class PreviewScreen extends StatefulWidget {
 }
 
 class _PreviewScreenState extends State<PreviewScreen> {
+  static const _bronx = LatLng(40.835, -73.905);
   _Seed? _seed;
   MapLibreMapController? _map;
   bool _styleReady = false;
@@ -82,6 +88,14 @@ class _PreviewScreenState extends State<PreviewScreen> {
   final Map<String, String> _circleToSeg = {};
   Map<String, CurbVerdict> _verdicts = {};
   CurbSegment? _selected;
+  LatLng _center = _bronx;
+
+  // The same customisation options as the phone app (Settings > Map).
+  bool _answerPill = true;
+  AnswerSize _answerSize = AnswerSize.standard;
+  ActionSide _actionSide = ActionSide.right;
+
+  _Panel _panel = _Panel.none;
 
   static DateTime _initialNow() {
     final w = NycClock.nowWall();
@@ -133,6 +147,8 @@ class _PreviewScreenState extends State<PreviewScreen> {
     _redraw();
   }
 
+  static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
   Future<void> _redraw() async {
     final m = _map, s = _seed;
     if (m == null || s == null || !_styleReady) return;
@@ -144,8 +160,8 @@ class _PreviewScreenState extends State<PreviewScreen> {
       if (v == null) continue;
       opts.add(CircleOptions(
         geometry: LatLng(seg.lat, seg.lng),
-        circleRadius: 11,
-        circleColor: CurbColors.hexForVerdict(v.verdict),
+        circleRadius: 12,
+        circleColor: _hex(CurbColors.colorForAnswer(v.answer)),
         circleStrokeColor: '#FFFFFF',
         circleStrokeWidth: 2,
       ));
@@ -165,8 +181,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
   }
 
   /// Pinpoint me in the browser: the same engine as the phone app (samples until accurate, never shows a stale position as
-  /// live), through the browser's location API. Needs https or localhost and the user's permission. Moves the map to the
-  /// fix, draws the accuracy ring and says how accurate it is. The phone's follow mode and cached position do not exist here.
+  /// live), through the browser's location API. Needs https or localhost and the user's permission.
   Future<void> _locate() async {
     if (_locating) return;
     setState(() {
@@ -187,6 +202,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
       unawaited(_ring.clear());
     } else {
       unawaited(_ring.show(r.lat, r.lng, r.accuracyM));
+      _center = LatLng(r.lat, r.lng);
     }
     await _map?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(r.lat, r.lng), r.zoom));
   }
@@ -196,150 +212,249 @@ class _PreviewScreenState extends State<PreviewScreen> {
     c.onCircleTapped.add((circle) {
       final id = _circleToSeg[circle.id];
       final seg = _seed?.segments.where((e) => e.segmentId == id).firstOrNull;
-      if (seg != null) setState(() => _selected = seg);
+      if (seg != null) {
+        setState(() {
+          _selected = seg;
+          _panel = _Panel.curb;
+        });
+      }
     });
+  }
+
+  Future<void> _onCameraIdle() async {
+    final t = _map?.cameraPosition?.target;
+    if (t != null && mounted) setState(() => _center = t);
+  }
+
+  /// The curb closest to the middle of the map (or to your fix after Locate me).
+  CurbSegment? get _nearest {
+    CurbSegment? best;
+    var bd = double.infinity;
+    for (final e in _seed?.segments ?? const <CurbSegment>[]) {
+      if (_verdicts[e.segmentId] == null) continue;
+      final d = haversineM(_center.latitude, _center.longitude, e.lat, e.lng);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  double _distanceTo(CurbSegment e) => haversineM(_center.latitude, _center.longitude, e.lat, e.lng);
+
+  @override
+  Widget build(BuildContext context) {
+    final seed = _seed;
+    if (seed == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final near = _nearest;
+    final nv = near == null ? null : _verdicts[near.segmentId];
+    return Scaffold(
+      body: Stack(children: [
+        Positioned.fill(
+          child: MapLibreMap(
+            styleString: 'https://tiles.openfreemap.org/styles/liberty',
+            initialCameraPosition: const CameraPosition(target: _bronx, zoom: 12.6),
+            onMapCreated: _onMapCreated,
+            onCameraIdle: _onCameraIdle,
+            onStyleLoadedCallback: () {
+              _styleReady = true;
+              _styleGen++;
+              _redraw();
+              unawaited(_ring.styleReloaded());
+            },
+          ),
+        ),
+        MapOverlayLayout(
+          actionsOnLeft: _actionSide == ActionSide.left,
+          hud: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (_answerPill && near != null && nv != null)
+              AnswerPillView(
+                verdict: nv,
+                street: '${near.displayName} \u00b7 ${near.sideName}',
+                distanceM: _distanceTo(near),
+                answerSp: _answerSize.heroSp,
+                nowWall: _now,
+                onOpen: () => setState(() {
+                  _selected = near;
+                  _panel = _Panel.curb;
+                }),
+              ),
+            if (_locateStatus.isNotEmpty)
+              Material(
+                color: CurbColors.surface.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(padding: const EdgeInsets.all(8), child: Text(_locateStatus, key: const ValueKey('web-locate-status'), style: const TextStyle(fontSize: 12))),
+              ),
+          ]),
+          panel: const SizedBox.shrink(),
+          actions: Column(mainAxisSize: MainAxisSize.min, children: [
+            FloatingActionButton.small(
+              key: const ValueKey('web-locate'),
+              heroTag: 'locate',
+              tooltip: 'Locate me (uses your browser location)',
+              onPressed: _locating ? null : _locate,
+              child: _locating ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton.small(
+              key: const ValueKey('web-settings'),
+              heroTag: 'settings',
+              tooltip: 'Options',
+              onPressed: () => setState(() => _panel = _panel == _Panel.options ? _Panel.none : _Panel.options),
+              child: const Icon(Icons.tune),
+            ),
+          ]),
+        ),
+        if (_panel != _Panel.none) ...[
+          Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _panel = _Panel.none), child: ColoredBox(color: Colors.black.withValues(alpha: 0.25)))),
+          Align(alignment: Alignment.bottomCenter, child: _sheet(context)),
+        ],
+      ]),
+    );
+  }
+
+  Widget _sheet(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final maxH = (mq.size.height - mq.padding.top) * 0.82;
+    return Material(
+      key: const ValueKey('web-sheet'),
+      color: CurbColors.surface,
+      elevation: 12,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH, maxWidth: 560),
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16 + mq.padding.left, 10, 16 + mq.padding.right, 16 + mq.padding.bottom),
+          shrinkWrap: true,
+          children: [
+            Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 10), decoration: BoxDecoration(color: Colors.grey.shade500, borderRadius: BorderRadius.circular(2)))),
+            if (_panel == _Panel.curb) ..._curbSheet() else ..._optionsSheet(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _curbSheet() {
+    final seg = _selected;
+    final v = seg == null ? null : _verdicts[seg.segmentId];
+    if (seg == null || v == null) return const [Text('Tap a dot on the map to inspect a curb.')];
+    return [
+      Text(seg.displayName, style: Theme.of(context).textTheme.titleLarge),
+      Text('${seg.sideName} curb \u00b7 ${seg.usableCurbLengthFt.toStringAsFixed(0)} ft usable \u00b7 ${_fmt(_now)}', style: const TextStyle(fontSize: 12)),
+      const SizedBox(height: 10),
+      VerdictHero(verdict: v, nowWall: _now, answerSp: _answerSize.heroSp),
+      const SizedBox(height: 12),
+      Text('Details', style: Theme.of(context).textTheme.titleSmall),
+      for (final f in v.findings)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('\u2022 ${f.title}: ${f.detail}', style: const TextStyle(fontSize: 13)),
+        ),
+      if (v.findings.isEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('No posted rule applies at this time.')),
+    ];
+  }
+
+  List<Widget> _optionsSheet() {
+    return [
+      Text('Options', style: Theme.of(context).textTheme.titleLarge),
+      const Text('Web preview. Synthetic demo data, not real Bronx curbs. The phone app adds GPS, OCR, alarms and car displays.', style: TextStyle(fontSize: 12)),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<VehicleClass>(
+        initialValue: _vc,
+        decoration: const InputDecoration(labelText: 'Vehicle'),
+        items: [for (final c in VehicleClass.values) DropdownMenuItem(value: c, child: Text('${c.label} (${c.defaultLengthFeet.toStringAsFixed(0)} ft)'))],
+        onChanged: (c) {
+          if (c == null) return;
+          _vc = c;
+          _recompute();
+        },
+      ),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, children: [
+        for (final m in Mission.values)
+          ChoiceChip(label: Text(m.label), selected: _mission == m, onSelected: (_) {
+            _mission = m;
+            _recompute();
+          }),
+      ]),
+      const SizedBox(height: 10),
+      Text('Time: ${_fmt(_now)}'),
+      Slider(
+        value: _now.difference(DateTime.utc(_now.year, _now.month, _now.day)).inMinutes.toDouble(),
+        min: 0,
+        max: 1425,
+        divisions: 95,
+        onChanged: (x) {
+          _now = DateTime.utc(_now.year, _now.month, _now.day).add(Duration(minutes: x.round()));
+          _recompute();
+        },
+      ),
+      Row(children: [
+        for (final d in [-1, 1])
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: d < 0 ? 8 : 0),
+              child: OutlinedButton(
+                onPressed: () {
+                  _now = _now.add(Duration(days: d));
+                  _recompute();
+                },
+                child: Text(d < 0 ? 'Previous day' : 'Next day'),
+              ),
+            ),
+          ),
+      ]),
+      const Divider(height: 28),
+      Text('Map', style: Theme.of(context).textTheme.titleSmall),
+      SwitchListTile(
+        key: const ValueKey('opt-answer-pill'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Answer pill'),
+        subtitle: const Text('Shows the nearest curb\'s answer above the map.'),
+        value: _answerPill,
+        onChanged: (x) => setState(() => _answerPill = x),
+      ),
+      const Text('Answer size'),
+      const SizedBox(height: 6),
+      SegmentedButton<AnswerSize>(
+        key: const ValueKey('opt-answer-size'),
+        segments: [for (final a in AnswerSize.values) ButtonSegment(value: a, label: Text(a.label))],
+        selected: {_answerSize},
+        onSelectionChanged: (x) => setState(() => _answerSize = x.first),
+      ),
+      const SizedBox(height: 12),
+      const Text('Map buttons side'),
+      const SizedBox(height: 6),
+      SegmentedButton<ActionSide>(
+        key: const ValueKey('opt-action-side'),
+        segments: [for (final a in ActionSide.values) ButtonSegment(value: a, label: Text(a.label))],
+        selected: {_actionSide},
+        onSelectionChanged: (x) => setState(() => _actionSide = x.first),
+      ),
+      const Divider(height: 28),
+      Text('All curbs (tap to inspect)', style: Theme.of(context).textTheme.titleSmall),
+      for (final e in _seed!.segments)
+        if (_verdicts[e.segmentId] != null)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(CurbColors.iconForAnswer(_verdicts[e.segmentId]!.answer), color: CurbColors.textForAnswer(_verdicts[e.segmentId]!.answer), size: 22),
+            title: Text('${e.displayName} \u00b7 ${e.sideName}'),
+            subtitle: Text(CurbColors.labelForAnswer(_verdicts[e.segmentId]!.answer)),
+            onTap: () => setState(() {
+              _selected = e;
+              _panel = _Panel.curb;
+            }),
+          ),
+    ];
   }
 
   String _fmt(DateTime t) {
     final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
     return '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1]} $h:${t.minute.toString().padLeft(2, '0')} ${t.hour >= 12 ? 'PM' : 'AM'}';
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.of(context).size.width > 900;
-    final panel = _controls();
-    return Scaffold(
-      body: _seed == null
-          ? const Center(child: CircularProgressIndicator())
-          : Flex(direction: wide ? Axis.horizontal : Axis.vertical, children: [
-              Expanded(
-                flex: 3,
-                child: Stack(children: [
-                 Positioned.fill(child: MapLibreMap(
-                  styleString: 'https://tiles.openfreemap.org/styles/liberty',
-                  initialCameraPosition: const CameraPosition(target: LatLng(40.835, -73.905), zoom: 12.6),
-                  onMapCreated: _onMapCreated,
-                  onStyleLoadedCallback: () {
-                    _styleReady = true;
-                    _styleGen++;
-                    _redraw();
-                    unawaited(_ring.styleReloaded());
-                  },
-                )),
-                 Positioned(
-                  right: 12,
-                  bottom: 28,
-                  child: FloatingActionButton.small(
-                    key: const ValueKey('web-locate'),
-                    tooltip: 'Locate me (uses your browser location)',
-                    onPressed: _locating ? null : _locate,
-                    child: _locating
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.my_location),
-                  ),
-                ),
-                ]),
-              ),
-              SizedBox(width: wide ? 400 : null, height: wide ? null : 330, child: panel),
-            ]),
-    );
-  }
-
-  Widget _controls() {
-    final seg = _selected;
-    final v = seg == null ? null : _verdicts[seg.segmentId];
-    return Material(
-      color: CurbColors.surface,
-      child: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Bronx CurbWatch', style: Theme.of(context).textTheme.titleLarge),
-          const Text('Web preview. Synthetic demo data, not real Bronx curbs. Android/iOS app adds GPS, OCR, alarms and car displays.', style: TextStyle(fontSize: 12, color: Colors.white60)),
-          if (_locateStatus.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(_locateStatus, key: const ValueKey('web-locate-status'), style: const TextStyle(fontSize: 12)),
-          ],
-          const SizedBox(height: 14),
-          DropdownButtonFormField<VehicleClass>(
-            initialValue: _vc,
-            decoration: const InputDecoration(labelText: 'Vehicle'),
-            items: [for (final c in VehicleClass.values) DropdownMenuItem(value: c, child: Text('${c.label} (${c.defaultLengthFeet.toStringAsFixed(0)} ft)'))],
-            onChanged: (c) {
-              if (c == null) return;
-              _vc = c;
-              _recompute();
-            },
-          ),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, children: [
-            for (final m in Mission.values)
-              ChoiceChip(label: Text(m.label), selected: _mission == m, onSelected: (_) {
-                _mission = m;
-                _recompute();
-              }),
-          ]),
-          const SizedBox(height: 10),
-          Text('Time: ${_fmt(_now)}'),
-          Slider(
-            value: _now.difference(DateTime.utc(_now.year, _now.month, _now.day)).inMinutes.toDouble(),
-            min: 0,
-            max: 1425,
-            divisions: 95,
-            onChanged: (x) {
-              _now = DateTime.utc(_now.year, _now.month, _now.day).add(Duration(minutes: x.round()));
-              _recompute();
-            },
-          ),
-          Row(children: [
-            for (final d in [-1, 1])
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: d < 0 ? 8 : 0),
-                  child: OutlinedButton(
-                    onPressed: () {
-                      _now = _now.add(Duration(days: d));
-                      _recompute();
-                    },
-                    child: Text(d < 0 ? 'Previous day' : 'Next day'),
-                  ),
-                ),
-              ),
-          ]),
-          const Divider(height: 28),
-          Text('All curbs (tap to inspect)', style: Theme.of(context).textTheme.titleSmall),
-          for (final e in _seed!.segments)
-            if (_verdicts[e.segmentId] != null)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                selected: _selected?.segmentId == e.segmentId,
-                leading: Icon(CurbColors.iconForVerdict(_verdicts[e.segmentId]!.verdict), color: CurbColors.forVerdict(_verdicts[e.segmentId]!.verdict), size: 20),
-                title: Text('${e.displayName} · ${e.sideName}'),
-                onTap: () => setState(() => _selected = e),
-              ),
-          const Divider(height: 28),
-          if (seg == null || v == null)
-            const Text('Tap a dot on the map or a curb above to inspect it.')
-          else ...[
-            Row(children: [
-              Icon(CurbColors.iconForVerdict(v.verdict), color: CurbColors.forVerdict(v.verdict)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(seg.displayName, style: Theme.of(context).textTheme.titleMedium)),
-            ]),
-            Text('${seg.sideName} curb · ${seg.usableCurbLengthFt.toStringAsFixed(0)} ft usable', style: const TextStyle(fontSize: 12)),
-            const SizedBox(height: 8),
-            Text(CurbColors.labelForVerdict(v.verdict).toUpperCase(), style: TextStyle(color: CurbColors.forVerdict(v.verdict), fontWeight: FontWeight.w700, fontSize: 12)),
-            Text(v.headline),
-            if (v.moveBy != null) Text('Move by ${_fmt(v.moveBy!)}'),
-            const SizedBox(height: 8),
-            for (final f in v.findings)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text('• ${f.title}: ${f.detail}', style: const TextStyle(fontSize: 12)),
-              ),
-          ],
-        ]),
-      ),
-    );
-  }
 }
+
+enum _Panel { none, curb, options }

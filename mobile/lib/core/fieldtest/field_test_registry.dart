@@ -239,6 +239,17 @@ class FieldTestRegistry {
       expect: 'Android Auto shows at most 3 rows and CarPlay at most 5. The phone switches to the big driving layout while connected and back after the car disconnects. Settings > Map > Driving layout in the car turns this off.',
     ),
     FieldCheck(
+      id: 'ux.ios_web',
+      group: 'You check these',
+      title: 'iPhone web app: safe areas, rotation, Add to Home Screen',
+      kind: CheckKind.manual,
+      steps: [
+        'On the iPhone 17 Pro Max, open the hosted web app in Safari, then Share > Add to Home Screen, and open it from the icon.',
+        'Check the answer pill clears the Dynamic Island and the map buttons clear the home bar, then rotate to landscape and back.',
+      ],
+      expect: 'The app fills the screen with no white bars, nothing sits under the Dynamic Island or home bar, and it rotates both ways. Options changes are not saved after closing (known limit).',
+    ),
+    FieldCheck(
       id: 'privacy.photo_no_gps',
       group: 'You check these',
       title: 'Spot photos carry no GPS position',

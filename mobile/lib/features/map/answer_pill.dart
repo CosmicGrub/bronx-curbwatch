@@ -29,18 +29,41 @@ class AnswerPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = nearest(controller.nearby);
     if (e == null || controller.session != null || !controller.settings.value.answerPill) return const SizedBox.shrink();
-    final s = VerdictSummary.from(e.verdict);
+    return AnswerPillView(
+      verdict: e.verdict,
+      street: '${e.segment.displayName} · ${e.segment.sideName}',
+      distanceM: e.distanceM,
+      answerSp: controller.settings.value.answerSize.heroSp,
+      onOpen: () => onOpen(e),
+    );
+  }
+}
+
+/// The pill itself, with no session or database behind it, so the phone app and the web app draw the same thing.
+class AnswerPillView extends StatelessWidget {
+  const AnswerPillView({super.key, required this.verdict, required this.street, required this.distanceM, required this.onOpen, this.answerSp = 38, this.nowWall});
+  final CurbVerdict verdict;
+  final String street;
+  final double distanceM;
+  final VoidCallback onOpen;
+
+  /// The Answer size setting (38, 46 or 56); the pill word is half of it.
+  final double answerSp;
+  final DateTime? nowWall;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = VerdictSummary.from(verdict, nowWall: nowWall);
     final base = CurbColors.colorForAnswer(s.kind);
     final text = CurbColors.textForAnswer(s.kind);
-    final street = '${e.segment.displayName} · ${e.segment.sideName}';
     final detail = s.timeLine ?? street;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
         button: true,
         excludeSemantics: true,
-        onTap: () => onOpen(e),
-        label: '${s.answer}. ${s.timeLine == null ? '' : '${s.timeLine}. '}$street, ${DisplayFormat.distance(e.distanceM)}',
+        onTap: onOpen,
+        label: '${s.answer}. ${s.timeLine == null ? '' : '${s.timeLine}. '}$street, ${DisplayFormat.distance(distanceM)}',
         child: Material(
           key: const ValueKey('answer-pill'),
           color: CurbColors.surface.withValues(alpha: 0.97),
@@ -48,7 +71,7 @@ class AnswerPill extends StatelessWidget {
           elevation: 4,
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
-            onTap: () => onOpen(e),
+            onTap: onOpen,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
@@ -63,7 +86,7 @@ class AnswerPill extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.answer, style: TextStyle(color: text, fontSize: controller.settings.value.answerSize.heroSp / 2, fontWeight: FontWeight.w900, height: 1.1)),
+                      Text(s.answer, style: TextStyle(color: text, fontSize: answerSp / 2, fontWeight: FontWeight.w900, height: 1.1)),
                       Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                     ]),
                   ),
