@@ -716,7 +716,7 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
     }
     await c.db.setSetting('guide_starts', '${starts + 1}');
     if (!mounted) return;
-    await showMapGuide(context);
+    await showMapGuide(context, short: true);
     await c.db.setSetting('guide_seen', '1');
   }
 
@@ -904,17 +904,14 @@ class _BronxMapScreenState extends State<BronxMapScreen> {
             AnswerPill(controller: c, onOpen: (e) => showCurbInspector(context, c, e)),
             const SizedBox(height: 8),
             _AlertsFreshnessBanner(controller: c),
-            _OverrideBanner(controller: c),
+            _NoticeRow(controller: c, onDemoTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                    builder: (_) => SettingsScreen(controller: c)))),
             if (c.showAce || c.transitOnly)
               _MapKey(
                   zones: c.showAce,
                   transit: c.transitOnly && c.transitPack != null),
-            if (c.packIsSynthetic)
-              _DemoBanner(
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                          builder: (_) => SettingsScreen(controller: c)))),
             if (c.session != null)
               _SessionCard(
                   controller: c,
@@ -1168,91 +1165,111 @@ class _AlertsFreshnessBanner extends StatelessWidget {
   }
 }
 
-/// Today's / tomorrow's ASP suspensions and winter-weather warnings.
-class _OverrideBanner extends StatelessWidget {
-  const _OverrideBanner({required this.controller});
+/// One status row for everything that is information rather than a warning about the data itself: today's and tomorrow's
+/// ASP suspensions, winter and flood notices, and the demo-data note. Shows the most important line and "+N more"; tap to
+/// open the rest. (The "alerts not checked" banner stays separate because it changes how far a verdict can be trusted.)
+List<(IconData, String, bool)> noticeLines(SessionController controller) {
+  final o = controller.overrides;
+  final today = NycClock.dateOnly(NycClock.nowWall());
+  final tomorrow = today.add(const Duration(days: 1));
+  final lines = <(IconData, String, bool)>[];
+  if (controller.packIsSynthetic) {
+    lines.add((Icons.science_outlined, CurbL10n.t.hudDemoBanner, true));
+  }
+  if (o.snowAlert) lines.add((Icons.ac_unit, CurbL10n.t.hudWinterBanner, false));
+  if (o.floodWarning) {
+    lines.add((Icons.water_drop_outlined, CurbL10n.t.hudFloodBanner, false));
+  }
+  final t = o.calendar[today];
+  if (t != null && t.type != HolidayType.none) {
+    lines.add((
+      Icons.event_available,
+      t.type == HolidayType.major
+          ? CurbL10n.t.hudHolidayTodayMajor(t.name)
+          : CurbL10n.t.hudHolidayTodayMinor(t.name),
+      false
+    ));
+  }
+  final n = o.calendar[tomorrow];
+  if (n != null && n.type != HolidayType.none) {
+    lines.add((
+      Icons.event,
+      n.type == HolidayType.major
+          ? CurbL10n.t.hudHolidayTomorrowMajor(n.name)
+          : CurbL10n.t.hudHolidayTomorrowMinor(n.name),
+      false
+    ));
+  }
+  return lines;
+}
+
+class _NoticeRow extends StatefulWidget {
+  const _NoticeRow({required this.controller, required this.onDemoTap});
   final SessionController controller;
+  final VoidCallback onDemoTap;
+  @override
+  State<_NoticeRow> createState() => _NoticeRowState();
+}
+
+class _NoticeRowState extends State<_NoticeRow> {
+  bool _open = false;
   @override
   Widget build(BuildContext context) {
-    final o = controller.overrides;
-    final today = NycClock.dateOnly(NycClock.nowWall());
-    final tomorrow = today.add(const Duration(days: 1));
-    final lines = <(IconData, String)>[];
-    final t = o.calendar[today];
-    if (t != null && t.type != HolidayType.none) {
-      lines.add((
-        Icons.event_available,
-        t.type == HolidayType.major
-            ? CurbL10n.t.hudHolidayTodayMajor(t.name)
-            : CurbL10n.t.hudHolidayTodayMinor(t.name)
-      ));
-    }
-    final n = o.calendar[tomorrow];
-    if (n != null && n.type != HolidayType.none)
-      lines.add((
-        Icons.event,
-        n.type == HolidayType.major
-            ? CurbL10n.t.hudHolidayTomorrowMajor(n.name)
-            : CurbL10n.t.hudHolidayTomorrowMinor(n.name)
-      ));
-    if (o.snowAlert) lines.add((Icons.ac_unit, CurbL10n.t.hudWinterBanner));
-    if (o.floodWarning)
-      lines.add((Icons.water_drop_outlined, CurbL10n.t.hudFloodBanner));
+    final lines = noticeLines(widget.controller);
     if (lines.isEmpty) return const SizedBox.shrink();
+    final shown = _open ? lines : lines.take(1).toList();
+    final more = lines.length - 1;
+    final demoFirst = lines.first.$3;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: CurbColors.surface.withValues(alpha: 0.96),
+        color: demoFirst
+            ? CurbColors.restricted.withValues(alpha: 0.22)
+            : CurbColors.surface.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final l in lines)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(children: [
-                  Icon(l.$1, size: 18, color: CurbColors.allowed),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child:
-                          Text(l.$2, style: const TextStyle(fontSize: 12.5))),
-                ]),
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Banner shown while the app is running on the built-in demo pack.
-class _DemoBanner extends StatelessWidget {
-  const _DemoBanner({required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Material(
-          color: CurbColors.restricted.withValues(alpha: 0.22),
+        child: InkWell(
+          key: const ValueKey('notice-row'),
           borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
+          onTap: lines.length > 1
+              ? () => setState(() => _open = !_open)
+              : (demoFirst ? widget.onDemoTap : null),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(children: [
-                Icon(Icons.science_outlined,
-                    size: 18, color: CurbColors.restricted),
-                const SizedBox(width: 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                    child: Text(CurbL10n.t.hudDemoBanner,
-                        style: const TextStyle(fontSize: 12.5))),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final l in shown)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(children: [
+                          Icon(l.$1, size: 18, color: l.$3 ? CurbColors.restricted : CurbColors.allowed),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(l.$2, style: const TextStyle(fontSize: 12.5))),
+                        ]),
+                      ),
+                  ]),
+                ),
+                if (lines.length > 1)
+                  Semantics(
+                    button: true,
+                    label: _open ? 'Show fewer notices' : '$more more notices',
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 4),
+                        child: Text(_open ? 'Less' : '+$more more',
+                            style: TextStyle(fontSize: 12.5, color: CurbColors.accent)),
+                      ),
+                    ),
+                  ),
               ]),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Live "time until you must move" readout (NYC wall clock), refreshed every 20 s.
@@ -1768,6 +1785,7 @@ typedef MiniFabForTest = _MiniFab;
 typedef StatusStripForTest = _StatusStrip;
 @visibleForTesting
 typedef AlertsFreshnessBannerForTest = _AlertsFreshnessBanner;
+typedef NoticeRowForTest = _NoticeRow;
 @visibleForTesting
 typedef ShuffleAssistantForTest = _ShuffleAssistant;
 @visibleForTesting

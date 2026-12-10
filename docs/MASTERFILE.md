@@ -821,3 +821,38 @@ Each wave adds Field Test checks and goes through the council before build.
 - Voice command needs an Android intent and an Apple Siri shortcut (Apple account still blocked).
 
 Full council text: `research/council/ux_redesign.md`. Interactive mockup shown in chat on 2026-12-07 (three modes, one answer, three-height sheet, Layers menu, side-by-side with today's 17-control layout).
+
+### 43. Gap audit (2026-12-10; every open gap, its risk, and the fix or mechanism)
+Method: re-read the open items in sections 36-42, the Field Test registry, the CI workflow and the web app, and asked of each: what breaks, who is hurt, what proves it, and what closes it. "Closed" means built and unit-tested here; nothing is device-tested. Severity: A = could mislead a parking decision or leak data, B = could ship a broken or unusable build, C = polish or scale.
+
+**Closed in this pass (2026-12-10)**
+1. [B] First run was 20 pages, easy to abandon. Now three cards (dot colours, the lock, I parked here) and a pointer to Settings. Mechanism: `kFirstRunOrder`, seen flag set only after shown. Field check ux.first_run_cards.
+2. [C] Four stacked banners crowded the map. Holiday, snow, flood and sample-data notices share one row ("+N more", expands). The "alerts not checked" banner stays separate on purpose, because it changes how far a verdict can be trusted. Field check ux.notice_row.
+3. [B] Fold 5 open and Tab S9 FE used a phone bottom sheet that hid the map. Curb details now open as a left pane (460 dp, or the left half when a vertical hinge is present) with the map visible. Field check devices.side_pane.
+4. [B] Half-open Fold (laptop posture) could put a sheet over the hinge. Sheets are limited to the area below a horizontal fold. Field check devices.half_fold.
+5. [C] iPhone web app forgot its options on close. Vehicle, mission, Answer pill, Answer size and Map buttons side are saved in browser storage on that device only, range-checked on read, so a stale value falls back to the default.
+
+**Open gaps and the mechanism that closes each**
+| # | Sev | Gap | Why it matters | Closing mechanism | Owner |
+|---|-----|-----|----------------|-------------------|-------|
+| 1 | A | Nothing since 0.11.0+15 has run on a phone, car, Fold or Tab | Unit tests cannot see GPS, Android Auto, folding, biometrics, Health Connect | Field Test suite (Settings, Diagnostics) has a check for each; run it, press Share report, send the JSON back. Rule: no wave is called done until its checks are returned | You |
+| 2 | A | Verdicts depend on pack age; the Bronx seed goes "Not sure: old" 2027-01-15 | After that date every curb shows Not sure | Rebuild the seed with etl-refresh before 2027-01-01; the 45-day badge already degrades safely instead of guessing. Add a calendar reminder | Claude (rebuild), You (approve) |
+| 3 | A | Plate lookup still tied to the banned dataset decision (nc67-uf89) | Privacy and data-rule breach if wired | Stays off. Needs your written decision; until then the code path is a no-op | You |
+| 4 | A | Own release signing key, repo protections and Play justification not set | Sandbox-signed APKs may refuse to update over each other; a lost or leaked key cannot be rotated | Generate the key on your machine, store the file offline plus one backup, add GitHub secrets. Never in chat | You |
+| 5 | B | CI has never run on GitHub (pip-audit, web-preview, emulator smoke test) | A broken workflow is found only after a bad push | Push to a branch, read the Actions result, fix; make the three jobs required checks | Claude, You (enable) |
+| 6 | B | iPhone web app is unhosted, so Add to Home Screen cannot work | Delivered as a zip only | Needs https hosting. Recommended: GitHub Pages from the existing web-preview job (free, zero-spend). Publishing is public, so it needs your yes | You |
+| 7 | B | Web app has no automated test of its map screen and VoiceOver is unchecked | A layout regression would ship silently | Frame, prefs, shell files and answer pill are tested; add a headless-Chrome screenshot diff at 440x956 and 956x440 to CI; Field check ux.ios_web includes VoiceOver | Claude |
+| 8 | B | Translations (6 languages) are machine output | Wrong words in a parking answer | Labelled machine-translated; a native reviewer signs off the verdict words first (Yes, Yes but, Not sure, No) | You (find reviewers) |
+| 9 | B | Secure-storage upgrade path (9.2.4 to 10.x) could lose the vault key | Locked-out vault | Plan in 41b: step through 10.x with resetOnError off, test on both devices before any bump | Claude, You (device) |
+| 10 | B | Wave H leftovers: Locate plus Layers merge, Car menu on parked card, three-height sheet | UI is still busier than the council target | Next wave; each gets a Field check and a size-matrix test | Claude |
+| 11 | B | Offline basemap and offline routing not built | A tunnel or garage means a blank map | Tile cache with a size cap shown in the ledger, then a Bronx pack | Claude |
+| 12 | A | Other boroughs: packs exist, no hosting | Verdicts outside the Bronx are Not sure | Pack hosting decision (static files, signed, k-safe) | You |
+| 13 | A | 70 mph heuristic and flood-map licence unverified | A wrong assumption in ETA or flood notices | Keep heuristic labelled; obtain licence text before shipping flood notices widely | Claude |
+| 14 | C | 5 mph driving trigger not built | Driving layout depends on the car connection only | Deliberately skipped (privacy). Revisit only if you opt in to continuous GPS | You |
+| 15 | C | Drive recorder, exit-sign wording, errand chain, film or snow sources | Features, not defects | Roadmap order in 41j | Claude |
+
+**Standing mechanisms (apply to every wave from now on)**
+- A wave is "built" when analyze is clean, the full suite passes, the gates pass, the APK inspect has 0 FAIL, and each device-only behaviour has a FieldCheck. It is "done" only when a returned Field report says so.
+- Every new setting gets a registry entry, a settings round-trip test and a range-checked parse. Every new copy string goes through the 7-locale gate.
+- Anything that changes a verdict must go through the council before the build, and a test that fails on the old code.
+- Zero-spend, 2025/2026-only data, anonymous k>=5 aggregates, and the do-not-use dataset list are checked by gates, not by memory.

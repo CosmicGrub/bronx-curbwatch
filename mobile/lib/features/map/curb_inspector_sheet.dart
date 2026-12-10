@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import '../../core/settings/display_format.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/adaptive.dart';
 import 'transit_notes_view.dart';
 
 import '../../core/engine/rule_evaluator.dart';
@@ -22,19 +23,78 @@ import '../../core/l10n/curb_l10n.dart';
 
 Future<void> showCurbInspector(
     BuildContext context, SessionController c, CurbEval e) {
+  if (useSidePane(MediaQuery.sizeOf(context))) {
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close curb details',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (ctx, _, __) => Align(
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          key: const ValueKey('curb-side-pane'),
+          width: leftPaneWidth(MediaQuery.of(ctx).displayFeatures),
+          child: Material(
+            elevation: 8,
+            color: Theme.of(ctx).colorScheme.surface,
+            child: SafeArea(
+              child: _SidePaneBody(controller: c, eval: e),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+  final mq = MediaQuery.of(context);
+  final below = belowHorizontalFold(mq.size, mq.displayFeatures);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: below == null ? null : BoxConstraints(maxHeight: below),
     builder: (_) => DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.62,
+      initialChildSize: below == null ? 0.62 : 1.0,
       minChildSize: 0.35,
       maxChildSize: 0.95,
       builder: (ctx, scroll) =>
           CurbInspectorSheet(controller: c, eval: e, scroll: scroll),
     ),
   );
+}
+
+class _SidePaneBody extends StatefulWidget {
+  const _SidePaneBody({required this.controller, required this.eval});
+  final SessionController controller;
+  final CurbEval eval;
+  @override
+  State<_SidePaneBody> createState() => _SidePaneBodyState();
+}
+
+class _SidePaneBodyState extends State<_SidePaneBody> {
+  final _scroll = ScrollController();
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        CurbInspectorSheet(
+            controller: widget.controller, eval: widget.eval, scroll: _scroll),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: IconButton(
+            tooltip: 'Close',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+      ]);
 }
 
 class CurbInspectorSheet extends StatefulWidget {

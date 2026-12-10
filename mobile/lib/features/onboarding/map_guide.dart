@@ -231,19 +231,26 @@ const _kTourOrder = [
   'demo',
 ];
 
+/// First run shows only these three cards; the full tour stays in Settings, "How the buttons work".
+const kFirstRunOrder = ['dots', 'profile', 'park'];
+
 GuideItem guideItem(String id) => kGuideItems.firstWhere((e) => e.id == id);
 
 /// Opens the guide. [onDone] runs when the person finishes or skips (used to remember the first-run showing).
-Future<void> showMapGuide(BuildContext context, {VoidCallback? onDone}) =>
+Future<void> showMapGuide(BuildContext context,
+        {VoidCallback? onDone, bool short = false}) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
           fullscreenDialog: true,
-          builder: (_) => MapGuideScreen(onDone: onDone)),
+          builder: (_) => MapGuideScreen(onDone: onDone, short: short)),
     );
 
 class MapGuideScreen extends StatefulWidget {
-  const MapGuideScreen({super.key, this.onDone});
+  const MapGuideScreen({super.key, this.onDone, this.short = false});
   final VoidCallback? onDone;
+
+  /// Three cards for first run (no welcome page, no cheat sheet).
+  final bool short;
   @override
   State<MapGuideScreen> createState() => _MapGuideScreenState();
 }
@@ -252,7 +259,8 @@ class _MapGuideScreenState extends State<MapGuideScreen> {
   final _pages = PageController();
   int _i = 0;
   // 0 = welcome, 1..n = items, n+1 = cheat sheet
-  int get _count => _kTourOrder.length + 2;
+  List<String> get _order => widget.short ? kFirstRunOrder : _kTourOrder;
+  int get _count => widget.short ? _order.length : _order.length + 2;
 
   void _finish() {
     widget.onDone?.call();
@@ -291,12 +299,21 @@ class _MapGuideScreenState extends State<MapGuideScreen> {
                 itemCount: _count,
                 onPageChanged: (v) => setState(() => _i = v),
                 itemBuilder: (_, p) {
+                  if (widget.short) {
+                    return _ItemPage(
+                        item: guideItem(_order[p]),
+                        step: p + 1,
+                        of: _order.length,
+                        footer: p == _count - 1
+                            ? 'Every other button is explained in Settings, "How the buttons work".'
+                            : null);
+                  }
                   if (p == 0) return const _Welcome();
                   if (p == _count - 1) return const _CheatSheet();
                   return _ItemPage(
-                      item: guideItem(_kTourOrder[p - 1]),
+                      item: guideItem(_order[p - 1]),
                       step: p,
-                      of: _kTourOrder.length);
+                      of: _order.length);
                 },
               ),
             ),
@@ -354,7 +371,9 @@ class _Welcome extends StatelessWidget {
 }
 
 class _ItemPage extends StatelessWidget {
-  const _ItemPage({required this.item, required this.step, required this.of});
+  const _ItemPage(
+      {required this.item, required this.step, required this.of, this.footer});
+  final String? footer;
   final GuideItem item;
   final int step;
   final int of;
@@ -376,6 +395,7 @@ class _ItemPage extends StatelessWidget {
       _Block(label: 'What it does', text: item.does),
       _Block(label: 'What you will see', text: item.see),
       if (item.note != null) _Block(label: 'Good to know', text: item.note!),
+      if (footer != null) Text(footer!, style: t.bodySmall),
     ]);
   }
 }

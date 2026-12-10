@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
 import 'package:flutter/material.dart';
 
 /// Window width classes (Material 3 breakpoints, logical dp).
@@ -35,3 +37,34 @@ double? navPaneMaxWidth(double widthDp) => windowClassFor(widthDp) == WindowClas
 
 /// The upcoming-turns list needs room: not on compact windows, not on short ones (landscape phones).
 bool showUpcomingSteps(double widthDp, double heightDp) => windowClassFor(widthDp) != WindowClass.compact && heightDp >= 600;
+
+/// Curb details open as a left-hand side pane (map stays visible on the right) when the window is wide and tall enough:
+/// Fold 5 unfolded, Tab S9 FE. Phones, the Fold cover screen and short landscape phones keep the bottom sheet.
+bool useSidePane(Size window) =>
+    windowClassFor(window.width) != WindowClass.compact && window.height >= 480;
+
+/// Height of the area below a horizontal fold when a foldable is half-open (laptop posture, e.g. Fold 5 propped up), else null.
+/// The map stays above the fold; sheets are limited to the lower half so nothing sits on the hinge.
+double? belowHorizontalFold(Size window, List<DisplayFeature> features) {
+  for (final f in features) {
+    final fold = f.type == DisplayFeatureType.hinge || f.type == DisplayFeatureType.fold;
+    final horizontal = f.bounds.width > f.bounds.height;
+    if (fold && horizontal && f.state == DisplayFeatureState.postureHalfOpened) {
+      final below = window.height - f.bounds.bottom;
+      return below >= 200 ? below : null;
+    }
+  }
+  return null;
+}
+
+/// Width of the left side pane: normally [kOverlayCardMaxWidth], but never across a vertical hinge (Fold 5 open in book posture):
+/// then it fills the left half exactly, so no text sits on the crease.
+double leftPaneWidth(List<DisplayFeature> features) {
+  for (final f in features) {
+    final fold = f.type == DisplayFeatureType.hinge || f.type == DisplayFeatureType.fold;
+    if (fold && f.bounds.height > f.bounds.width && f.bounds.left > 200 && f.bounds.left < kOverlayCardMaxWidth) {
+      return f.bounds.left;
+    }
+  }
+  return kOverlayCardMaxWidth;
+}

@@ -85,7 +85,7 @@ void main() {
       final src = File('lib/features/map/bronx_map_screen.dart').readAsStringSync();
       final i = src.indexOf('Future<void> _maybeShowGuide()');
       final body = src.substring(i, src.indexOf('void _onMapCreated', i));
-      expect(body.indexOf('await showMapGuide(context)'), lessThan(body.lastIndexOf("setSetting('guide_seen', '1')")));
+      expect(body.indexOf('await showMapGuide(context, short: true)'), lessThan(body.lastIndexOf("setSetting('guide_seen', '1')")));
       expect(body, contains('starts >= 2'));
     });
   });

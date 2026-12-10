@@ -86,4 +86,32 @@ void main() {
     expect(find.byType(ListTile), findsWidgets);
     expect(Icons.circle, isNotNull);
   });
+
+  testWidgets('first run shows three cards, ends with a pointer to Settings, and fits a small phone', (tester) async {
+    tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    var done = 0;
+    await tester.pumpWidget(MaterialApp(home: MapGuideScreen(short: true, onDone: () => done++)));
+    expect(kFirstRunOrder.length, 3);
+    expect(find.text('Welcome to Bronx CurbWatch'), findsNothing);
+    expect(find.text('1 / 3'), findsOneWidget);
+    for (final id in kFirstRunOrder) {
+      expect(find.text(guideItem(id).title), findsWidgets, reason: id);
+      await tester.tap(find.text(id == kFirstRunOrder.last ? 'Got it' : 'Next'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: id);
+    }
+    expect(done, greaterThanOrEqualTo(1));
+  });
+
+  testWidgets('last first-run card points to the full tour in Settings', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: MapGuideScreen(short: true, onDone: () {})));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.textContaining('How the buttons work'), 200, scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).last);
+    expect(find.textContaining('How the buttons work'), findsOneWidget);
+  });
 }

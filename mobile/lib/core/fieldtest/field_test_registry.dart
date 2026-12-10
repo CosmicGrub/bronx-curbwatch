@@ -250,6 +250,49 @@ class FieldTestRegistry {
       expect: 'The app fills the screen with no white bars, nothing sits under the Dynamic Island or home bar, and it rotates both ways. Options changes are not saved after closing (known limit).',
     ),
     FieldCheck(
+      id: 'ux.first_run_cards',
+      group: 'You check these',
+      title: 'First run shows three cards',
+      kind: CheckKind.manual,
+      steps: [
+        'Clear the app data (or install fresh) and open the app.',
+        'Swipe through the first-run cards, then open Settings and tap How the buttons work.',
+      ],
+      expect: 'Three cards appear (dot colours, the vehicle lock, I parked here), the last one points to Settings, and Settings still opens the full tour.',
+    ),
+    FieldCheck(
+      id: 'ux.notice_row',
+      group: 'You check these',
+      title: 'One notice row',
+      kind: CheckKind.manual,
+      steps: [
+        'On a day with a holiday notice or while using sample data, look under the Answer pill.',
+        'Tap the row if it says +N more.',
+      ],
+      expect: 'All holiday, snow, flood and sample-data notices share one row that expands and collapses. The Live alerts not checked banner stays separate.',
+    ),
+    FieldCheck(
+      id: 'devices.side_pane',
+      group: 'You check these',
+      title: 'Side pane on Fold 5 open and Tab S9 FE',
+      kind: CheckKind.manual,
+      steps: [
+        'Unfold the Z Fold 5 (or use the Tab S9 FE) and tap a curb dot.',
+        'Tap the map on the right, then tap another dot.',
+      ],
+      expect: 'Curb details open as a left pane with the map visible on the right, never across the crease, and Close works. Phones and the cover screen still use the bottom sheet.',
+    ),
+    FieldCheck(
+      id: 'devices.half_fold',
+      group: 'You check these',
+      title: 'Half-folded Fold 5',
+      kind: CheckKind.manual,
+      steps: [
+        'Prop the Z Fold 5 half-open like a laptop and tap a curb dot.',
+      ],
+      expect: 'The details sheet sits entirely below the fold line; nothing is drawn on the hinge.',
+    ),
+    FieldCheck(
       id: 'privacy.photo_no_gps',
       group: 'You check these',
       title: 'Spot photos carry no GPS position',

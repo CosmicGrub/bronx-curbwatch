@@ -16,6 +16,7 @@ import 'core/models/curb_models.dart';
 import 'core/models/override_state.dart';
 import 'core/models/vehicle_profile.dart';
 import 'core/settings/app_settings.dart';
+import 'web/web_prefs.dart';
 import 'core/theme/app_theme.dart';
 import 'features/map/answer_pill.dart';
 import 'features/map/map_overlay_layout.dart';
@@ -113,6 +114,22 @@ class _PreviewScreenState extends State<PreviewScreen> {
   @override
   void initState() {
     super.initState();
+    WebPrefs.read().then((raw) {
+      if (!mounted) return;
+      final p = WebPrefs.parse(raw,
+          sizes: AnswerSize.values.length,
+          sides: ActionSide.values.length,
+          vehicles: VehicleClass.values.length,
+          missions: Mission.values.length);
+      setState(() {
+        _answerPill = p.answerPill;
+        _answerSize = AnswerSize.values[p.answerSize];
+        _actionSide = ActionSide.values[p.actionSide];
+        _vc = VehicleClass.values[p.vehicle];
+        _mission = Mission.values[p.mission];
+      });
+      _recompute();
+    });
     _Seed.load().then((s) {
       if (!mounted) return;
       setState(() => _seed = s);
@@ -120,7 +137,16 @@ class _PreviewScreenState extends State<PreviewScreen> {
     });
   }
 
+  void _savePrefs() => WebPrefs(
+        answerPill: _answerPill,
+        answerSize: _answerSize.index,
+        actionSide: _actionSide.index,
+        vehicle: _vc.index,
+        mission: _mission.index,
+      ).write();
+
   void _recompute() {
+    _savePrefs();
     final s = _seed;
     if (s == null) return;
     final ov = OverrideState.offlineFallback(_now);
@@ -414,7 +440,10 @@ class _PreviewScreenState extends State<PreviewScreen> {
         title: const Text('Answer pill'),
         subtitle: const Text('Shows the nearest curb\'s answer above the map.'),
         value: _answerPill,
-        onChanged: (x) => setState(() => _answerPill = x),
+        onChanged: (x) {
+          setState(() => _answerPill = x);
+          _savePrefs();
+        },
       ),
       const Text('Answer size'),
       const SizedBox(height: 6),
@@ -422,7 +451,10 @@ class _PreviewScreenState extends State<PreviewScreen> {
         key: const ValueKey('opt-answer-size'),
         segments: [for (final a in AnswerSize.values) ButtonSegment(value: a, label: Text(a.label))],
         selected: {_answerSize},
-        onSelectionChanged: (x) => setState(() => _answerSize = x.first),
+        onSelectionChanged: (x) {
+          setState(() => _answerSize = x.first);
+          _savePrefs();
+        },
       ),
       const SizedBox(height: 12),
       const Text('Map buttons side'),
@@ -431,7 +463,10 @@ class _PreviewScreenState extends State<PreviewScreen> {
         key: const ValueKey('opt-action-side'),
         segments: [for (final a in ActionSide.values) ButtonSegment(value: a, label: Text(a.label))],
         selected: {_actionSide},
-        onSelectionChanged: (x) => setState(() => _actionSide = x.first),
+        onSelectionChanged: (x) {
+          setState(() => _actionSide = x.first);
+          _savePrefs();
+        },
       ),
       const Divider(height: 28),
       Text('All curbs (tap to inspect)', style: Theme.of(context).textTheme.titleSmall),
